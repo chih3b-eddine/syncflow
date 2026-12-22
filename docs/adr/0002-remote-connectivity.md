@@ -52,5 +52,6 @@ must not store personal files or expose filenames/metadata.
   pairing, auth, chunked resumable transfer, TLS).
 - 🟡 Same protocol over Tailscale/WireGuard: expected to work by pointing
   `peer-sync` at the tailnet IP; needs a real two-device test.
-- ⏳ Tailscale vs iroh decision and native integration, pending prototypes
-  on the actual S25 and Mac (plan Phase 1).
+- 🟡 Tailscale vs iroh deferred by decision (2026-12-22, local Wi-Fi only
+  in v1); revisit with prototypes on the actual S25 and Mac if remote sync
+  is wanted later.

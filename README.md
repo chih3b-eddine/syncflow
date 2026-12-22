@@ -12,7 +12,7 @@ verified without the target hardware: a tested Python reference engine
 (including network peer sync), a Rust shared-engine workspace, and native
 app source trees. The verification matrix below is deliberately honest
 about what is proven, what is source-complete but unverified, and what
-still needs decisions or real devices (Samsung Galaxy S25, Mac, SSD).
+still needs real-device testing (Samsung Galaxy S25, MacBook Air 13" M4, portable SSD). Hardware and v1 decisions were settled 2026-12-22 (see below).
 
 ## Verification matrix
 
@@ -36,12 +36,12 @@ verification pending · ⏳ decision needed (plan §19)
 | Peer discovery (UDP broadcast) | ✅/🟡 | Simulated test here (sandbox blocks UDP); loopback test runs in CI |
 | Pairing (short code → token), authenticated TCP peer sync | ✅ | Tested over localhost incl. resume + two-way conflict |
 | Peer TLS transport encryption | ✅ | Tested with self-signed cert (openssl) |
-| Remote sync over internet | 🟡/⏳ | Same protocol over Tailscale/WireGuard expected; iroh vs Tailscale decision open — [ADR 0002](docs/adr/0002-remote-connectivity.md) |
-| Encryption at rest | ⏳ | Interface + explicit plaintext provider; no custom crypto — [ADR 0001](docs/adr/0001-encryption-at-rest.md) |
+| Remote sync over internet | 🟡 | Local Wi-Fi only in v1 (decided 2026-12-22); Tailscale vs iroh deferred — [ADR 0002](docs/adr/0002-remote-connectivity.md) |
+| Encryption at rest | 🟡 | None in v1, documented limitation (decided 2026-12-22); interface + explicit plaintext provider — [ADR 0001](docs/adr/0001-encryption-at-rest.md) |
 | Rust shared engine (`crates/sync-engine`) | ✅ | `cargo fmt --check`, `cargo clippy --all-targets` clean, 33 tests pass (verified 2026-12-22) |
 | UniFFI bindings for Kotlin/Swift | 🟡 | UDL contract in `crates/sync-engine/uniffi/`; generation not wired yet |
 | Android app (`apps/android/`) | ⏳ | Not built yet — directory reserved with planned scope; see its README |
-| macOS app (`apps/macos/`) | 🟡/⏳ | Source tree present; `swift build` in CI + Mac verification pending — see its README |
+| macOS app (`apps/macos/`) | 🟡 | `swift build` + `swift test` green in CI 2026-12-22; not yet run on the MacBook Air M4 — see its README |
 | Direct S25 ↔ SSD USB, SSD filesystem, background backup | ⏳ | Needs the actual S25, Mac and SSD (plan §19–§20) |
 | Signed/notarized releases, app-store distribution | ⏳ | Plan Phase 6 |
 
@@ -142,17 +142,24 @@ destination's `SyncFlow/` (library) or `.syncflow/` (plain folder).
 
 Details: [`docs/architecture.md`](docs/architecture.md).
 
-## Next steps / open decisions (plan §19–§20)
+## Decisions settled 2026-12-22
 
-1. Confirm Mac model/macOS version; SSD model, capacity, filesystem.
-2. Test S25 direct USB-C SSD mount/write; validate exFAT shared filesystem.
-3. Decide encryption-at-rest model ([ADR 0001](docs/adr/0001-encryption-at-rest.md)).
-4. Decide remote connectivity: Tailscale/WireGuard vs iroh
-   ([ADR 0002](docs/adr/0002-remote-connectivity.md)).
-5. Verify Android/macOS builds in CI, then on the real S25 and Mac;
+- Hardware: Samsung Galaxy S25 + MacBook Air 13" M4 + existing portable SSD
+  (model/size still to note; it already reads/writes on both devices, so the
+  shared filesystem is effectively exFAT).
+- No encryption at rest in v1 ([ADR 0001](docs/adr/0001-encryption-at-rest.md)).
+- Local Wi-Fi only in v1; remote sync deferred
+  ([ADR 0002](docs/adr/0002-remote-connectivity.md)).
+- CI green for Python, Rust, and macOS.
+
+## Next steps (plan §19–§20)
+
+1. Run the macOS app on the MacBook Air M4, first against throwaway folders,
+   then against a test folder on the SSD.
+2. Android client (`apps/android/` is still only the planned-scope README);
    background-backup reliability under Samsung One UI.
-6. Wire UniFFI codegen so native apps call the Rust engine.
-7. Performance test library (50k files, multi-GB video) + benchmarks for
+3. Wire UniFFI codegen so native apps call the Rust engine.
+4. Performance test library (50k files, multi-GB video) + benchmarks for
    chunk size/hashing; abrupt-unplug and concurrent-access tests.
 
 ## License

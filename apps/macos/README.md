@@ -8,15 +8,13 @@ of the sync semantics proven by the tested Python reference engine in
 
 ## Verification status
 
-**Source-complete; compile and device verification pending.**
+**CI-verified 2026-12-22; device verification pending.**
 
-This code was written on a Linux VM with no Swift toolchain, so it has not yet
-been compiled or run. It targets macOS 13+ with conservative Swift 5.9 /
-SwiftUI / AppKit / CryptoKit APIs only. The first real check is CI:
-`swift build` + `swift test` on a macOS GitHub Actions runner (below), then
-manual runs on a Mac with a real SSD. Anything that fails there is a bug to
-fix, not expected breakage — but until that first green build, treat
-"compiles" as unverified.
+`swift build` + `swift test` passed on a macOS GitHub Actions runner on
+2026-12-22. It has not yet been run on the target MacBook Air 13" M4 or
+against the real SSD — that manual run is the next check. It targets
+macOS 13+ with conservative Swift 5.9 / SwiftUI / AppKit / CryptoKit APIs
+only.
 
 ## Implemented scope
 
@@ -128,7 +126,7 @@ Phase 6; the SwiftPM executable above is what CI verifies until then.
 
 ## Known limitations
 
-- **Not yet compiled or device-verified** (see verification status above).
+- **Not yet device-verified** on the MacBook Air M4 / real SSD (CI build and tests are green; see verification status above).
 - **No network/USB transport yet.** Pairing records local trust only; a paired
   phone is not reachable until the connection adapters land (plan §8). Sync
   today is Mac ↔ local folder / directly attached SSD library. The UI says so

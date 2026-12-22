@@ -60,5 +60,5 @@ data is protected when it is not.
 - ✅ `EncryptionProvider` interface + explicit plaintext provider + CLI
   `encryption-status`.
 - ✅ Transport encryption: peer protocol supports TLS with pinned cert.
-- ⏳ Provider selection and implementation in the Rust engine, pending
-  hardware tests (SSD model/filesystem, S25 direct access) per plan §20.
+- 🟡 No provider in v1 by decision (2026-12-22); a later provider would be
+  selected and implemented in the Rust engine.
