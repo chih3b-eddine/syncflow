@@ -1,0 +1,194 @@
+// SyncFlow engine — UniFFI interface definition (plan §5.2, §18).
+//
+// STATUS: CONTRACT ONLY — NOT WIRED INTO THE BUILD.
+//
+// This file defines the intended Kotlin (Android) / Swift (macOS) surface
+// of the Rust `sync-engine` crate so the native apps can be designed
+// against a stable API. It is deliberately not compiled: `uniffi` is not
+// a dependency of the crate yet, there is no `build.rs`, and no
+// scaffolding is generated. That keeps `cargo build/test/clippy` green
+// with only blake3 + serde + serde_json while the binding approach is
+// validated (plan §5.2: "Use UniFFI or another suitable binding
+// mechanism... Validate the integration approach with early prototypes").
+//
+// When bindings are wired up, a thin adapter layer in Rust will map:
+//   - `string` paths      <-> std::path::Path / PathBuf
+//   - `SyncError`         <-> sync_engine::Error (message preserved)
+//   - dictionaries/enums  <-> the model types in src/model.rs
+// See ../README.md ("UniFFI status") for the generation steps.
+//
+// Type mapping notes:
+//   - FileEntry.mtime is f64 epoch seconds, as in the manifest JSON.
+//   - Manifest.entries is a map keyed by relative POSIX path.
+//   - Optional fields use UniFFI's `Type?` syntax.
+
+namespace syncflow {
+};
+
+[Error]
+enum SyncError {
+    Io(string message);
+    Json(string message);
+    Integrity(string message);
+    InvalidInput(string message);
+};
+
+enum SyncMode {
+    "Backup",
+    "Mirror",
+    "TwoWay",
+};
+
+enum ActionKind {
+    "Add",
+    "Update",
+    "Delete",
+    "Unchanged",
+    "Conflict",
+};
+
+enum Direction {
+    "SourceToDestination",
+    "DestinationToSource",
+    "DeleteDestination",
+    "DeleteSource",
+};
+
+enum ActionStatus {
+    "Applied",
+    "Unchanged",
+    "Conflict",
+    "Failed",
+};
+
+dictionary FileEntry {
+    string path;
+    u64 size;
+    f64 mtime;
+    string hash;
+};
+
+dictionary Manifest {
+    u32 schema_version;
+    string hash_algorithm;
+    string root;
+    string scanned_at;
+    map<string, FileEntry> entries;
+};
+
+dictionary PlanAction {
+    ActionKind kind;
+    string path;
+    Direction? direction;
+    string reason;
+    FileEntry? source_entry;
+    FileEntry? dest_entry;
+};
+
+dictionary SyncPlan {
+    SyncMode mode;
+    string source_root;
+    string dest_root;
+    sequence<PlanAction> actions;
+};
+
+dictionary ActionResult {
+    PlanAction action;
+    ActionStatus status;
+    string detail;
+    u64 resumed_from_bytes;
+    string? preserved_path;
+    string? conflict_copy;
+};
+
+dictionary SyncResult {
+    string transaction_id;
+    SyncMode mode;
+    string source_root;
+    string dest_root;
+    string started_at;
+    string finished_at;
+    sequence<ActionResult> results;
+    string? checkpoint_path;
+    string? journal_path;
+    string? history_path;
+    // Derived in Rust (SyncResult::success); exposed as a field so
+    // Kotlin/Swift callers do not reimplement the checkpoint gate.
+    boolean success;
+};
+
+dictionary DuplicateGroup {
+    string hash;
+    u64 size;
+    sequence<string> paths;
+};
+
+dictionary NameCollision {
+    string name;
+    sequence<string> paths;
+    sequence<string> hashes;
+};
+
+dictionary LibraryInfo {
+    string library_id;
+    string name;
+    u32 schema_version;
+    string created_at;
+    string root;
+    boolean created;
+};
+
+dictionary LibraryStatus {
+    string library_id;
+    string name;
+    u32 schema_version;
+    string created_at;
+    string root;
+    map<string, u64> data_categories;
+    u64 data_files;
+    u64 data_bytes;
+    u64 user_files;
+    u64 user_bytes;
+    u64 history_runs;
+};
+
+// The engine facade. Stateless: each call is one scan/plan/sync
+// operation against local directories, mirroring the free functions in
+// the Rust crate. Long-running progress callbacks, pause/cancel and
+// connection adapters (USB/Wi-Fi/remote) are future interface additions,
+// not part of this contract yet.
+interface SyncEngine {
+    constructor();
+
+    // Dry-run classification; modifies nothing.
+    [Throws=SyncError]
+    SyncPlan plan_directories(string source_dir, string dest_dir, SyncMode mode);
+
+    // Execute a sync; checkpoint advances only on a fully successful run.
+    [Throws=SyncError]
+    SyncResult sync_directories(string source_dir, string dest_dir, SyncMode mode);
+
+    [Throws=SyncError]
+    Manifest scan_directory(string root);
+
+    // Idempotent: recognizes an existing library, preserving its identity.
+    [Throws=SyncError]
+    LibraryInfo init_library(string root, string? name);
+
+    [Throws=SyncError]
+    LibraryInfo? recognize_library(string root);
+
+    [Throws=SyncError]
+    LibraryStatus library_status(string root);
+
+    sequence<DuplicateGroup> find_exact_duplicates(Manifest manifest);
+
+    sequence<NameCollision> find_name_collisions(Manifest manifest);
+
+    [Throws=SyncError]
+    string hash_file(string path);
+
+    // Parse "backup" | "mirror" | "two-way" (case-insensitive).
+    [Throws=SyncError]
+    SyncMode parse_sync_mode(string value);
+};

@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "syncflow-engine"
+version = "0.2.0"
+description = "SyncFlow headless prototype: portable library, manifests, and verified resumable sync between directories"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+syncflow = "syncflow_engine.cli:main"
+
+[tool.setuptools]
+packages = ["syncflow_engine"]
