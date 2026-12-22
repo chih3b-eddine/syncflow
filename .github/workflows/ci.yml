@@ -25,7 +25,6 @@ jobs:
   rust-engine:
     name: Rust engine (fmt, clippy, test)
     runs-on: ubuntu-latest
-    if: hashFiles('crates/Cargo.toml') != ''
     defaults:
       run:
         working-directory: crates
@@ -44,32 +43,11 @@ jobs:
       - name: Tests
         run: cargo test --all
 
-  android:
-    name: Android assembleDebug
-    runs-on: ubuntu-latest
-    if: hashFiles('apps/android/settings.gradle.kts') != ''
-    defaults:
-      run:
-        working-directory: apps/android
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.9"
-      - name: Build debug APK
-        # No Gradle wrapper jar is committed yet; CI provides Gradle.
-        # Generate the wrapper (gradle wrapper) on a dev machine and this
-        # becomes ./gradlew assembleDebug.
-        run: gradle assembleDebug --stacktrace
+  # Android job returns once apps/android has a Gradle project.
 
   macos:
     name: macOS swift build + test
     runs-on: macos-latest
-    if: hashFiles('apps/macos/Package.swift') != ''
     defaults:
       run:
         working-directory: apps/macos
