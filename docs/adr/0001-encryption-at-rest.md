@@ -1,7 +1,7 @@
 # ADR 0001 — Encryption at rest for the portable SSD library
 
-**Status:** Decision pending (product plan §7, §19 decision 2). Interface
-implemented; no provider selected yet. SyncFlow does not roll custom crypto.
+**Status:** Decided 2026-12-22 — no encryption at rest in v1 (option 4,
+documented limitation). Interface implemented for a later provider. SyncFlow does not roll custom crypto.
 
 ## Context
 

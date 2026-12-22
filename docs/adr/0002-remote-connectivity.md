@@ -1,7 +1,8 @@
 # ADR 0002 — Remote connectivity (phone ↔ Mac over the internet)
 
-**Status:** Decision pending (product plan §8.2, §19 decision 4). Local
-peer protocol implemented; remote transport reuses it unchanged.
+**Status:** Decided 2026-12-22 — local Wi-Fi only in v1; remote
+(Tailscale vs iroh) deferred. Local peer protocol implemented; remote
+transport will reuse it unchanged.
 
 ## Context
 
