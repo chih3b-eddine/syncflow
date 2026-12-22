@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Info.plist template for the future signed .app target
+  (product plan §12.2, Phase 6 packaging).
+
+  The current CI-verifiable form is the SwiftPM executable built with
+  `swift build` on a macOS runner; SwiftPM executables do not embed an
+  Info.plist. When the Xcode app target is created, use this as its
+  Info.plist (adjusting the bundle identifier to the final one) together
+  with SyncFlow.entitlements, code signing and notarization.
+
+  Deliberate choices:
+  - LSMinimumSystemVersion 13.0 matches the SwiftPM platform floor
+    (NavigationSplitView, MenuBarExtra).
+  - LSUIElement is false: SyncFlow is a regular app with a Dock icon
+    and main window; the menu-bar extra is an addition, not a
+    replacement (plan §5.2 "optional menu-bar status").
+  - No usage-description strings yet: folder/volume access goes through
+    NSOpenPanel + security-scoped bookmarks, which need no TCC prompt
+    text. Add NSLocalNetworkUsageDescription when the Wi-Fi peer
+    adapter (plan §8) lands, since local-network access prompts for it.
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key>
+	<string>SyncFlow</string>
+	<key>CFBundleDisplayName</key>
+	<string>SyncFlow</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.syncflow.mac</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.1.0</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>13.0</string>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+	<key>LSUIElement</key>
+	<false/>
+</dict>
+</plist>

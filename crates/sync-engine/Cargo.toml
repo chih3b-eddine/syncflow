@@ -1,0 +1,18 @@
+[package]
+name = "sync-engine"
+version = "0.1.0"
+edition = "2021"
+description = "SyncFlow shared synchronization engine: manifests, planning, resumable verified transfers, conflicts, duplicates and the portable library."
+publish = false
+
+[lib]
+name = "sync_engine"
+path = "src/lib.rs"
+
+# Dependency surface is deliberately limited to these three crates.
+# UniFFI is intentionally NOT a dependency yet; see uniffi/syncflow.udl
+# and ../README.md.
+[dependencies]
+blake3 = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

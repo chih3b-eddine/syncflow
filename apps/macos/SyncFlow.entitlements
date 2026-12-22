@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  App Sandbox entitlements for the future signed .app target
+  (product plan §12.2, Phase 6 packaging).
+
+  The current CI-verifiable form is the SwiftPM executable built with
+  `swift build` on a macOS runner; SwiftPM does not apply entitlements.
+  When the Xcode app target is created, attach this file as its
+  entitlements. The code already behaves as if sandboxed: folders are
+  picked with NSOpenPanel and kept via security-scoped bookmarks.
+
+  Notes:
+  - files.user-selected.read-write + files.bookmarks.app-scope are the
+    pair that makes bookmark persistence work across launches.
+  - There is no separate "removable volume" entitlement: access to the
+    portable SSD comes from the user picking it (or a folder on it) in
+    the open panel, then keeping the bookmark. Volume *detection*
+    (mountedVolumeURLs / NSWorkspace notifications) needs no entitlement.
+  - network.client / network.server are for the future Wi-Fi peer
+    adapter (plan §8); they are listed now so the packaging step does
+    not have to rediscover them, and can be dropped until that adapter
+    ships if a minimal-entitlement review prefers.
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
+	<key>com.apple.security.files.user-selected.read-write</key>
+	<true/>
+	<key>com.apple.security.files.bookmarks.app-scope</key>
+	<true/>
+	<key>com.apple.security.network.client</key>
+	<true/>
+	<key>com.apple.security.network.server</key>
+	<true/>
+</dict>
+</plist>

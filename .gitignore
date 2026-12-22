@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+dist/
+build/
+.pytest_cache/
+
+# SyncFlow runtime state / partial transfers (never commit user data)
+*.part
+*.part.json
+.syncflow/
+SyncFlow/
+
+# Local test/demo data
+/tmp/
+demo-data/
+test-data/
+
+# OS noise
+.DS_Store
+._*
+.Spotlight-V100/
+.Trashes/
+.fseventsd/
+
+# Editors / IDEs
+.idea/
+.vscode/
+*.swp
+
+# Rust / Swift build output
+target/
+.build/
