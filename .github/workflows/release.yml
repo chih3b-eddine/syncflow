@@ -91,9 +91,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      # Unsigned SwiftPM executable tarball, clearly labeled. Signing +
-      # notarization hooks are TODO pending Apple Developer certs;
-      # see docs/releasing.md.
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates
+      # Unsigned SwiftPM executable tarball, clearly labeled. The Rust
+      # engine is statically linked (package-release.py builds the
+      # XCFramework first). Signing + notarization hooks are TODO
+      # pending Apple Developer certs; see docs/releasing.md.
       - run: >-
           python3 scripts/package-release.py --only macos-app
           --macos-arch ${{ matrix.arch }}
