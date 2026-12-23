@@ -42,6 +42,10 @@ jobs:
         run: cargo clippy --all-targets --all-features
       - name: Tests
         run: cargo test --all
+      - name: UniFFI bindings generate and match checked-in copies
+        run: |
+          sh ./generate-bindings.sh
+          git -C .. diff --exit-code -- crates/sync-engine/bindings
 
   # Android job returns once apps/android has a Gradle project.
 
