@@ -50,10 +50,12 @@ def main(argv: list[str]) -> int:
     print(f"## SyncFlow {version}\n")
     print(changelog_section(version) or commit_log(version))
     print("\n---\n")
-    print("Artifacts: Python zipapp (`.pyz`, any platform) + source "
-          "tarball, Rust engine library + Swift/Kotlin bindings per "
-          "platform, and an **unsigned** macOS app build (see "
-          "`docs/releasing.md`). Verify downloads against `SHA256SUMS`.")
+    print("Artifacts: Python CLI tarball for macOS arm64 "
+          "(`-python-macos-arm64.tar.gz`; thin wrapper bundling the "
+          "Rust engine's native library — extract and run "
+          "`./syncflow`), and an **unsigned** macOS arm64 app build "
+          "(see `docs/releasing.md`). Verify downloads against "
+          "`SHA256SUMS`.")
     return 0
 
 

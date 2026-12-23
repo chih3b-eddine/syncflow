@@ -1,15 +1,26 @@
 # Performance benchmark
 
-Repeatable benchmark for the Python reference engine (`syncflow_engine/`)
-and the Rust engine (`crates/sync-engine`), plus the first recorded
-results. This is the measurement harness for the product plan's §16
+> **Pre-migration history below.** The recorded results in this
+> document compare the former Python reference engine against the Rust
+> engine and predate [ADR 0003](adr/0003-rust-source-of-truth.md)
+> (Rust is now the single source of truth; the Python engine is
+> deleted and the Python CLI is a thin UniFFI wrapper). The current
+> `scripts/benchmark.py` measures **the Rust engine only**, through
+> the same UniFFI Python bindings the CLI uses. The historical
+> Python-vs-Rust numbers are kept because the structural findings
+> (per-chunk/per-file fsync cost dominates initial sync; resync
+> re-hashes everything) still describe the one remaining engine —
+> read the Rust column as the baseline, not as a comparison.
+
+Repeatable benchmark for the Rust engine (`crates/sync-engine`), plus
+the first recorded (pre-migration) results. This is the measurement harness for the product plan's §16
 performance targets and its rule that chunk size, hashing strategy and
 scan strategy must be benchmarked, not assumed. It measures the local
 directory-to-directory engine only: no USB, Wi-Fi, phone or portable-SSD
 hardware is involved yet, so these numbers are a baseline for engine
 overhead, not a prediction of device-to-SSD throughput.
 
-**Headline finding:** on the filesystem measured here, initial sync is
+**Headline finding (historical run):** on the filesystem measured here, initial sync is
 not bound by hashing or copying. It is bound by the per-chunk durability
 work in the transfer layer — every chunk is fsynced and followed by an
 atomic sidecar-checkpoint rewrite (tmp file + fsync + rename + directory
@@ -27,29 +38,29 @@ SSD (and exFAT) before they drive product decisions.
 ## How to run
 
 ```sh
-# Dev profile (default): 10,000 small files + 4 × 256 MiB, both engines.
+# Dev profile (default): 10,000 small files + 4 × 256 MiB, Rust engine.
 python3 scripts/benchmark.py --workdir /path/on/the/disk/you/want/to/measure
 
 # Tiny smoke profile (seconds on a fast filesystem):
 python3 scripts/benchmark.py --profile smoke
 
-# Full profile: 50,000 small files + 8 × 1 GiB (plan §16 test library),
-# chunk comparison on 4 × 1 GiB. Expect tens of minutes and ~35 GiB peak
-# disk use; run it on real hardware, not a shared VM.
-python3 scripts/benchmark.py --profile full --workdir /mnt/ssd/bench --chunk-reps 2
+# Full profile: 50,000 small files + 8 × 1 GiB (plan §16 test library).
+# Expect tens of minutes and ~18 GiB peak disk use; run it on real
+# hardware, not a shared VM.
+python3 scripts/benchmark.py --profile full --workdir /mnt/ssd/bench
 
-# Machine-readable report as well as the printed tables:
+# Machine-readable report as well as the printed table:
 python3 scripts/benchmark.py --output-json results.json
 ```
 
 Notes:
 
-- The script builds the Rust `bench` example in **release** mode
-  (`crates/sync-engine/examples/bench.rs`, via
-  `cargo build --release --example bench`) unless `--rust-bin` or
-  `--no-build-rust` is given. `cargo` must be on `PATH` for the Rust
-  engine; use `--engines python` to measure Python only. Never benchmark
-  a debug build.
+- The script builds + stages a **release** cdylib first (via
+  `scripts/build-python-cli.py`) and measures the engine through the
+  UniFFI Python bindings, exactly as the CLI drives it. `cargo` must
+  be on `PATH`. `--no-build` skips the build and uses the native
+  library as found — only safe if that is already a release build.
+  Never benchmark a debug build.
 - `--workdir` chooses where generated data lives. The default is a fresh
   temporary directory, which on many systems is tmpfs (RAM) — fsync is
   nearly free there, so sync numbers will look unrealistically good (see
@@ -72,14 +83,17 @@ Notes:
 
 ## Methodology
 
-**Dataset.** Deterministic synthetic library, identical for both engines
-and across runs/machines for a given seed (default `20261223`):
+**Dataset.** Deterministic synthetic library, identical across
+runs/machines for a given seed (default `20261223`):
 
-| Profile | Small files | Large files | Chunk-comparison dataset |
-|---|---|---|---|
-| `smoke` | 200 | 1 × 16 MiB | 1 × 16 MiB |
-| `dev` (default) | 10,000 | 4 × 256 MiB | 2 × 256 MiB |
-| `full` | 50,000 | 8 × 1 GiB | 4 × 1 GiB |
+| Profile | Small files | Large files |
+|---|---|---|
+| `smoke` | 200 | 1 × 16 MiB |
+| `dev` (default) | 10,000 | 4 × 256 MiB |
+| `full` | 50,000 | 8 × 1 GiB |
+
+(The chunk-comparison dataset column of the pre-migration benchmark is
+gone with that phase — see below.)
 
 Small-file sizes are drawn from the seed: 70% in 1–16 KiB, 25% in
 16–128 KiB, 5% in 128 KiB–1 MiB (mean ~53 KiB), spread 100 per
@@ -89,39 +103,38 @@ compression or deduplication cannot flatter the numbers. Files are real,
 fully written and fsynced — never sparse (sparse files would mostly
 measure hashing/copying zeros).
 
-**Phases** (backup mode; same source dataset for both engines):
+**Phases** (backup mode), as the current Rust-only script runs them:
 
 - `scan` — index the source into a manifest. Scanning walks the tree and
   hashes every file; there is no mtime/size shortcut today. Repeated
-  (`--scan-reps`, default 2, engines interleaved), median reported.
+  (`--scan-reps`, default 2), median reported.
 - `plan` — `plan_directories` against a non-existent destination
   (includes scanning both sides).
-- `plan-pure` — `build_plan` alone on pre-scanned manifests, per call
-  (50 repetitions), isolating classification from scanning.
-- `hash` — `hash_file` on one large file, best of `--hash-reps`
-  (default 3). Python hashes with BLAKE2b-256, Rust with BLAKE3; both
-  single-threaded as implemented.
-- `initial-sync` — first sync into a fresh destination at the default
-  1 MiB chunk size (scan + chunked copy with per-chunk fsync/sidecar +
-  hash verification + journal/history/checkpoint).
+- `hash` — `hash_file` (BLAKE3) on one large file, best of
+  `--hash-reps` (default 3), single-threaded as implemented.
+- `initial-sync` — first sync into a fresh destination at the engine's
+  default 1 MiB chunk size (scan + chunked copy with per-chunk
+  fsync/sidecar + hash verification + journal/history/checkpoint).
 - `no-change-resync` — sync again with nothing changed. Nothing
   transfers, but both sides are re-scanned and re-hashed, so the MiB
   column counts 2× the dataset.
-- Chunk comparison — initial sync of a large-files-only dataset at
-  256 KiB / 1 MiB / 4 MiB (`--transfer-chunk-sizes`), fresh destination
-  per run, engine order alternated per repetition (`--chunk-reps`) so
-  dirty page-cache writeback does not systematically punish whichever
-  engine runs second.
 
-The Python engine runs in-process; the Rust engine runs through the
-`bench` example binary, which times each operation with
-`std::time::Instant` inside its own process, so process start-up is
-excluded from Rust timings.
+Two pre-migration phases are gone because the UniFFI bindings do not
+expose them: `plan-pure` (pure `build_plan` on pre-scanned manifests)
+and the transfer chunk-size comparison (chunk size is an
+engine-internal default, not a bindings parameter). Their historical
+results below still stand as recorded; re-measuring them means growing
+the UniFFI surface or reviving a native bench driver.
 
-## Recorded run (2026-12-23)
+The engine runs in-process through the bindings, so timings exclude
+process start-up; they include the (negligible) UniFFI call overhead
+the CLI also pays.
+
+## Recorded run (2026-12-23, pre-migration: Python vs Rust)
 
 The `dev` profile was scaled down for this machine (see "Why not the
-full dev profile here" below). Exact command, run three times; the table
+full dev profile here" below). Exact command (the old two-engine script, hence `--chunk-*` flags that
+no longer exist), run three times; the table
 is the third run (load average 1.1 at start, `--chunk-reps 2`), and the
 spread across all three runs is reported under Caveats:
 
@@ -296,12 +309,12 @@ orders of magnitude smaller — measure it there with the same script.
   and "copy" never crosses a device boundary. Cold-cache and
   cross-device (USB/Wi-Fi) numbers will be worse for scan/hash and
   different for sync.
-- **Ordering.** Scan repetitions interleave engines and chunk
+- **Ordering (pre-migration run).** Scan repetitions interleaved engines and chunk
   repetitions alternate engine order, but initial-sync always runs
   Python first, so Rust inherits Python's writeback debt (and a warmer
   source cache). The ~12% Python/Rust initial-sync gap is within this
   bias plus run-to-run spread; do not read it as an engine ranking.
-- **Single-threaded, backup mode, one dataset shape.** Both engines are
+- **Single-threaded, backup mode, one dataset shape.** The engine is
   single-threaded as implemented; mirror/two-way planning cost is the
   same order as backup. Real libraries (deeper trees, many empty/small
   files, already-compressed media) will shift the mix — use the

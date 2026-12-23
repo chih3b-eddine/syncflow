@@ -37,3 +37,10 @@ test-data/
 # Rust / Swift build output
 target/
 .build/
+
+# Staged native engine for the Python CLI (scripts/build-python-cli.py);
+# the checked-in _bindings/__init__.py placeholder stays tracked.
+syncflow_engine/native/libsync_engine.so
+syncflow_engine/native/libsync_engine.dylib
+syncflow_engine/native/sync_engine.dll
+syncflow_engine/_bindings/syncflow.py

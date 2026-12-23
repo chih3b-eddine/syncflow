@@ -404,18 +404,32 @@ fn default_trust() -> String {
 /// never written into library metadata on the SSD (plan §6.4).
 pub fn default_state_dir(override_dir: Option<&Path>) -> PeerResult<PathBuf> {
     let path = if let Some(dir) = override_dir {
-        dir.to_path_buf()
+        expand_tilde(dir)?
     } else if let Ok(home) = std::env::var("SYNCFLOW_HOME") {
         if home.is_empty() {
             home_dir()?.join(".syncflow")
         } else {
-            PathBuf::from(home)
+            expand_tilde(Path::new(&home))?
         }
     } else {
         home_dir()?.join(".syncflow")
     };
     fs::create_dir_all(&path)?;
     Ok(path)
+}
+
+/// Expand a leading `~` / `~/` against `$HOME`, like the Python
+/// reference's `Path.expanduser()` on the override and on
+/// `$SYNCFLOW_HOME`. `~user` forms are left untouched.
+fn expand_tilde(path: &Path) -> PeerResult<PathBuf> {
+    let text = path.to_string_lossy();
+    if text == "~" {
+        return home_dir();
+    }
+    if let Some(rest) = text.strip_prefix("~/") {
+        return Ok(home_dir()?.join(rest));
+    }
+    Ok(path.to_path_buf())
 }
 
 fn home_dir() -> PeerResult<PathBuf> {

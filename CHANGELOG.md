@@ -7,6 +7,35 @@ matching section below as the GitHub release notes.
 
 ## [Unreleased]
 
+- Rust is now the single source of truth for the sync engine
+  (`docs/adr/0003-rust-source-of-truth.md`): the Python CLI is a thin
+  wrapper over the Rust engine's UniFFI bindings, and the duplicated
+  pure-Python engine modules are deleted. Build/stage the native
+  library for the CLI with `python3 scripts/build-python-cli.py`.
+  `--version`, `check-update`, `update` and `encryption-status` work
+  without the native library; engine commands name that fix command
+  when it is missing.
+- Breaking: file hashing is BLAKE3 (was BLAKE2b-256 in the Python
+  engine), so manifest/checkpoint hashes differ from previous Python
+  runs and the first sync re-plans files against old checkpoints.
+- Breaking: TLS peer transport is not yet available in the Rust
+  engine. `--cert`/`--key` (`serve`) and `--cafile`/`--insecure`
+  (`pair`/`peer-sync`) are still accepted but now fail with a clear
+  error instead of syncing in plaintext; use a trusted LAN or
+  Tailscale until TLS lands.
+- Breaking: `syncflow_engine` no longer re-exports the engine API
+  (`SyncMode`, `sync_directories`, ...); it exports `__version__`
+  only. Use the CLI or `syncflow_engine._native.load_bindings()`.
+- Breaking: release artifacts are trimmed to what is used — the
+  unsigned macOS arm64 app, a per-platform Python CLI tarball
+  (`syncflow-vX.Y.Z-python-macos-arm64.tar.gz`, bundling the Rust
+  engine's native library + UniFFI bindings with a `syncflow`
+  launcher; extract and run `./syncflow`), and `SHA256SUMS`. The
+  platform-independent Python zipapp/source tarball and the
+  standalone Rust library artifacts are gone. `syncflow update` now
+  stages the CLI tarball matching the current platform (still
+  confirmation + SHA-256 verification, never self-replacing).
+
 ## [0.2.0]
 
 First packaged release. Version numbers across the Python engine

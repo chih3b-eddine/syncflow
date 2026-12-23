@@ -1,264 +1,188 @@
-"""Peer sync over localhost: discovery, pairing, auth, transfer, resume, TLS."""
+"""Peer sync over localhost: pairing, auth, transfer, discovery.
 
-import shutil
-import subprocess
-import tempfile
+The server side is started through the UniFFI bindings
+(``start_peer_server`` on an ephemeral port, pairing code from
+``generate_pairing_code``) — the same entry point the CLI's ``serve``
+command uses — and the client side goes through the CLI
+(``pair`` / ``peer-sync`` / ``discover``) so exit codes, credential
+storage, and output are covered end to end.
+
+Removed with no CLI equivalent: simulated discovery parsing (fake UDP
+socket against the deleted Python network module), resume from a
+pre-seeded server-side partial (Rust staging internal), transfer
+progress events, and TLS pair/sync success — TLS transport is not in
+the Rust engine yet, so the TLS flags' loud failure is covered in
+test_transfer_and_cli.py instead.
+"""
+
+import json
+import os
+import stat
+import sys
 import unittest
-from pathlib import Path
 
-from syncflow_engine import (
-    AuthenticationError,
-    DeviceRegistry,
-    DiscoveryResponder,
-    PairingError,
-    PeerClient,
-    PeerServer,
-    SyncMode,
-    discover_peers,
-)
-from syncflow_engine.hashing import hash_bytes
-from syncflow_engine.network import client_tls_context, server_tls_context
-from syncflow_engine.transfer import staging_paths
-from syncflow_engine.util import write_json_atomic
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from cli_test_helpers import CliTestCase, ensure_native, write  # noqa: E402
+
+ensure_native()
+
+from syncflow_engine._native import load_bindings  # noqa: E402
 
 
-def write(root: Path, rel: str, content: bytes) -> Path:
-    path = root / rel
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(content)
-    return path
-
-
-class PeerSyncTests(unittest.TestCase):
+class PeerSyncTests(CliTestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        base = Path(self.tmp.name)
-        self.client_dir = base / "phone"
-        self.server_dir = base / "mac"
+        super().setUp()
+        self.client_dir = self.base / "phone"
+        self.server_dir = self.base / "mac"
         self.client_dir.mkdir()
         self.server_dir.mkdir()
-        self.registry = DeviceRegistry(base / "server-state")
-        self.server = PeerServer(
-            self.server_dir, self.registry, host="127.0.0.1", port=0,
-            name="Test Mac", pairing_code="123-456",
-        ).start()
-        self.client = PeerClient(
-            "127.0.0.1", self.server.port, device_name="Galaxy S25",
-            platform="android",
-        )
+        self.server_state = self.base / "server-state"
+        self.client_state = self.base / "client-state"
 
-    def tearDown(self):
-        self.server.stop()
-        self.tmp.cleanup()
+        bindings = load_bindings()
+        self.bindings = bindings
+        self.pairing_code = bindings.generate_pairing_code()
+        self.server = bindings.start_peer_server(
+            str(self.server_dir), str(self.server_state),
+            "127.0.0.1", 0, "Test Mac", self.pairing_code, False)
+        self.addCleanup(self.server.stop)
+        self.port = str(self.server.port())
 
-    def pair(self):
-        return self.client.pair("123456")  # formatting-insensitive
+    def pair(self, code=None, name="Galaxy S25"):
+        return self.cli(
+            "--state-dir", str(self.client_state),
+            "pair", "127.0.0.1", self.port,
+            code if code is not None else self.pairing_code,
+            "--name", name)
 
-    def test_discovery_loopback(self):
-        try:
-            with DiscoveryResponder("Test Mac", self.server.port,
-                                    host="127.0.0.1", udp_port=0) as responder:
-                peers = discover_peers(
-                    timeout=2.0, port=responder.port, target="127.0.0.1"
-                )
-        except PermissionError:
-            self.skipTest("UDP not permitted in this sandbox (runs in CI)")
+    def peer_sync(self, *extra):
+        return self.cli(
+            "--state-dir", str(self.client_state),
+            "peer-sync", str(self.client_dir), "127.0.0.1", self.port,
+            *extra)
+
+    def pair_ok(self):
+        code, out, err = self.pair()
+        self.assertEqual(code, 0, err)
+        self.assertIn("Paired with 'Test Mac'", out)
+        return out
+
+    def test_pairing_wrong_code_rejected_right_code_saves_credentials(self):
+        wrong = "000-000" if self.pairing_code != "000-000" else "111-111"
+        code, _out, err = self.pair(code=wrong)
+        self.assertEqual(code, 2)
+        self.assertIn("pairing rejected: wrong pairing code", err)
+        self.assertFalse((self.client_state / "peers.json").exists())
+
+        self.pair_ok()
+        peers_file = self.client_state / "peers.json"
+        self.assertTrue(peers_file.is_file())
+        if os.name == "posix":
+            self.assertEqual(
+                stat.S_IMODE(peers_file.stat().st_mode), 0o600)
+        peers = json.loads(peers_file.read_text())
         self.assertEqual(len(peers), 1)
-        self.assertEqual(peers[0]["name"], "Test Mac")
-        self.assertEqual(peers[0]["tcp_port"], self.server.port)
+        entry = next(iter(peers.values())) \
+            if isinstance(peers, dict) else peers[0]
+        self.assertTrue(entry["device_id"])
+        self.assertTrue(entry["token"])
 
-    def test_discovery_simulated(self):
-        """Discovery parsing/dedup with a fake UDP socket (always runs)."""
-        import json as json_module
-        import socket as socket_module
-        from unittest import mock
+        # Server side: device registered as trusted, token not in
+        # plaintext in the registry.
+        code, out, _err = self.cli(
+            "--state-dir", str(self.server_state), "device", "list")
+        self.assertEqual(code, 0)
+        self.assertIn("Galaxy S25", out)
+        self.assertIn("trust=trusted", out)
+        stored = (self.server_state / "devices.json").read_text()
+        self.assertNotIn(entry["token"], stored)
 
-        import syncflow_engine.network as network
-
-        announce = json_module.dumps(
-            {"type": "announce", "name": "Sim Mac", "tcp_port": 49320,
-             "protocol": 1}
-        ).encode()
-        replies = [(announce, ("192.168.1.20", 49321)),
-                   (announce, ("192.168.1.20", 49321))]  # duplicate
-
-        class FakeSocket:
-            def setsockopt(self, *args):
-                pass
-
-            def settimeout(self, timeout):
-                pass
-
-            def sendto(self, data, addr):
-                self.sent = (data, addr)
-
-            def recvfrom(self, size):
-                if replies:
-                    return replies.pop(0)
-                raise socket_module.timeout()
-
-            def close(self):
-                pass
-
-        with mock.patch.object(
-            network.socket, "socket", lambda *a, **k: FakeSocket()
-        ):
-            peers = discover_peers(timeout=0.1)
-        self.assertEqual(len(peers), 1)  # deduplicated
-        self.assertEqual(peers[0]["name"], "Sim Mac")
-        self.assertEqual(peers[0]["host"], "192.168.1.20")
-
-    def test_pairing_wrong_code_rejected_right_code_issues_token(self):
-        with self.assertRaises(PairingError):
-            self.client.pair("999-999")
-        paired = self.pair()
-        self.assertTrue(paired["device_id"])
-        self.assertTrue(paired["token"])
-        devices = self.registry.list()
-        self.assertEqual(len(devices), 1)
-        self.assertEqual(devices[0].trust, "trusted")
-        self.assertEqual(devices[0].name, "Galaxy S25")
-        # Token plaintext never stored server-side.
-        stored = (Path(self.tmp.name) / "server-state" / "devices.json").read_text()
-        self.assertNotIn(paired["token"], stored)
+    def test_peer_sync_without_pairing_is_an_error(self):
+        write(self.client_dir, "a.txt", b"alpha")
+        code, _out, err = self.peer_sync()
+        self.assertEqual(code, 2)
+        self.assertIn("No saved pairing for this peer", err)
+        self.assertFalse((self.server_dir / "a.txt").exists())
 
     def test_unauthenticated_and_revoked_rejected(self):
         write(self.client_dir, "a.txt", b"alpha")
-        with self.assertRaises(AuthenticationError):
-            self.client.sync(
-                self.client_dir, SyncMode.BACKUP,
-                device_id="nonexistent", token="bogus",
-            )
-        paired = self.pair()
-        self.registry.revoke(paired["device_id"])
-        with self.assertRaises(AuthenticationError):
-            self.client.sync(
-                self.client_dir, SyncMode.BACKUP,
-                device_id=paired["device_id"], token=paired["token"],
-            )
+        code, _out, err = self.peer_sync(
+            "--device-id", "nonexistent", "--token", "wrong-token")
+        self.assertEqual(code, 2)
+        self.assertIn("authentication", err)
         self.assertFalse((self.server_dir / "a.txt").exists())
 
-    def test_authenticated_backup_transfer_with_progress(self):
-        paired = self.pair()
+        self.pair_ok()
+        code, _out, err = self.cli(
+            "--state-dir", str(self.server_state),
+            "device", "revoke", "Galaxy S25")
+        self.assertEqual(code, 0, err)
+        code, _out, err = self.peer_sync()
+        self.assertEqual(code, 2)
+        self.assertIn("authentication", err)
+        self.assertFalse((self.server_dir / "a.txt").exists())
+
+    def test_authenticated_backup_transfer_then_unchanged(self):
+        self.pair_ok()
         write(self.client_dir, "notes.txt", b"hello peer")
         write(self.client_dir, "Photos/big.jpg", b"j" * 700_000)
-        events = []
-        report = self.client.sync(
-            self.client_dir, SyncMode.BACKUP,
-            device_id=paired["device_id"], token=paired["token"],
-            progress=events.append,
-        )
-        self.assertTrue(report["success"], report)
-        self.assertEqual(report["counts"]["applied"], 2)
-        self.assertEqual((self.server_dir / "notes.txt").read_bytes(), b"hello peer")
-        self.assertEqual(
-            (self.server_dir / "Photos/big.jpg").read_bytes(), b"j" * 700_000
-        )
-        self.assertTrue(any(e.get("event") == "sending" for e in events))
-        # Second run: everything unchanged via checkpoint/manifest diff.
-        report2 = self.client.sync(
-            self.client_dir, SyncMode.BACKUP,
-            device_id=paired["device_id"], token=paired["token"],
-        )
-        self.assertEqual(report2["counts"]["unchanged"], 2)
 
-    def test_resume_from_preseeded_partial_on_server(self):
-        paired = self.pair()
-        content = bytes(range(256)) * 128  # 32 KiB
-        write(self.client_dir, "video.mp4", content)
-        half = len(content) // 2
-        staging = self.server_dir / ".syncflow" / "staging"
-        staging.mkdir(parents=True)
-        part, sidecar = staging_paths(staging, "video.mp4")
-        part.write_bytes(content[:half])
-        write_json_atomic(
-            sidecar,
-            {
-                "relative_path": "video.mp4",
-                "source_size": len(content),
-                "source_hash": hash_bytes(content),
-                "bytes_written": half,
-                "updated_at": "2026-12-22T00:00:00+00:00",
-            },
-        )
-        report = self.client.sync(
-            self.client_dir, SyncMode.BACKUP,
-            device_id=paired["device_id"], token=paired["token"],
-        )
-        self.assertTrue(report["success"], report)
-        applied = [r for r in report["results"] if r["status"] == "applied"]
-        self.assertEqual(applied[0]["resumed_from_bytes"], half)
-        self.assertEqual((self.server_dir / "video.mp4").read_bytes(), content)
+        code, out, err = self.peer_sync()
+        self.assertEqual(code, 0, err)
+        self.assertIn("applied=2", out)
+        self.assertEqual(
+            (self.server_dir / "notes.txt").read_bytes(), b"hello peer")
+        self.assertEqual(
+            (self.server_dir / "Photos/big.jpg").read_bytes(),
+            b"j" * 700_000)
+
+        # Second run: everything unchanged via checkpoint/manifest diff.
+        code, out, err = self.peer_sync()
+        self.assertEqual(code, 0, err)
+        self.assertIn("applied=0, unchanged=2", out)
 
     def test_two_way_both_directions_and_conflict(self):
-        paired = self.pair()
+        self.pair_ok()
         write(self.client_dir, "from-phone.txt", b"phone")
         write(self.server_dir, "from-mac.txt", b"mac")
         write(self.client_dir, "shared.txt", b"ancestor")
-        report = self.client.sync(
-            self.client_dir, SyncMode.TWO_WAY,
-            device_id=paired["device_id"], token=paired["token"],
-        )
-        self.assertTrue(report["success"], report)
-        self.assertEqual((self.server_dir / "from-phone.txt").read_bytes(), b"phone")
-        self.assertEqual((self.client_dir / "from-mac.txt").read_bytes(), b"mac")
-        self.assertEqual((self.server_dir / "shared.txt").read_bytes(), b"ancestor")
 
-        # Both sides edit shared.txt -> conflict, both versions preserved.
+        code, out, err = self.peer_sync("--mode", "two-way")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(
+            (self.server_dir / "from-phone.txt").read_bytes(), b"phone")
+        self.assertEqual(
+            (self.client_dir / "from-mac.txt").read_bytes(), b"mac")
+        self.assertEqual(
+            (self.server_dir / "shared.txt").read_bytes(), b"ancestor")
+
+        # Both sides edit shared.txt -> conflict, both versions kept.
         write(self.client_dir, "shared.txt", b"phone edit")
         write(self.server_dir, "shared.txt", b"mac edit")
-        report = self.client.sync(
-            self.client_dir, SyncMode.TWO_WAY,
-            device_id=paired["device_id"], token=paired["token"],
-        )
-        self.assertFalse(report["success"])
-        self.assertEqual(report["counts"]["conflict"], 1)
-        self.assertEqual((self.server_dir / "shared.txt").read_bytes(), b"mac edit")
+        code, out, _err = self.peer_sync("--mode", "two-way")
+        self.assertEqual(code, 1)
+        self.assertIn("conflicts=1", out)
+        self.assertEqual(
+            (self.server_dir / "shared.txt").read_bytes(), b"mac edit")
         copies = list(self.server_dir.glob("shared.syncflow-conflict-*.txt"))
         self.assertEqual(len(copies), 1)
         self.assertEqual(copies[0].read_bytes(), b"phone edit")
 
-
-@unittest.skipUnless(shutil.which("openssl"), "openssl CLI needed for test cert")
-class PeerTlsTests(unittest.TestCase):
-    def test_pair_and_sync_over_tls(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
-            cert, key = base / "cert.pem", base / "key.pem"
-            subprocess.run(
-                [
-                    "openssl", "req", "-x509", "-newkey", "rsa:2048",
-                    "-keyout", str(key), "-out", str(cert), "-days", "1",
-                    "-nodes", "-subj", "/CN=127.0.0.1",
-                    "-addext", "subjectAltName=IP:127.0.0.1",
-                ],
-                check=True, capture_output=True,
-            )
-            server_dir, client_dir = base / "mac", base / "phone"
-            server_dir.mkdir(); client_dir.mkdir()
-            write(client_dir, "secret.txt", b"over tls")
-            registry = DeviceRegistry(base / "state")
-            server = PeerServer(
-                server_dir, registry, host="127.0.0.1", port=0,
-                name="TLS Mac", pairing_code="654-321",
-                tls_context=server_tls_context(cert, key),
-            ).start()
-            try:
-                client = PeerClient(
-                    "127.0.0.1", server.port, device_name="S25",
-                    tls_context=client_tls_context(cafile=cert),
-                )
-                paired = client.pair("654321")
-                report = client.sync(
-                    client_dir, SyncMode.BACKUP,
-                    device_id=paired["device_id"], token=paired["token"],
-                )
-                self.assertTrue(report["success"], report)
-                self.assertEqual(
-                    (server_dir / "secret.txt").read_bytes(), b"over tls"
-                )
-            finally:
-                server.stop()
+    def test_discovery_loopback(self):
+        responder = self.bindings.start_discovery_responder(
+            "Test Mac", self.server.port(), "127.0.0.1", 0)
+        self.addCleanup(responder.stop)
+        code, out, err = self.cli(
+            "discover", "--timeout", "2",
+            "--port", str(responder.port()), "--target", "127.0.0.1")
+        if code == 2 and "io error" in err:
+            # UDP send blocked by the sandbox (e.g. Operation not
+            # permitted); the round-trip runs where UDP is allowed.
+            self.skipTest(
+                f"UDP discovery blocked in this environment: {err.strip()}")
+        self.assertEqual(code, 0, err)
+        self.assertIn("Test Mac", out)
+        self.assertIn(f"127.0.0.1:{self.server.port()}", out)
 
 
 if __name__ == "__main__":

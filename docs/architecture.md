@@ -1,25 +1,46 @@
-# SyncFlow prototype architecture
+# SyncFlow architecture
 
-This document describes the headless Phase 1/2 prototype in
-`syncflow_engine/` — what it implements, the invariants it enforces, and how
-it maps onto the planned Rust engine. Product context:
-[`product-plan.md`](product-plan.md).
+The Rust engine in `crates/sync-engine` is the single source of truth
+for sync semantics ([ADR 0003](adr/0003-rust-source-of-truth.md),
+decided 2026-12-23). The former pure-Python engine — the original
+reference implementation the Rust port reproduced — is deleted. What
+remains in Python (`syncflow_engine/`) is a thin CLI wrapper: argument
+parsing, output formatting, confirmations, and the update checker,
+delegating every engine operation to Rust through the generated UniFFI
+Python bindings. The native apps (macOS, planned Android) are adapters
+over the same engine and bindings; no client reimplements sync logic.
+Product context: [`product-plan.md`](product-plan.md).
 
 ## Components
 
+Rust engine (`crates/sync-engine/src/`, see also
+[`../crates/README.md`](../crates/README.md)):
+
 | Module | Responsibility |
 |---|---|
-| `library.py` | Portable library identity and layout (plan §6): `SyncFlow/library.json` with stable UUID, schema version, name, creation time; idempotent init/recognition. |
-| `scanning.py` | Reconciliation scans into manifests; OS-noise ignore rules (plan §9). |
-| `models.py` | `FileEntry`, `Manifest`, `SyncMode`, `SyncPlan`, `SyncResult` — the prototype's shared schemas (plan §18 `shared/schemas/`). |
-| `planning.py` | Pure classification of add/update/delete/unchanged/conflict per mode (plan §4). No I/O, fully unit-testable. |
-| `transfer.py` | Chunked resumable copy via staging `.part` + checkpoint sidecar; hash verification; atomic move into place; preservation moves. |
-| `sync.py` | Transaction execution: journal, per-file apply, checkpoint advancement, history records. |
-| `duplicates.py` | Exact-duplicate groups vs name collisions (plan §10). |
-| `endpoints.py` | Endpoint abstraction; `LocalDirectoryEndpoint` is the only adapter. Future USB/Wi-Fi/remote adapters implement the same surface. |
-| `hashing.py` | BLAKE2b-256 content hashing (BLAKE3 is the Rust candidate, plan §9/§18). |
-| `util.py` | Atomic JSON writes (tmp + fsync + `os.replace` + dir fsync). |
-| `cli.py` | `python -m syncflow_engine` commands and exit-code contract. |
+| `library.rs` | Portable library identity and layout (plan §6): `SyncFlow/library.json` with stable UUID, schema version, name, creation time; idempotent init/recognition. |
+| `scan.rs` | Reconciliation scans into manifests; OS-noise ignore rules (plan §9). |
+| `model.rs` | `FileEntry`, `Manifest`, `SyncMode`, `SyncPlan`, `SyncResult` — the shared schemas (plan §18 `shared/schemas/`). |
+| `plan.rs` | Pure classification of add/update/delete/unchanged/conflict per mode (plan §4). No I/O, fully unit-testable. |
+| `transfer.rs` | Chunked resumable copy via staging `.part` + checkpoint sidecar; hash verification; atomic move into place; preservation moves. |
+| `sync.rs` | Transaction execution: journal, per-file apply, checkpoint advancement, history records. |
+| `duplicates.rs` | Exact-duplicate groups vs name collisions (plan §10). |
+| `hash.rs` | BLAKE3 content hashing (the one engine's algorithm). |
+| `relationships.rs` / `devices.rs` / `queue.rs` | Persistent relationships, device registry, transfer queue (see "Engine expansion" below). |
+| `retention.rs` / `conflicts.rs` / `search.rs` / `storage.rs` | Version/trash pruning, conflict resolution, manifest search, capacity reporting. |
+| `network.rs` | Peer sync: UDP discovery, short-code pairing, authenticated TCP. TLS deferred — requesting it errors clearly, never plaintext fallback (see below). |
+| `lease.rs` / `recovery.rs` / `control.rs` | Destination lease, crash recovery, progress/pause/cancel (see below). |
+| `ffi.rs` | UniFFI adapter: the `SyncEngine` facade exposed to Swift/Kotlin/Python. |
+| `util.rs` | Atomic JSON writes (tmp + fsync + rename + dir fsync). |
+
+Python CLI (`syncflow_engine/`):
+
+| Module | Responsibility |
+|---|---|
+| `cli.py` | `python -m syncflow_engine` commands and exit-code contract; presentation only. |
+| `_native.py` | Locates/loads the generated UniFFI bindings + `libsync_engine` cdylib (bundled layout, dev-checkout fallback, env overrides), lazily so `--version`/`update` work without the native library. |
+| `update.py` | GitHub Releases update checking; stages the platform-matching CLI tarball after SHA-256 verification, never self-replaces. |
+| `_bindings/syncflow.py`, `native/libsync_engine.*` | Staged build artifacts (gitignored), placed by `scripts/build-python-cli.py` or bundled by `scripts/package-release.py`. |
 
 ## Data model
 
@@ -51,8 +72,10 @@ explicit sync targets.
 
 Versioned JSON: `schema_version`, `hash_algorithm`, `root`, `scanned_at`, and
 `entries` mapping POSIX relative paths to `{path, size, mtime, hash}`.
-Recording the hash algorithm lets a future engine detect a BLAKE2b→BLAKE3
-migration instead of comparing hashes across algorithms.
+Recording the hash algorithm lets the engine reject a foreign
+algorithm instead of comparing hashes across algorithms — this is
+exactly how Python-era (`blake2b-256`) manifests are refused now that
+BLAKE3 is the only algorithm (ADR 0003).
 
 ### Checkpoint
 
@@ -80,8 +103,7 @@ never hidden (plan §3.4).
 Staging `.part` files carry a JSON sidecar: relative path, expected source
 size and hash, durable byte count, update time. Resume is allowed only when
 the sidecar matches the file being transferred and the partial size is
-plausible; otherwise the transfer restarts. This is the prototype form of
-plan §9's persisted transfer checkpoints.
+plausible; otherwise the transfer restarts. This is plan §9's persisted transfer checkpoint.
 
 ## Safety rules
 
@@ -100,10 +122,9 @@ plan §9's persisted transfer checkpoints.
 4. **Mirror deletions are explicit.** The CLI warns and requires `--yes` or
    an interactive confirmation before mirror mode moves anything to trash.
 5. **Serialized writes.** One transaction at a time, one file at a time
-   (plan §6.5 favors safe serialization over concurrent-write performance).
-   The Rust engine adds a destination lease (heartbeat/expiry takeover)
-   serializing writers per destination — see 'Lease and crash recovery'
-   below. The Python prototype has no lease.
+   (plan §6.5 favors safe serialization over concurrent-write performance),
+   plus a destination lease (heartbeat/expiry takeover) serializing
+   writers per destination — see 'Lease and crash recovery' below.
 6. **Atomic metadata.** Manifests, checkpoints, journal and history are
    written via temp-file + fsync + rename, so an interruption leaves the old
    or the new version, never a torn file (important on exFAT, plan §7).
@@ -113,96 +134,114 @@ plan §9's persisted transfer checkpoints.
    it is reported, recorded in history, and excluded from checkpoint
    advancement.
 
-## Known prototype limitations
+## Known limitations
 
 - Symlinks are skipped (not followed, not indexed); empty directories are
   not tracked; renames are seen as delete + add (no move detection yet).
 - Every scan hashes every file; no mtime/size cache shortcut yet.
 - Conflict copies are ordinary files, so a later two-way sync will offer to
   sync them back — matching Syncthing-style behavior; resolution actions
-  exist in both engines, a native resolution UI is future work.
+  exist in the engine/CLI, a native resolution UI is future work.
 - Preserved copies (versions/trash) always live in the destination's
   metadata root, including files deleted from the source side in two-way
-  mode. Retention pruning by count/age is implemented in both engines
-  (explicit, dry-run capable, never automatic).
+  mode. Retention pruning by count/age is explicit, dry-run capable,
+  never automatic.
 - One checkpoint per (source, destination, mode) triple; named
-  relationships with per-folder configuration (plan §4) are implemented
-  in both engines.
-- The Python prototype has no locking against two processes syncing the
-  same destination at once; the Rust engine's destination lease covers
-  this (cooperative, wall-clock based — see below).
+  relationships with per-folder configuration (plan §4) sit on top.
+- Two processes syncing the same destination are serialized by the
+  destination lease (cooperative, wall-clock based — see below), not
+  by an OS lock.
 
-## Porting to the Rust engine
+## One engine, thin adapters
 
-The plan (§5.2, §18) puts the shared engine in Rust behind UniFFI bindings
-for Kotlin/Swift, split into crates (`sync-engine`, `storage`, `manifests`,
-`transfer`, `discovery`, `protocol` — see [`../crates/README.md`](../crates/README.md)).
-This prototype is the behavioral reference for that port:
+The plan (§5.2, §18) puts the shared engine in Rust behind UniFFI
+bindings for Kotlin/Swift/Python. That port is done and the Python
+reference implementation it reproduced is deleted
+([ADR 0003](adr/0003-rust-source-of-truth.md)): the Rust test suite is
+the behavioral specification, new behavior lands in Rust first (and
+only), and anything a client exposes must exist in `ffi.rs` — gaps are
+filled in Rust, never worked around in an adapter.
 
-- `planning.py`'s classification table and its tests port directly; keep
-  planning pure and I/O-free in Rust too.
+Consequences worth knowing:
+
+- **BLAKE3 everywhere.** Content hashes, checkpoint keys, staging keys
+  and the pairing-token KDF are BLAKE3 (or BLAKE3-derived).
+  `hash_algorithm: "blake3"` is recorded in manifests/checkpoints; a
+  foreign algorithm is an error. Python-era state fails safe: old
+  checkpoints/staging partials are simply never found (different key
+  derivation), identical files still plan `unchanged`, and peers must
+  re-pair — the full compatibility analysis is in ADR 0003.
+- **TLS gap.** Deleting the Python engine deleted the only working TLS
+  peer transport. Until Rust TLS lands (rustls + certificate
+  generation/pinning, ADR 0002), peer sync is **unencrypted** —
+  pairing code, token, and file contents in plaintext — and must be
+  treated as trusted-LAN or private-network-only (Tailscale/WireGuard).
+  Requesting TLS (`--cert`/`--key`/`--cafile`/`--insecure` in the CLI)
+  fails with a clear error; there is no silent plaintext fallback, but
+  also no encrypted option yet.
+- **The Python CLI is per-platform.** Wrapping a native library means
+  the release CLI tarball bundles the cdylib for one platform
+  (`python-macos-arm64` is what is published; see
+  [`releasing.md`](releasing.md)), and running from a checkout requires
+  building/staging the library first
+  (`python3 scripts/build-python-cli.py`).
 - Manifest/checkpoint/journal JSON schemas carry explicit
-  `schema_version`/`hash_algorithm` fields for compatibility checks between
-  client versions (plan §18).
-- Swap BLAKE2b-256 for BLAKE3 after benchmarking (plan §16); chunk size
-  (currently 1 MiB) likewise needs real-library benchmarks before it is
-  treated as final.
-- The endpoint surface (`scan`, `resolve`, `metadata_root`) is the seam
-  where USB/Wi-Fi/remote adapters attach; adapters must not define separate
-  sync semantics (plan §5.2).
-- Local per-device SQLite (plan §6.4) replaces nothing here: portable state
-  stays in journaled JSON on the SSD; SQLite is a cache/index on each device.
+  `schema_version`/`hash_algorithm` fields for compatibility checks
+  between client versions (plan §18).
+- Chunk size (currently 1 MiB) still needs real-library benchmarks
+  before it is treated as final (`docs/performance.md`).
+- Local per-device SQLite (plan §6.4) replaces nothing here: portable
+  state stays in journaled JSON on the SSD; SQLite would be a
+  cache/index on each device.
 
 ## Engine expansion (relationships, devices, queue, peer sync)
 
-Beyond the core sync semantics above, the reference engine implements:
+Beyond the core sync semantics above, the Rust engine implements:
 
-- **Relationships** (`relationships.py`): persistent source/destination/
+- **Relationships** (`relationships.rs`): persistent source/destination/
   mode/exclusions/schedule definitions in the device state directory
   (`--state-dir` / `$SYNCFLOW_HOME` / `~/.syncflow`). Exclusion globs make
   paths invisible to planning on both sides, so mirror mode never deletes
   an excluded destination file. The schedule is stored data; execution is
   driven by cron or the native background schedulers.
-- **Device registry** (`devices.py`): trust status (trusted/pending/
+- **Device registry** (`devices.rs`): trust status (trusted/pending/
   revoked), rename/revoke, pairing tokens stored only as salted SHA-256
   hashes. Secrets never enter library metadata on the SSD.
-- **Transfer queue** (`queue.py`): serialized worker, persisted job states
+- **Transfer queue** (`queue.rs`): serialized worker, persisted job states
   (queued/running/paused/cancelled/completed/failed), cooperative
   pause/resume/cancel between files via `SyncControl`. A job interrupted by
   process death is re-queued on load; verified files re-plan as unchanged.
-- **Retention** (`retention.py`): explicit prune of `versions/`/`trash/` by
+- **Retention** (`retention.rs`): explicit prune of `versions/`/`trash/` by
   max copies per file and/or max age, with dry-run. Never automatic.
-- **Conflict resolution** (`conflicts.py`): keep-both / keep-source /
+- **Conflict resolution** (`conflicts.rs`): keep-both / keep-source /
   keep-destination actions, each preserving the losing copy in
   `versions/` or `trash/` and recording the decision in history.
-- **Search/storage** (`search.py`, `storage.py`): manifest filtering and
+- **Search/storage** (`search.rs`, `storage.rs`): manifest filtering and
   volume capacity/free-space with a low-space warning threshold.
-- **Peer sync** (`network.py`): UDP broadcast discovery (never
+- **Peer sync** (`network.rs`): UDP broadcast discovery (never
   authentication), short-code pairing issuing a token once, authenticated
   TCP protocol exchanging manifests and streaming chunked, resumable,
-  hash-verified files in either direction, optional TLS. The server holds
+  hash-verified files in either direction. TLS is deferred (above). The server holds
   the per-device checkpoint and journal/history; semantics are identical to
   local sync because planning is shared. Remote transport reuses the
   protocol over Tailscale/WireGuard or a relay — see
   `adr/0002-remote-connectivity.md`.
-- **Encryption at rest** (`encryption.py`): provider interface plus an
-  explicit plaintext provider that refuses to fake encryption; the stdlib
-  has no vetted AEAD and SyncFlow does not roll custom crypto — see
+- **Encryption at rest**: none in v1; the CLI's `encryption-status`
+  reports the explicit plaintext state rather than faking encryption,
+  and SyncFlow does not roll custom crypto — see
   `adr/0001-encryption-at-rest.md`.
 
-The Rust workspace in `crates/` mirrors the core semantics (scan/plan/
-transfer/sync/library/duplicates) with BLAKE3 hashing and exposes it to
-the native apps through UniFFI (`crates/sync-engine/src/ffi.rs`,
-proc-macro mode; generated Swift/Kotlin bindings checked in under
-`crates/sync-engine/bindings/`, not yet consumed by either app);
-relationships/devices/queue/peer transport are the next Rust modules to
-port from this reference.
+The engine is exposed to clients through UniFFI
+(`crates/sync-engine/src/ffi.rs`, proc-macro mode; generated
+Swift/Kotlin/Python bindings checked in under
+`crates/sync-engine/bindings/`). The Python CLI consumes the Python
+bindings; neither native app consumes its bindings yet.
 
 ## Lease and crash recovery
 
 Implemented in the Rust engine (`crates/sync-engine/src/lease.rs`,
-`recovery.rs`, `control.rs`); the Python prototype does not have this
-yet. This section describes the protocol as built.
+`recovery.rs`, `control.rs`). This section describes the protocol as
+built.
 
 ### Destination lease (plan §6.5)
 

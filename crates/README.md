@@ -5,10 +5,13 @@ plan `docs/product-plan.md` §5.2, §17 Phase 2, §18). This is the logic
 every endpoint shares — Android, macOS and the portable SSD library —
 while the native apps own platform file access, permissions and UI.
 
-The engine reproduces the semantics of the tested Python reference
-engine in `syncflow_engine/`; that package's tests are the behavioral
-specification for this port. Where the two differ deliberately (hash
-algorithm), it is called out below.
+This engine is the single source of truth for sync semantics
+(`docs/adr/0003-rust-source-of-truth.md`): it originally reproduced
+the Python reference engine, which has since been deleted — the
+Python package (`syncflow_engine/`) is now a thin CLI wrapper over
+this crate's UniFFI Python bindings, and this crate's tests are the
+behavioral specification. Python-era state compatibility (hash
+algorithm, checkpoints, pairing) is analysed in ADR 0003.
 
 ## Workspace layout
 
@@ -36,7 +39,7 @@ crates/
       library.rs              portable library init/recognize/status (plan §6)
       network.rs              peer sync: UDP discovery, pairing/device registry,
                               authenticated TCP protocol (plan §8, Scenario D)
-      ffi.rs                  UniFFI adapter: SyncEngine facade for Swift/Kotlin (see below)
+      ffi.rs                  UniFFI adapter: SyncEngine facade for Swift/Kotlin/Python (see below)
       util.rs                 (private) timestamps, atomic JSON writes, UUIDv4 generation
       bin/uniffi-bindgen.rs   binding generator (only with --features bindgen)
     tests/
@@ -44,7 +47,7 @@ crates/
       network.rs              peer sync over localhost (mirrors tests/test_network.py)
       ffi.rs                  smoke tests for the UniFFI surface
       progress_recovery_lease.rs  progress/cancel, recovery and lease integration tests
-    bindings/                 generated Swift + Kotlin bindings (checked in)
+    bindings/                 generated Swift + Kotlin + Python bindings (checked in)
     uniffi.toml               Kotlin package / Swift module names
   generate-bindings.sh        regenerate bindings/ from the compiled library
 ```
@@ -110,12 +113,12 @@ a platform dependency.
   holding the checkpoint. Transfers are chunked (256 KiB), resumable
   from staging offsets in both directions, and hash-verified before
   rename; conflicts preserve both versions on the server. The wire
-  framing/message shapes are identical to the Python reference, so
-  discovery, pairing and authentication interoperate with a Python
-  peer — but file sync does not, because content hashes differ
-  (BLAKE3 here, BLAKE2b-256 in Python) and are never compared across
-  algorithms: a Rust server rejects a foreign-`hash_algorithm` manifest
-  with a clear protocol error before writing any state. **TLS is
+  framing/message shapes are unchanged from the Python reference, but
+  there is no Python peer any more: a server rejects a foreign-
+  `hash_algorithm` manifest (e.g. Python-era `blake2b-256`; this engine
+  hashes with BLAKE3) with a clear protocol error before writing any
+  state, and Python-era pairing tokens are not accepted — peers
+  re-pair (ADR 0003). **TLS is
   deferred:** `std` has no TLS and the rustls + certificate
   generation/pinning design is still open (ADR 0002), so requesting
   TLS fails with a clear `TlsUnsupported` error instead of silently
@@ -141,7 +144,7 @@ cargo clippy --all-targets -- -D warnings
 
 Dependencies are deliberately small: `blake3 = "1"`, `serde = { version =
 "1", features = ["derive"] }`, `serde_json = "1"`, and `uniffi = "0.33"`
-for the Swift/Kotlin bindings (pinned by minor version: generated
+for the Swift/Kotlin/Python bindings (pinned by minor version: generated
 bindings and the compiled-in runtime must match). The bindgen CLI sits
 behind the opt-in `bindgen` feature so app builds do not pull in its
 dependency tree. Everything else — timestamps, UUIDv4 generation, temp
@@ -162,8 +165,8 @@ hand; the first `cargo fmt` run may still reflow a few long lines.
 ## UniFFI status
 
 **Wired up (2026-12-23), proc-macro mode.** `src/ffi.rs` is the adapter
-layer exposing a stateless `SyncEngine` facade to Swift (macOS) and
-Kotlin (Android): `plan_directories`, `sync_directories`,
+layer exposing a stateless `SyncEngine` facade to Swift (macOS),
+Kotlin (Android) and Python (the CLI): `plan_directories`, `sync_directories`,
 `sync_directories_with_progress` (a `SyncProgressListener` callback
 interface plus a `SyncCancelHandle` object), `recover_destination`,
 `scan_directory`, `init_library`, `recognize_library`, `library_status`,
@@ -186,7 +189,10 @@ callers do not reimplement the checkpoint gate.
 The crate builds as `lib` + `cdylib` + `staticlib`. Generated bindings
 are checked in under `sync-engine/bindings/` (Swift:
 `SyncFlowEngine.swift` + FFI header/modulemap; Kotlin:
-`com/syncflow/engine/syncflow.kt`). Regenerate after changing
+`com/syncflow/engine/syncflow.kt`; Python: `python/syncflow.py`,
+consumed by the Python CLI — staged into the package by
+`scripts/build-python-cli.py`, bundled by
+`scripts/package-release.py`). Regenerate after changing
 `src/ffi.rs` or the `uniffi` version:
 
 ```sh
@@ -194,10 +200,11 @@ sh crates/generate-bindings.sh
 ```
 
 Verification: `tests/ffi.rs` smoke-tests the adapter in-process, CI
-regenerates both binding sets, and the FFI boundary itself was exercised
+regenerates all three binding sets, and the FFI boundary itself was exercised
 end-to-end through generated Python bindings against the compiled
 cdylib (plan/sync/manifest/library/error mapping). What is **not** done:
-neither native app consumes the bindings yet — the macOS app still uses
+neither native app consumes the bindings yet (the Python CLI does) —
+the macOS app still uses
 its Swift `LocalSyncEngine` behind the `SyncEngine` protocol, and
 packaging the Rust library per platform target (XCFramework for macOS,
 `.so` + JNA for Android) is still to do. Paths cross as strings, so
@@ -212,14 +219,14 @@ surface are future interface additions.
 
 - **BLAKE3** for content hashing, as named in plan §9/§18. Manifests
   record `hash_algorithm: "blake3"` and `schema_version: 1`.
-- **Serde JSON manifests**, same shape as the Python prototype
+- **Serde JSON manifests**, same shape as the former Python prototype
   (`schema_version`, `hash_algorithm`, `root`, `scanned_at`, `entries`
   keyed by relative POSIX path; entries `{path, size, mtime, hash}`),
   written atomically (tmp file + fsync + rename, plan §6.4). Journal,
   history, checkpoint and sidecar JSON likewise mirror the Python
   field names, with one addition: checkpoints also record
   `hash_algorithm`.
-- **Migration note (Python → Rust):** the Python prototype hashes with
+- **Migration note (Python → Rust, historical):** the Python prototype hashed with
   BLAKE2b-256 (`hash_algorithm: "blake2b-256"`) because BLAKE3 is not in
   the Python standard library, and its checkpoint/staging keys are
   BLAKE2b-derived. The Rust engine therefore does **not** recognize
@@ -237,9 +244,9 @@ surface are future interface additions.
 - **Pairing tokens** are 32 bytes from the OS CSPRNG (`/dev/urandom`
   on Unix; no `getrandom` dependency), stored server-side only as a
   salted BLAKE3 key-derivation hash (domain-separated context string).
-  Python uses salted SHA-256, so the two `devices.json` registries are
-  not interchangeable even though pairing/auth interoperate on the
-  wire. Pairing codes are 6 digits from the same CSPRNG, compared
+  Python used salted SHA-256, so Python-era `devices.json` registries
+  load but their tokens no longer verify — peers re-pair (ADR 0003).
+  Pairing codes are 6 digits from the same CSPRNG, compared
   formatting-insensitively in constant time.
 - **UUIDv4 generation** is hand-rolled from std-only entropy
   (`SystemTime` nanoseconds + pid + atomic counter, BLAKE3-hashed,
@@ -248,19 +255,19 @@ surface are future interface additions.
   cryptographic random source and must never produce keys or tokens
   (device secrets belong in Android Keystore / macOS Keychain, plan §14).
 - **Timestamps** are hand-rolled UTC ISO-8601 (`2026-12-22T04:30:00+00:00`)
-  and filesystem slugs (`20261222T043000Z`), matching the Python
-  reference shapes, to avoid a date/time dependency.
+  and filesystem slugs (`20261222T043000Z`), matching the former
+  Python reference shapes, to avoid a date/time dependency.
 - **mtime preservation** after a verified transfer is best-effort
   (`File::set_modified`): content identity is the hash, so a filesystem
   that refuses timestamps (e.g. some exFAT setups) must not fail an
   otherwise verified sync.
 - **Symlinks** are skipped by scans and never followed, same as the
-  Python prototype; symlink sync semantics need an explicit decision
+  former Python prototype; symlink sync semantics need an explicit decision
   before they can be supported safely. Non-UTF-8 file names are a
   visible scan error rather than a silently skipped file, since
   manifest paths are strings.
 - **Chunk size** defaults to 1 MiB with an fsync + sidecar checkpoint
-  per chunk, as in the prototype; benchmark against a realistic test
+  per chunk, as in the former prototype; benchmark against a realistic test
   library before finalizing (plan §16).
 
 ## Not yet implemented (honest list)
