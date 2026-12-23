@@ -355,6 +355,20 @@ struct FilesView: View {
         }
     }
 
+    // Presentational mirror of the Rust engine's scan ignore lists
+    // (crates/sync-engine/src/scan.rs) so the file browser hides the
+    // same OS noise / metadata the engine never indexes. The engine
+    // remains authoritative; this only affects display.
+    private static let ignoredNames: Set<String> = [
+        ".DS_Store", ".Spotlight-V100", ".Trashes", ".fseventsd",
+        "Thumbs.db", "desktop.ini"
+    ]
+    private static let rootMetadataDirs: Set<String> = ["SyncFlow", ".syncflow"]
+
+    private static func isIgnoredName(_ name: String) -> Bool {
+        ignoredNames.contains(name) || name.hasPrefix("._")
+    }
+
     private func loadItems() {
         guard !currentPath.isEmpty else { return }
         let url = URL(fileURLWithPath: currentPath)
@@ -369,13 +383,13 @@ struct FilesView: View {
             let urls = try FileManager.default.contentsOfDirectory(
                 at: url, includingPropertiesForKeys: keys, options: [])
             items = urls.compactMap { child -> FileItem? in
-                if Scanner.isIgnoredName(child.lastPathComponent) {
+                if Self.isIgnoredName(child.lastPathComponent) {
                     return nil
                 }
                 // Hide SyncFlow metadata at a browsed root, as the
                 // engine does when scanning.
                 if currentPath == rootPath
-                    && Scanner.rootMetadataDirs
+                    && Self.rootMetadataDirs
                         .contains(child.lastPathComponent) {
                     return nil
                 }

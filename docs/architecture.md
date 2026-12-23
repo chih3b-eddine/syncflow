@@ -235,7 +235,11 @@ The engine is exposed to clients through UniFFI
 (`crates/sync-engine/src/ffi.rs`, proc-macro mode; generated
 Swift/Kotlin/Python bindings checked in under
 `crates/sync-engine/bindings/`). The Python CLI consumes the Python
-bindings; neither native app consumes its bindings yet.
+bindings. The Python CLI consumes the Python bindings and the macOS
+app consumes the Swift bindings (Rust static library in an XCFramework
+built by `scripts/build-macos-engine.sh`, arm64 only; the Swift
+`LocalSyncEngine` was deleted 2026-12-24). The planned Android app
+will consume the Kotlin bindings the same way.
 
 ## Lease and crash recovery
 

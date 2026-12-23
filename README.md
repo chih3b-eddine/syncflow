@@ -46,9 +46,9 @@ verification pending · ⏳ decision needed (plan §19)
 | Progress, pause/cancel, crash recovery, destination lease | ✅ | Rust engine + UniFFI callback/cancel handle; cancelled runs never advance the checkpoint; lease heartbeat/expiry takeover tested |
 | Performance benchmark | 🟡 | `scripts/benchmark.py` measures the Rust engine via the bindings; `docs/performance.md` Python-vs-Rust numbers are pre-migration history — full 50k-file profile still to run on real SSD hardware |
 | GitHub releases + auto-update | 🟡 | `VERSION` 0.2.0 single source of truth, `release.yml` (tag-triggered, dry-run dispatch) publishing the macOS arm64 app (unsigned) + `python-macos-arm64` CLI tarball (bundles the native library) + `SHA256SUMS`; packaging verified locally, Python `check-update`/`update` stages the platform-matching tarball + macOS update banner; workflow not yet run, builds unsigned (signing needs certs) |
-| UniFFI bindings for Kotlin/Swift/Python | 🟡 | `crates/sync-engine/src/ffi.rs` + generated bindings checked in under `crates/sync-engine/bindings/`; the Python CLI consumes the Python bindings, native apps do not consume theirs yet |
+| UniFFI bindings for Kotlin/Swift/Python | 🟡 | `crates/sync-engine/src/ffi.rs` + generated bindings checked in under `crates/sync-engine/bindings/`; Python CLI and macOS app consume theirs, Android does not exist yet |
 | Android app (`apps/android/`) | ⏳ | Not built yet — directory reserved with planned scope; see its README |
-| macOS app (`apps/macos/`) | 🟡 | `swift build` + `swift test` green in CI 2026-12-22; not yet run on the MacBook Air M4 — see its README |
+| macOS app (`apps/macos/`) | 🟡 | Rust engine statically linked via XCFramework + UniFFI (Swift engine deleted 2026-12-24); first compile is macOS CI, not yet run on the MacBook Air M4 — see its README |
 | Direct S25 ↔ SSD USB, SSD filesystem, background backup | ⏳ | Needs the actual S25, Mac and SSD (plan §19–§20) |
 | Signed/notarized releases, app-store distribution | ⏳ | Unsigned GitHub releases automated; signing/notarization needs Developer ID certs (Phase 6) |
 
@@ -182,10 +182,9 @@ Details: [`docs/architecture.md`](docs/architecture.md).
    first `v0.2.0` tag — see `docs/releasing.md`.
 3. Android client (`apps/android/` is still only the planned-scope README);
    background-backup reliability under Samsung One UI.
-4. Swap the native apps onto the UniFFI bindings (Python CLI already
-   consumes them; macOS/Android do not yet), packaging the Rust engine
-   per platform (XCFramework / Android `.so`) as needed. Land Rust TLS
-   for peer sync (trusted-LAN/Tailscale only until then).
+4. Android client onto the UniFFI Kotlin bindings (`.so` + JNA) when it
+   is built; macOS app and Python CLI already consume the Rust engine.
+   Land Rust TLS for peer sync (trusted-LAN/Tailscale only until then).
 5. Re-run the full performance profile (50k files, multi-GB video) on the
    real SSD/S25; abrupt-unplug test on hardware.
 

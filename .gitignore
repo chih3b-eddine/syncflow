@@ -44,3 +44,6 @@ syncflow_engine/native/libsync_engine.so
 syncflow_engine/native/libsync_engine.dylib
 syncflow_engine/native/sync_engine.dll
 syncflow_engine/_bindings/syncflow.py
+
+# Rust engine XCFramework for the macOS app (scripts/build-macos-engine.sh)
+apps/macos/Frameworks/*.xcframework/

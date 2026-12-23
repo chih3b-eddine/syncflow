@@ -138,7 +138,8 @@ struct ConflictRecord: Codable, Identifiable, Equatable {
 }
 
 /// One sync run as shown in Activity. The destination also keeps its own
-/// portable history record (see LocalSyncEngine); this is the local index.
+/// portable history record (written by the Rust engine); this is
+/// the local index.
 struct HistoryRecord: Codable, Identifiable, Equatable {
     var id: UUID = UUID()
     var relationshipID: UUID?
