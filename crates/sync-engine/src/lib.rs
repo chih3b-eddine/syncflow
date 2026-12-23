@@ -3,7 +3,7 @@
 //! This crate is the Rust implementation of the shared engine from the
 //! SyncFlow product plan (§5.2): the logic every endpoint (Android,
 //! macOS, portable SSD library) shares, while native apps own platform
-//! file access, permissions, discovery and UI. It reproduces the
+//! file access, permissions and UI. It reproduces the
 //! semantics of the tested Python reference engine in `syncflow_engine/`
 //! — that package's tests are the behavioral specification for this port.
 //!
@@ -29,16 +29,30 @@
 //! - OS-noise ignore rules (`.DS_Store`, `._*`, `.Spotlight-V100`,
 //!   `.Trashes`, `.fseventsd`) and metadata directories (`SyncFlow/`,
 //!   `.syncflow/`) excluded from scans (plan §9).
+//! - Progress callbacks and cooperative cancellation between files and
+//!   transfer chunks ([`sync::sync_directories_with_control`]): a
+//!   cancelled run records itself in journal/history, does not advance
+//!   the checkpoint, and leaves partial transfers resumable in staging.
+//! - A destination lease (plan §6.5, [`lease`]) serializing writers per
+//!   destination, with heartbeat/expiry takeover after a crash, and
+//!   crash-recovery replay ([`recovery`]) of `in_progress` journals at
+//!   sync start or via [`sync::recover_destination`].
+//! - Network peer sync (plan Scenario D, §8): UDP broadcast discovery
+//!   (never authentication), short-code pairing issuing a token whose
+//!   salted hash is kept in the device registry, and authenticated TCP
+//!   transfer running the same planning/checkpoint/journal semantics as
+//!   local sync, chunked and resumable in both directions. See
+//!   [`network`], including its wire-compatibility and TLS notes.
 //!
 //! # What is not implemented here
 //!
-//! Connection adapters (USB device-to-device, Wi-Fi, remote), discovery
-//! and pairing, the wire protocol, encryption at rest, and the native
-//! Android/macOS apps. The plan's §18 crate list (`storage`, `manifests`,
-//! `transfer`, `discovery`, `protocol`) is folded into modules of this
-//! single crate for now — see `crates/README.md` for the module map — so
-//! there are no empty placeholder crates. `discovery` and `protocol`
-//! have no module yet because there is no code to put in them.
+//! USB device-to-device and remote connection adapters, TLS for peer
+//! sync (deferred with a clear error — see [`network`]), encryption at
+//! rest, and the native Android/macOS apps. The plan's §18 crate list
+//! (`storage`, `manifests`, `transfer`, `discovery`, `protocol`) is
+//! folded into modules of this single crate for now — see
+//! `crates/README.md` for the module map — so there are no empty
+//! placeholder crates.
 //!
 //! UniFFI bindings for Kotlin/Swift are wired up in [`ffi`] (proc-macro
 //! mode, namespace `syncflow`); generated bindings live in `bindings/`
@@ -63,22 +77,37 @@
 
 uniffi::setup_scaffolding!("syncflow");
 
+pub mod conflicts;
+pub mod control;
 pub mod duplicates;
 pub mod error;
 pub mod ffi;
 pub mod hash;
+pub mod lease;
 pub mod library;
 pub mod model;
+pub mod network;
 pub mod plan;
+pub mod queue;
+pub mod recovery;
+pub mod relationships;
+pub mod retention;
 pub mod scan;
+pub mod search;
+pub mod storage;
 pub mod sync;
 pub mod transfer;
 
 pub(crate) mod util;
 
+pub use conflicts::{list_conflicts, parse_conflict_name, resolve_conflict, Conflict};
+pub use control::{CancellationToken, SyncProgress};
 pub use duplicates::{find_exact_duplicates, find_name_collisions, DuplicateGroup, NameCollision};
 pub use error::{Error, Result};
 pub use hash::{hash_bytes, hash_file, HASH_ALGORITHM};
+pub use lease::{
+    acquire_lease, DestinationLease, DEFAULT_LEASE_TTL, LEASE_FILE_NAME, LEASE_HEARTBEAT_FILE_NAME,
+};
 pub use library::{
     init_library, library_status, recognize_library, LibraryInfo, LibraryStatus, DATA_CATEGORIES,
     LIBRARY_SCHEMA_VERSION, METADATA_DIR_NAME, METADATA_SUBDIRS,
@@ -87,15 +116,43 @@ pub use model::{
     ActionKind, ActionResult, ActionStatus, Direction, FileEntry, Manifest, PlanAction, SyncMode,
     SyncPlan, SyncResult, MANIFEST_SCHEMA_VERSION,
 };
+pub use network::{
+    default_state_dir, discover_peers, generate_pairing_code, load_peer_credentials,
+    pairing_codes_match, save_peer_credentials, Device, DeviceRegistry, DiscoveredPeer,
+    DiscoveryResponder, PairingResult, PeerActionResult, PeerClient, PeerClientConfig,
+    PeerCredentials, PeerError, PeerEvent, PeerResult, PeerServer, PeerServerConfig,
+    PeerSyncReport, PeerTlsConfig, ProgressCallback, DEFAULT_DISCOVERY_PORT, DEFAULT_PEER_PORT,
+    NETWORK_CHUNK_SIZE, PROTOCOL_VERSION, TRUST_PENDING, TRUST_REVOKED, TRUST_TRUSTED,
+};
 pub use plan::build_plan;
+pub use queue::{QueueJob, QueueProgressCallback, TransferQueue};
+pub use recovery::{RecoveryReport, StagingRecovery};
+pub use relationships::{resolve_state_dir, Relationship, RelationshipStore};
+pub use retention::{prune_preserved, PruneReport};
 pub use scan::{is_ignored_name, scan_directory, IGNORED_NAMES, ROOT_METADATA_DIRS};
+pub use search::{search_directory, search_manifest, SearchFilters};
+pub use storage::{format_bytes, storage_info, StorageInfo};
 pub use sync::{
-    load_checkpoint, load_history, metadata_root_for, plan_directories, sync_directories,
-    sync_directories_with_chunk_size, CHECKPOINT_SCHEMA_VERSION, PLAIN_METADATA_DIR_NAME,
+    load_checkpoint, load_history, metadata_root_for, plan_directories, recover_destination,
+    sync_directories, sync_directories_with_chunk_size, sync_directories_with_control, SyncOptions,
+    CHECKPOINT_SCHEMA_VERSION, PLAIN_METADATA_DIR_NAME,
 };
 pub use transfer::{
-    copy_resumable, move_into_place, preserve_file, staging_paths, DEFAULT_CHUNK_SIZE,
+    copy_resumable, copy_resumable_with_control, move_into_place, preserve_file, staging_paths,
+    DEFAULT_CHUNK_SIZE,
 };
 
-/// Engine crate version.
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// SyncFlow version, from the repo-root `VERSION` file (single source of
+/// truth, see docs/releasing.md; wired up by build.rs).
+pub const VERSION: &str = env!("SYNCFLOW_VERSION");
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn version_matches_cargo_toml() {
+        // build.rs reads the repo-root VERSION file; Cargo.toml's literal
+        // version is synced from it by scripts/sync-version.py. They must
+        // agree, or packaging would ship mismatched versions.
+        assert_eq!(super::VERSION, env!("CARGO_PKG_VERSION"));
+    }
+}

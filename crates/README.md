@@ -3,8 +3,7 @@
 The Rust workspace for SyncFlow's shared synchronization engine (product
 plan `docs/product-plan.md` §5.2, §17 Phase 2, §18). This is the logic
 every endpoint shares — Android, macOS and the portable SSD library —
-while the native apps own platform file access, permissions, discovery
-and UI.
+while the native apps own platform file access, permissions and UI.
 
 The engine reproduces the semantics of the tested Python reference
 engine in `syncflow_engine/`; that package's tests are the behavioral
@@ -30,14 +29,21 @@ crates/
       plan.rs                 pure build_plan classification (backup / mirror / two-way)
       transfer.rs             staging .part + sidecar, resumable copy, verify, atomic rename
       sync.rs                 sync_directories / plan_directories, checkpoint, journal, history
+      control.rs              SyncProgress snapshots + CancellationToken (progress/cancel)
+      lease.rs                destination lease: lease.json + heartbeat, expiry takeover
+      recovery.rs             crash-recovery replay of in_progress journals + staging
       duplicates.rs           exact duplicate groups + name collisions
       library.rs              portable library init/recognize/status (plan §6)
+      network.rs              peer sync: UDP discovery, pairing/device registry,
+                              authenticated TCP protocol (plan §8, Scenario D)
       ffi.rs                  UniFFI adapter: SyncEngine facade for Swift/Kotlin (see below)
       util.rs                 (private) timestamps, atomic JSON writes, UUIDv4 generation
       bin/uniffi-bindgen.rs   binding generator (only with --features bindgen)
     tests/
       sync_engine.rs          integration tests mirroring the Python test suite
+      network.rs              peer sync over localhost (mirrors tests/test_network.py)
       ffi.rs                  smoke tests for the UniFFI surface
+      progress_recovery_lease.rs  progress/cancel, recovery and lease integration tests
     bindings/                 generated Swift + Kotlin bindings (checked in)
     uniffi.toml               Kotlin package / Swift module names
   generate-bindings.sh        regenerate bindings/ from the compiled library
@@ -53,11 +59,11 @@ a platform dependency.
 | Plan §18 crate | Where it lives now | Status |
 |---|---|---|
 | `sync-engine/` | `src/plan.rs`, `src/sync.rs`, `src/model.rs`, `src/duplicates.rs` | Implemented: relationship evaluation, sync-mode semantics, conflict/duplicate model, transaction coordination (journal + checkpoint). |
-| `storage/` | `src/library.rs`, `src/scan.rs`, endpoint handling in `src/sync.rs` | Implemented for local directories / portable library. Serialized-write/lease protocol for concurrent SSD access (plan §6.5) is **not** implemented yet — writes are serialized within one process only. |
-| `manifests/` | `src/model.rs` (Manifest), checkpoint/journal/history in `src/sync.rs`, atomic writes in `src/util.rs` | Implemented: versioned JSON manifests/checkpoints, atomic portable-metadata writes. Crash-recovery *replay* of an `in_progress` journal is not implemented; the marker is written so recovery can be built on it. |
+| `storage/` | `src/library.rs`, `src/scan.rs`, endpoint handling in `src/sync.rs` | Implemented for local directories / portable library. Destination lease for concurrent SSD access (plan §6.5) implemented in `src/lease.rs` (exclusive-create `lease.json` + heartbeat/expiry takeover; cooperative, wall-clock based — see `docs/architecture.md`). |
+| `manifests/` | `src/model.rs` (Manifest), checkpoint/journal/history in `src/sync.rs`, atomic writes in `src/util.rs` | Implemented: versioned JSON manifests/checkpoints, atomic portable-metadata writes. Crash-recovery replay of an `in_progress` journal implemented in `src/recovery.rs`: at sync start (under the lease) and via `recover_destination`; checkpoint untouched, staging validated/truncated to the durable offset. |
 | `transfer/` | `src/transfer.rs`, `src/hash.rs` | Implemented: chunked resumable transfers, persisted sidecar checkpoints, BLAKE3 verification before atomic rename, cross-filesystem fallback. |
-| `discovery/` | — | Not started: no Bonjour/mDNS, pairing or device identity code yet, so no module exists. |
-| `protocol/` | — | Not started: no wire protocol for Wi-Fi/remote/USB adapters yet, so no module exists. Local directories are the only endpoint, exactly as in the Python prototype. |
+| `discovery/` | `src/network.rs` (discovery + pairing sections) | Implemented: UDP broadcast discovery (never authentication), short-code pairing, device registry with salted-hash tokens. No Bonjour/mDNS yet. |
+| `protocol/` | `src/network.rs` (framing/server/client sections) | Implemented for Wi-Fi/LAN TCP: manifest exchange, shared planning, chunked resumable hash-verified transfer both directions, server-held checkpoint/journal/history. TLS deferred (see below); remote/USB adapters not started. |
 
 ## Behavior summary
 
@@ -87,6 +93,35 @@ a platform dependency.
   `source|dest|mode` — advances only on a fully successful run (no
   failures, no unresolved conflicts), so a failed file is never marked
   synced and is simply re-planned next run.
+- **Lease, recovery, progress/cancel:** one writer per destination via
+  a lease file + heartbeat in the metadata root (refused with
+  `LeaseHeld` while live, taken over after expiry, released on
+  completion/cancel/error). An `in_progress` journal from a crashed
+  run is recovered at sync start or via `recover_destination`.
+  `sync_directories_with_control` reports progress (files/bytes/current
+  path) and cancels cooperatively between files and transfer chunks; a
+  cancelled run is journaled as cancelled, does not advance the
+  checkpoint, and leaves partial transfers resumable.
+- **Peer sync (plan §8, Scenario D):** UDP broadcast discovery (a hint,
+  never authentication), short-code pairing that registers the device
+  and returns a token exactly once (server stores only a salted hash),
+  then authenticated TCP sync running the same planning and
+  checkpoint/journal/history rules as local sync, with the server
+  holding the checkpoint. Transfers are chunked (256 KiB), resumable
+  from staging offsets in both directions, and hash-verified before
+  rename; conflicts preserve both versions on the server. The wire
+  framing/message shapes are identical to the Python reference, so
+  discovery, pairing and authentication interoperate with a Python
+  peer — but file sync does not, because content hashes differ
+  (BLAKE3 here, BLAKE2b-256 in Python) and are never compared across
+  algorithms: a Rust server rejects a foreign-`hash_algorithm` manifest
+  with a clear protocol error before writing any state. **TLS is
+  deferred:** `std` has no TLS and the rustls + certificate
+  generation/pinning design is still open (ADR 0002), so requesting
+  TLS fails with a clear `TlsUnsupported` error instead of silently
+  falling back to plaintext. Until it lands, peer sync is unencrypted
+  (pairing code, token, file contents) and belongs on a trusted LAN or
+  inside a private network (Tailscale/WireGuard).
 - **Portable library (plan §6):** `init_library` creates/recognizes
   `SyncFlow/library.json` with a stable UUID, `data/{Photos,Videos,
   Documents,Music,Other}` and `manifests/ history/ versions/ trash/
@@ -129,11 +164,20 @@ hand; the first `cargo fmt` run may still reflow a few long lines.
 **Wired up (2026-12-23), proc-macro mode.** `src/ffi.rs` is the adapter
 layer exposing a stateless `SyncEngine` facade to Swift (macOS) and
 Kotlin (Android): `plan_directories`, `sync_directories`,
+`sync_directories_with_progress` (a `SyncProgressListener` callback
+interface plus a `SyncCancelHandle` object), `recover_destination`,
 `scan_directory`, `init_library`, `recognize_library`, `library_status`,
 `find_exact_duplicates`, `find_name_collisions`, `hash_file`,
 `parse_sync_mode`, with records/enums mirroring `src/model.rs` and a
-`SyncError` error enum preserving the engine's error kinds. This
-replaces the earlier UDL contract (`uniffi/syncflow.udl`, retired):
+`SyncError` error enum preserving the engine's error kinds. Peer sync
+is exposed in a delimited appended section of `ffi.rs`:
+`generate_pairing_code`, `discover_peers`, `pair_with_peer`,
+`sync_with_peer`, plus `start_peer_server` / `start_discovery_responder`
+returning handle objects with an idempotent `stop()`, and a separate
+`PeerSyncError` enum (authentication/pairing/protocol/TLS kinds).
+`use_tls: true` currently returns `TlsUnsupported` (see above);
+progress callbacks are not exposed yet.
+This replaces the earlier UDL contract (`uniffi/syncflow.udl`, retired):
 proc-macros keep the interface definition in the Rust source so it
 cannot drift from the implementation. The exposed names and shapes are
 the ones the UDL defined; `SyncResult.success` is derived in Rust so
@@ -160,8 +204,9 @@ packaging the Rust library per platform target (XCFramework for macOS,
 Android Storage Access Framework URIs need an endpoint adapter before
 the Android client can drive this engine over SAF folders.
 
-Progress callbacks, pause/cancel and connection adapters are future
-interface additions, deliberately absent from the current contract.
+Progress callbacks, pause/resume and cooperative cancel are part of
+the contract (see above); connection adapters beyond the peer-sync
+surface are future interface additions.
 
 ## Design decisions
 
@@ -189,6 +234,13 @@ interface additions, deliberately absent from the current contract.
   two-way conflicts manually. Hashes are never compared across
   algorithms silently — check `hash_algorithm` before trusting a
   manifest from another implementation.
+- **Pairing tokens** are 32 bytes from the OS CSPRNG (`/dev/urandom`
+  on Unix; no `getrandom` dependency), stored server-side only as a
+  salted BLAKE3 key-derivation hash (domain-separated context string).
+  Python uses salted SHA-256, so the two `devices.json` registries are
+  not interchangeable even though pairing/auth interoperate on the
+  wire. Pairing codes are 6 digits from the same CSPRNG, compared
+  formatting-insensitively in constant time.
 - **UUIDv4 generation** is hand-rolled from std-only entropy
   (`SystemTime` nanoseconds + pid + atomic counter, BLAKE3-hashed,
   version/variant bits set) to avoid a `uuid` dependency. It mints
@@ -214,8 +266,13 @@ interface additions, deliberately absent from the current contract.
 ## Not yet implemented (honest list)
 
 Discovery/pairing, USB/Wi-Fi/remote connection adapters and wire
-protocol, encryption at rest, concurrent-access lease/locking for the
-SSD (plan §6.5), journal recovery replay, transfer queue with
+protocol, encryption at rest, transfer queue with pause (cancel is
+implemented; pause/resume of a live run is not), version/trash
+retention quotas, rename/move detection, and the native Android/macOS
+apps. Decisions still to validate are
+TLS for peer sync (deferred, clear error — see above), Bonjour/mDNS,
+USB/remote connection adapters, encryption at rest, concurrent-access
+lease/locking for the SSD (plan §6.5), journal recovery replay, transfer queue with
 pause/cancel, version/trash retention quotas, rename/move detection,
 and the native Android/macOS apps. Decisions still to validate are
 listed in plan §19 (SSD filesystem, encryption model, concurrent

@@ -148,3 +148,8 @@ Phase 6; the SwiftPM executable above is what CI verifies until then.
   limits for versions/trash, and encryption at rest are later phases.
 - Conflict resolution and duplicate review never hard-delete; versions/trash
   cleanup is manual for now.
+- **Auto-update check is CI-verified only.** `UpdateChecker` polls the
+  GitHub Releases API at most once a day (opt-out in the menu bar) and
+  shows a banner linking to the release; it does not download or install
+  anything. It has not run on a real Mac yet, and no release exists to
+  check against until the first `v*` tag is published (docs/releasing.md).

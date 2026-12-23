@@ -66,7 +66,7 @@ from .sync import (
 )
 from .transfer import IntegrityError
 
-__version__ = "0.2.0"
+from ._version import __version__  # noqa: E402  (from repo-root VERSION)
 
 __all__ = [
     "AuthenticationError",

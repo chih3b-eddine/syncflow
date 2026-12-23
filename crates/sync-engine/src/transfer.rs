@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::control::CancellationToken;
 use crate::error::{Error, Result};
 use crate::hash::{hash_bytes, hash_file};
 use crate::util;
@@ -34,12 +35,12 @@ const EXDEV: i32 = 18;
 
 /// JSON sidecar written next to a staging `.part` file.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-struct TransferSidecar {
-    relative_path: String,
-    source_size: u64,
-    source_hash: String,
-    bytes_written: u64,
-    updated_at: String,
+pub(crate) struct TransferSidecar {
+    pub(crate) relative_path: String,
+    pub(crate) source_size: u64,
+    pub(crate) source_hash: String,
+    pub(crate) bytes_written: u64,
+    pub(crate) updated_at: String,
 }
 
 /// Return the `(.part, sidecar)` paths for a transfer of `relative_path`
@@ -56,7 +57,7 @@ pub fn staging_paths(staging_dir: &Path, relative_path: &str) -> (PathBuf, PathB
     (part, PathBuf::from(sidecar_os))
 }
 
-fn write_sidecar(
+pub(crate) fn write_sidecar(
     sidecar_path: &Path,
     relative_path: &str,
     expected_size: u64,
@@ -75,7 +76,7 @@ fn write_sidecar(
 
 /// Offset to resume from, or 0 if the partial file cannot be trusted
 /// (missing, corrupt sidecar, or the source content changed since).
-fn resume_offset(
+pub(crate) fn resume_offset(
     part_path: &Path,
     sidecar_path: &Path,
     relative_path: &str,
@@ -99,14 +100,19 @@ fn resume_offset(
     {
         return 0;
     }
-    let offset = match fs::metadata(part_path) {
+    let part_len = match fs::metadata(part_path) {
         Ok(metadata) => metadata.len(),
         Err(_) => return 0,
     };
-    if offset > expected_size {
+    if part_len > expected_size {
         return 0;
     }
-    offset
+    // Trust only bytes the sidecar checkpointed as durable. A crash
+    // between writing a chunk and updating the sidecar can leave a torn
+    // tail beyond `bytes_written`; resuming past it would append after
+    // garbage and fail verification, discarding the whole partial. The
+    // caller truncates the `.part` back to this offset.
+    part_len.min(sidecar.bytes_written)
 }
 
 /// Copy `source_path` into the staging `.part` file, resuming if possible.
@@ -125,6 +131,41 @@ pub fn copy_resumable(
     expected_hash: &str,
     chunk_size: usize,
 ) -> Result<u64> {
+    copy_resumable_with_control(
+        source_path,
+        part_path,
+        sidecar_path,
+        relative_path,
+        expected_size,
+        expected_hash,
+        chunk_size,
+        &CancellationToken::new(),
+        &mut |_| Ok(()),
+    )
+}
+
+/// [`copy_resumable`] with cooperative cancellation and byte progress.
+///
+/// `cancel` is checked before the first chunk, between chunks, and
+/// before hash verification. When cancelled this returns
+/// [`Error::Cancelled`] and leaves the `.part` + sidecar exactly as
+/// checkpointed after the last durable chunk, so the next run resumes;
+/// nothing is renamed into place. `on_bytes` is called with the durable
+/// byte count for this file (starting with the resumed offset, then
+/// after each chunk); returning an error from it (e.g. lease lost)
+/// aborts the transfer the same way, leaving staging resumable.
+#[allow(clippy::too_many_arguments)]
+pub fn copy_resumable_with_control(
+    source_path: &Path,
+    part_path: &Path,
+    sidecar_path: &Path,
+    relative_path: &str,
+    expected_size: u64,
+    expected_hash: &str,
+    chunk_size: usize,
+    cancel: &CancellationToken,
+    on_bytes: &mut dyn FnMut(u64) -> Result<()>,
+) -> Result<u64> {
     if chunk_size == 0 {
         return Err(Error::InvalidInput(
             "chunk_size must be greater than zero".to_string(),
@@ -141,6 +182,18 @@ pub fn copy_resumable(
         expected_hash,
     );
     let resumed_from = offset;
+    // Drop any torn tail beyond the sidecar's durable offset (see
+    // `resume_offset`) so appends continue from checkpointed bytes.
+    if offset > 0 {
+        if let Ok(metadata) = fs::metadata(part_path) {
+            if metadata.len() > offset {
+                OpenOptions::new()
+                    .write(true)
+                    .open(part_path)?
+                    .set_len(offset)?;
+            }
+        }
+    }
     write_sidecar(
         sidecar_path,
         relative_path,
@@ -148,6 +201,7 @@ pub fn copy_resumable(
         expected_hash,
         offset,
     )?;
+    on_bytes(offset)?;
 
     {
         let mut source = File::open(source_path)?;
@@ -160,6 +214,13 @@ pub fn copy_resumable(
             .open(part_path)?;
         let mut buffer = vec![0u8; chunk_size];
         while offset < expected_size {
+            cancel.wait_while_paused();
+            if cancel.is_cancelled() {
+                return Err(Error::Cancelled(format!(
+                    "transfer of {relative_path} cancelled at {offset}/{expected_size} \
+                     bytes; partial file left in staging for resume"
+                )));
+            }
             let remaining = expected_size - offset;
             let to_read = remaining.min(chunk_size as u64) as usize;
             let read = source.read(&mut buffer[..to_read])?;
@@ -176,9 +237,16 @@ pub fn copy_resumable(
                 expected_hash,
                 offset,
             )?;
+            on_bytes(offset)?;
         }
     }
 
+    if cancel.is_cancelled() {
+        return Err(Error::Cancelled(format!(
+            "transfer of {relative_path} cancelled at {offset}/{expected_size} \
+             bytes; partial file left in staging for resume"
+        )));
+    }
     let actual_hash = hash_file(part_path)?;
     if offset != expected_size || actual_hash != expected_hash {
         let _ = fs::remove_file(part_path);

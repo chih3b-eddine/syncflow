@@ -304,6 +304,10 @@ pub enum ActionStatus {
     Unchanged,
     Conflict,
     Failed,
+    /// Not executed (or stopped mid-transfer) because the caller
+    /// cancelled the run. A stopped transfer's partial file remains in
+    /// staging, resumable by the next run.
+    Cancelled,
 }
 
 impl ActionStatus {
@@ -313,6 +317,7 @@ impl ActionStatus {
             ActionStatus::Unchanged => "unchanged",
             ActionStatus::Conflict => "conflict",
             ActionStatus::Failed => "failed",
+            ActionStatus::Cancelled => "cancelled",
         }
     }
 }
@@ -364,6 +369,15 @@ pub struct SyncResult {
     pub checkpoint_path: Option<String>,
     pub journal_path: Option<String>,
     pub history_path: Option<String>,
+    /// True when the caller cancelled the run. A cancelled run never
+    /// advances the checkpoint; files verified before cancellation stay
+    /// in place and re-plan as unchanged next run.
+    #[serde(default)]
+    pub cancelled: bool,
+    /// Recovery replay performed at sync start, when an interrupted
+    /// previous run was found under the destination lease.
+    #[serde(default)]
+    pub recovery: Option<crate::recovery::RecoveryReport>,
 }
 
 impl SyncResult {
@@ -388,10 +402,11 @@ impl SyncResult {
             .collect()
     }
 
-    /// True only if nothing failed and no conflict is unresolved. This is
-    /// the gate for advancing the checkpoint.
+    /// True only if nothing failed, no conflict is unresolved and the
+    /// run was not cancelled. This is the gate for advancing the
+    /// checkpoint.
     pub fn success(&self) -> bool {
-        self.failures().is_empty() && self.conflicts().is_empty()
+        !self.cancelled && self.failures().is_empty() && self.conflicts().is_empty()
     }
 
     /// Count of results per status name; every status is present, even at 0.
@@ -401,6 +416,7 @@ impl SyncResult {
             ActionStatus::Unchanged,
             ActionStatus::Conflict,
             ActionStatus::Failed,
+            ActionStatus::Cancelled,
         ]
         .iter()
         .map(|status| (status.as_str().to_string(), 0usize))

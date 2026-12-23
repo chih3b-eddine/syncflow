@@ -21,30 +21,50 @@
 //! - [`SyncResult::success`] is derived in Rust so callers do not
 //!   reimplement the checkpoint gate.
 //!
-//! Progress callbacks, pause/cancel and connection adapters are future
-//! interface additions, deliberately absent for now: each call is one
-//! blocking scan/plan/sync operation, so native callers should run it off
-//! the UI thread.
+//! Each call is one blocking scan/plan/sync operation, so native callers
+//! should run it off the UI thread.
+//! [`SyncEngine::sync_directories_with_progress`] additionally takes a
+//! [`SyncProgressListener`] callback and a [`SyncCancelHandle`] so the
+//! UI can show progress and cancel cooperatively between files/chunks.
+//! Connection adapters remain future interface additions.
 
 use std::collections::HashMap;
 use std::fmt;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use crate::control::{CancellationToken, SyncProgress as EngineProgress};
 use crate::duplicates;
 use crate::error::Error as EngineError;
 use crate::library;
 use crate::model;
+use crate::recovery::{RecoveryReport as EngineRecoveryReport, StagingRecovery as EngineStaging};
 
 /// Error type crossing the FFI boundary. Mirrors [`crate::Error`] with the
 /// message preserved; the original error kinds stay distinguishable so
 /// native UIs can react differently to e.g. integrity failures.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Error)]
 pub enum SyncError {
-    Io { message: String },
-    Json { message: String },
-    Integrity { message: String },
-    InvalidInput { message: String },
+    Io {
+        message: String,
+    },
+    Json {
+        message: String,
+    },
+    Integrity {
+        message: String,
+    },
+    InvalidInput {
+        message: String,
+    },
+    Cancelled {
+        message: String,
+    },
+    /// Another sync holds the destination lease, or this run's lease was
+    /// taken over after expiry. Retry once the other sync finishes.
+    LeaseHeld {
+        message: String,
+    },
 }
 
 impl fmt::Display for SyncError {
@@ -54,6 +74,10 @@ impl fmt::Display for SyncError {
             SyncError::Json { message } => write!(f, "json error: {message}"),
             SyncError::Integrity { message } => write!(f, "integrity error: {message}"),
             SyncError::InvalidInput { message } => write!(f, "invalid input: {message}"),
+            SyncError::Cancelled { message } => write!(f, "cancelled: {message}"),
+            SyncError::LeaseHeld { message } => {
+                write!(f, "destination lease held: {message}")
+            }
         }
     }
 }
@@ -71,6 +95,8 @@ impl From<EngineError> for SyncError {
             },
             EngineError::Integrity(message) => SyncError::Integrity { message },
             EngineError::InvalidInput(message) => SyncError::InvalidInput { message },
+            EngineError::Cancelled(message) => SyncError::Cancelled { message },
+            EngineError::LeaseHeld(message) => SyncError::LeaseHeld { message },
         }
     }
 }
@@ -154,6 +180,7 @@ pub enum ActionStatus {
     Unchanged,
     Conflict,
     Failed,
+    Cancelled,
 }
 
 impl From<model::ActionStatus> for ActionStatus {
@@ -163,6 +190,7 @@ impl From<model::ActionStatus> for ActionStatus {
             model::ActionStatus::Unchanged => ActionStatus::Unchanged,
             model::ActionStatus::Conflict => ActionStatus::Conflict,
             model::ActionStatus::Failed => ActionStatus::Failed,
+            model::ActionStatus::Cancelled => ActionStatus::Cancelled,
         }
     }
 }
@@ -322,9 +350,15 @@ pub struct SyncResult {
     pub checkpoint_path: Option<String>,
     pub journal_path: Option<String>,
     pub history_path: Option<String>,
-    /// Derived in Rust: true only when nothing failed and no conflict is
-    /// unresolved — the gate for advancing the checkpoint.
+    /// Derived in Rust: true only when nothing failed, no conflict is
+    /// unresolved and the run was not cancelled — the gate for
+    /// advancing the checkpoint.
     pub success: bool,
+    /// True when the caller cancelled the run via a [`SyncCancelHandle`].
+    pub cancelled: bool,
+    /// Crash-recovery replay performed at sync start, when an
+    /// interrupted previous run was found.
+    pub recovery: Option<RecoveryReport>,
 }
 
 impl From<model::SyncResult> for SyncResult {
@@ -342,6 +376,135 @@ impl From<model::SyncResult> for SyncResult {
             journal_path: result.journal_path,
             history_path: result.history_path,
             success,
+            cancelled: result.cancelled,
+            recovery: result.recovery.map(RecoveryReport::from),
+        }
+    }
+}
+
+/// Progress snapshot pushed to a [`SyncProgressListener`] during
+/// [`SyncEngine::sync_directories_with_progress`]. `files_total` counts
+/// actionable plan entries (unchanged paths excluded); `bytes_total`
+/// sums sender sizes for add/update actions and `bytes_done` includes
+/// resumed staging bytes. `current_path` is `None` in the initial and
+/// final snapshots of a completed run.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SyncProgress {
+    pub files_done: u64,
+    pub files_total: u64,
+    pub bytes_done: u64,
+    pub bytes_total: u64,
+    pub current_path: Option<String>,
+}
+
+impl From<EngineProgress> for SyncProgress {
+    fn from(progress: EngineProgress) -> Self {
+        SyncProgress {
+            files_done: progress.files_done,
+            files_total: progress.files_total,
+            bytes_done: progress.bytes_done,
+            bytes_total: progress.bytes_total,
+            current_path: progress.current_path,
+        }
+    }
+}
+
+/// Foreign-implemented progress callback. Called on the thread running
+/// the sync, after planning, before each actionable file, after each
+/// transfer chunk, after each file, and once at the end. Implementations
+/// must be quick, must not throw/raise, and must not call back into the
+/// engine; hop to the UI thread to update views. Calling `cancel()` on the run's
+/// [`SyncCancelHandle`] from inside the callback is supported and is
+/// the usual way to stop after a progress threshold.
+#[uniffi::export(callback_interface)]
+pub trait SyncProgressListener: Send + Sync {
+    fn on_progress(&self, progress: SyncProgress);
+}
+
+/// Cancellation handle for one sync run. Create it, pass it to
+/// [`SyncEngine::sync_directories_with_progress`], and call `cancel()`
+/// from any thread to stop the run at the next file/chunk boundary.
+/// One-shot: create a fresh handle per run.
+#[derive(Debug, Default, uniffi::Object)]
+pub struct SyncCancelHandle {
+    token: CancellationToken,
+}
+
+#[uniffi::export]
+impl SyncCancelHandle {
+    #[uniffi::constructor]
+    pub fn new() -> Arc<Self> {
+        Arc::new(SyncCancelHandle::default())
+    }
+
+    pub fn cancel(&self) {
+        self.token.cancel();
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.token.is_cancelled()
+    }
+
+    /// Pause at the next file/chunk boundary (queue pause).
+    pub fn pause(&self) {
+        self.token.pause();
+    }
+
+    pub fn resume(&self) {
+        self.token.resume();
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.token.is_paused()
+    }
+}
+
+/// What crash recovery found for one staging `.part` + sidecar pair.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct StagingRecovery {
+    pub relative_path: Option<String>,
+    pub part_path: String,
+    pub part_bytes: u64,
+    pub sidecar_bytes: Option<u64>,
+    pub resumable: bool,
+    pub action: String,
+}
+
+impl From<EngineStaging> for StagingRecovery {
+    fn from(staging: EngineStaging) -> Self {
+        StagingRecovery {
+            relative_path: staging.relative_path,
+            part_path: staging.part_path,
+            part_bytes: staging.part_bytes,
+            sidecar_bytes: staging.sidecar_bytes,
+            resumable: staging.resumable,
+            action: staging.action,
+        }
+    }
+}
+
+/// Outcome of crash-recovery replay for a destination: interrupted
+/// journals marked `recovered`, staging validated for resume, and the
+/// checkpoint explicitly untouched.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RecoveryReport {
+    pub recovered_journals: Vec<String>,
+    pub recovered_transaction_ids: Vec<String>,
+    pub staging: Vec<StagingRecovery>,
+    pub checkpoint_untouched: bool,
+}
+
+impl From<EngineRecoveryReport> for RecoveryReport {
+    fn from(report: EngineRecoveryReport) -> Self {
+        RecoveryReport {
+            recovered_journals: report.recovered_journals,
+            recovered_transaction_ids: report.recovered_transaction_ids,
+            staging: report
+                .staging
+                .into_iter()
+                .map(StagingRecovery::from)
+                .collect(),
+            checkpoint_untouched: report.checkpoint_untouched,
         }
     }
 }
@@ -489,6 +652,51 @@ impl SyncEngine {
         Ok(result.into())
     }
 
+    /// Execute a sync with progress callbacks and cooperative
+    /// cancellation. Either argument may be `None`. A cancelled run
+    /// returns a result with `cancelled == true` (not an error): the
+    /// checkpoint does not advance and partial transfers stay resumable
+    /// in staging. Refused with `LeaseHeld` while another sync holds
+    /// the destination lease.
+    pub fn sync_directories_with_progress(
+        &self,
+        source_dir: String,
+        dest_dir: String,
+        mode: SyncMode,
+        listener: Option<Box<dyn SyncProgressListener>>,
+        cancel_handle: Option<Arc<SyncCancelHandle>>,
+    ) -> FfiResult<SyncResult> {
+        let token = cancel_handle
+            .as_ref()
+            .map(|handle| handle.token.clone())
+            .unwrap_or_default();
+        let callback = listener.map(|listener| {
+            move |progress: &EngineProgress| {
+                listener.on_progress(SyncProgress::from(progress.clone()));
+            }
+        });
+        let result = crate::sync::sync_directories_with_control(
+            &PathBuf::from(source_dir),
+            &PathBuf::from(dest_dir),
+            mode.into(),
+            &crate::sync::SyncOptions::default(),
+            callback
+                .as_ref()
+                .map(|callback| callback as &dyn Fn(&EngineProgress)),
+            &token,
+        )?;
+        Ok(result.into())
+    }
+
+    /// Replay crash recovery for a destination without syncing: mark
+    /// interrupted (`in_progress`) journals recovered and validate
+    /// staging for resume. Refused with `LeaseHeld` while a sync is
+    /// running against the destination.
+    pub fn recover_destination(&self, dest_dir: String) -> FfiResult<RecoveryReport> {
+        let report = crate::sync::recover_destination(&PathBuf::from(dest_dir))?;
+        Ok(report.into())
+    }
+
     pub fn scan_directory(&self, root: String) -> FfiResult<Manifest> {
         let manifest = crate::scan::scan_directory(&PathBuf::from(root))?;
         Ok(manifest.into())
@@ -533,5 +741,705 @@ impl SyncEngine {
     /// Parse `"backup"` | `"mirror"` | `"two-way"` (case-insensitive).
     pub fn parse_sync_mode(&self, value: String) -> FfiResult<SyncMode> {
         Ok(model::SyncMode::parse(&value)?.into())
+    }
+}
+
+// ===========================================================================
+// BEGIN peer-sync FFI (network.rs) — appended section.
+//
+// Everything below this banner is the peer-sync surface; it is kept in
+// one delimited block so concurrent edits to the local-sync surface
+// above merge cleanly. It exposes the client operations (discover /
+// pair / sync) as free functions and the server/responder lifecycles as
+// UniFFI objects with an explicit, idempotent `stop()` (dropping the
+// handle also stops the underlying server). Calls block on network I/O,
+// so native callers must run them off the UI thread. Progress callbacks
+// are not exposed yet, matching the local-sync surface.
+//
+// `use_tls` exists so callers can state their intent today: `true`
+// fails with `PeerSyncError::TlsUnsupported` (see network.rs module
+// docs) instead of silently syncing in plaintext.
+// ===========================================================================
+
+use std::sync::Mutex;
+use std::time::Duration;
+
+use crate::network;
+
+/// Error type for peer operations, preserving the distinctions native
+/// UIs need (re-pair on `Authentication`, show the code again on
+/// `Pairing`, ...). Separate from [`SyncError`] so the local-sync
+/// contract above does not change.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Error)]
+pub enum PeerSyncError {
+    Io { message: String },
+    Json { message: String },
+    Integrity { message: String },
+    InvalidInput { message: String },
+    Authentication { message: String },
+    Pairing { message: String },
+    Protocol { message: String },
+    TlsUnsupported { message: String },
+    Cancelled { message: String },
+    LeaseHeld { message: String },
+}
+
+impl fmt::Display for PeerSyncError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            PeerSyncError::Io { message } => write!(f, "io error: {message}"),
+            PeerSyncError::Json { message } => write!(f, "json error: {message}"),
+            PeerSyncError::Integrity { message } => {
+                write!(f, "integrity error: {message}")
+            }
+            PeerSyncError::InvalidInput { message } => {
+                write!(f, "invalid input: {message}")
+            }
+            PeerSyncError::Authentication { message } => {
+                write!(f, "authentication error: {message}")
+            }
+            PeerSyncError::Pairing { message } => write!(f, "pairing error: {message}"),
+            PeerSyncError::Protocol { message } => {
+                write!(f, "peer protocol error: {message}")
+            }
+            PeerSyncError::TlsUnsupported { message } => {
+                write!(f, "TLS unsupported: {message}")
+            }
+            PeerSyncError::Cancelled { message } => write!(f, "cancelled: {message}"),
+            PeerSyncError::LeaseHeld { message } => write!(f, "lease held: {message}"),
+        }
+    }
+}
+
+impl std::error::Error for PeerSyncError {}
+
+impl From<network::PeerError> for PeerSyncError {
+    fn from(error: network::PeerError) -> Self {
+        match error {
+            network::PeerError::Io(err) => PeerSyncError::Io {
+                message: err.to_string(),
+            },
+            network::PeerError::Json(err) => PeerSyncError::Json {
+                message: err.to_string(),
+            },
+            network::PeerError::Integrity(message) => PeerSyncError::Integrity { message },
+            network::PeerError::InvalidInput(message) => PeerSyncError::InvalidInput { message },
+            network::PeerError::Authentication(message) => {
+                PeerSyncError::Authentication { message }
+            }
+            network::PeerError::Pairing(message) => PeerSyncError::Pairing { message },
+            network::PeerError::Protocol(message) => PeerSyncError::Protocol { message },
+            network::PeerError::TlsUnsupported(message) => {
+                PeerSyncError::TlsUnsupported { message }
+            }
+            network::PeerError::Cancelled(message) => PeerSyncError::Cancelled { message },
+            network::PeerError::LeaseHeld(message) => PeerSyncError::LeaseHeld { message },
+        }
+    }
+}
+
+type PeerFfiResult<T> = Result<T, PeerSyncError>;
+
+/// A peer found by discovery. Discovery is never authentication: this
+/// only says a SyncFlow device claims to exist at `host:tcp_port`.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct DiscoveredPeer {
+    pub name: String,
+    pub host: String,
+    pub tcp_port: u16,
+    pub protocol: Option<u32>,
+    pub hash_algorithm: Option<String>,
+}
+
+impl From<network::DiscoveredPeer> for DiscoveredPeer {
+    fn from(peer: network::DiscoveredPeer) -> Self {
+        DiscoveredPeer {
+            name: peer.name,
+            host: peer.host,
+            tcp_port: peer.tcp_port,
+            protocol: peer.protocol,
+            hash_algorithm: peer.hash_algorithm,
+        }
+    }
+}
+
+/// Result of pairing. Store `token` in the platform key store
+/// (Keychain/Keystore); the server keeps only its salted hash.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PairingResult {
+    pub device_id: String,
+    pub token: String,
+    pub server_name: Option<String>,
+}
+
+impl From<network::PairingResult> for PairingResult {
+    fn from(result: network::PairingResult) -> Self {
+        PairingResult {
+            device_id: result.device_id,
+            token: result.token,
+            server_name: result.server_name,
+        }
+    }
+}
+
+/// One per-file outcome of a peer sync.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PeerActionResult {
+    pub kind: ActionKind,
+    pub path: String,
+    pub direction: Option<Direction>,
+    pub reason: String,
+    pub status: ActionStatus,
+    pub detail: String,
+    pub resumed_from_bytes: u64,
+    pub preserved_path: Option<String>,
+    pub conflict_copy: Option<String>,
+}
+
+impl From<network::PeerActionResult> for PeerActionResult {
+    fn from(result: network::PeerActionResult) -> Self {
+        PeerActionResult {
+            kind: result.kind.into(),
+            path: result.path,
+            direction: result.direction.map(Direction::from),
+            reason: result.reason,
+            status: result.status.into(),
+            detail: result.detail,
+            resumed_from_bytes: result.resumed_from_bytes,
+            preserved_path: result.preserved_path,
+            conflict_copy: result.conflict_copy,
+        }
+    }
+}
+
+/// Completion report of a peer sync. `success` is the server's
+/// checkpoint gate: true only when nothing failed and no conflict is
+/// unresolved.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PeerSyncReport {
+    pub success: bool,
+    pub counts: HashMap<String, u64>,
+    pub results: Vec<PeerActionResult>,
+    pub transaction_id: Option<String>,
+    pub server_name: Option<String>,
+}
+
+impl From<network::PeerSyncReport> for PeerSyncReport {
+    fn from(report: network::PeerSyncReport) -> Self {
+        PeerSyncReport {
+            success: report.success,
+            counts: report.counts.into_iter().collect(),
+            results: report
+                .results
+                .into_iter()
+                .map(PeerActionResult::from)
+                .collect(),
+            transaction_id: report.transaction_id,
+            server_name: report.server_name,
+        }
+    }
+}
+
+fn peer_tls(use_tls: bool) -> Option<network::PeerTlsConfig> {
+    if use_tls {
+        Some(network::PeerTlsConfig::default())
+    } else {
+        None
+    }
+}
+
+/// How to reach and identify to a peer, shared by the client calls.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PeerConnectionConfig {
+    pub host: String,
+    pub port: u16,
+    pub device_name: String,
+    pub platform: String,
+    /// Request TLS. Currently always fails with
+    /// `PeerSyncError::TlsUnsupported` (see the section banner).
+    pub use_tls: bool,
+}
+
+impl PeerConnectionConfig {
+    fn client(&self) -> network::PeerClient {
+        let mut config =
+            network::PeerClientConfig::new(self.host.clone(), self.port, self.device_name.clone());
+        config.platform = self.platform.clone();
+        config.tls = peer_tls(self.use_tls);
+        network::PeerClient::new(config)
+    }
+}
+
+/// Generate a short pairing code (e.g. `483-920`) to show out of band
+/// while a peer server offers pairing.
+#[uniffi::export]
+pub fn generate_pairing_code() -> PeerFfiResult<String> {
+    Ok(network::generate_pairing_code()?)
+}
+
+/// Broadcast a discovery probe to `target` (`255.255.255.255` for the
+/// LAN, or a specific host) and collect announcements for
+/// `timeout_ms`. Blocks for the timeout.
+#[uniffi::export]
+pub fn discover_peers(
+    timeout_ms: u64,
+    port: u16,
+    target: String,
+) -> PeerFfiResult<Vec<DiscoveredPeer>> {
+    let peers = network::discover_peers(Duration::from_millis(timeout_ms), port, &target)?;
+    Ok(peers.into_iter().map(DiscoveredPeer::from).collect())
+}
+
+/// Pair with a peer using the short code it shows. Returns the device
+/// id + token to store in the platform key store.
+#[uniffi::export]
+pub fn pair_with_peer(
+    connection: PeerConnectionConfig,
+    code: String,
+) -> PeerFfiResult<PairingResult> {
+    Ok(connection.client().pair(&code)?.into())
+}
+
+/// Sync `source_dir` with a paired peer. The server holds the
+/// checkpoint/journal/history; files flow in whichever direction the
+/// plan requires, resumable and hash-verified.
+#[uniffi::export]
+pub fn sync_with_peer(
+    connection: PeerConnectionConfig,
+    source_dir: String,
+    mode: SyncMode,
+    device_id: String,
+    token: String,
+    exclusions: Vec<String>,
+) -> PeerFfiResult<PeerSyncReport> {
+    let client = connection.client();
+    let report = client.sync(
+        &PathBuf::from(source_dir),
+        mode.into(),
+        &device_id,
+        &token,
+        &exclusions,
+        None,
+    )?;
+    Ok(report.into())
+}
+
+/// Handle to a running peer server. Created by [`start_peer_server`];
+/// `stop()` is idempotent and dropping the handle also stops it.
+#[derive(Debug, uniffi::Object)]
+pub struct PeerServerHandle {
+    inner: Mutex<Option<network::PeerServer>>,
+}
+
+#[uniffi::export]
+impl PeerServerHandle {
+    /// The bound TCP port (useful when started with port 0).
+    pub fn port(&self) -> u16 {
+        self.inner
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .as_ref()
+            .map(|server| server.port())
+            .unwrap_or(0)
+    }
+
+    /// Offer or withdraw pairing with a short code shown out of band.
+    pub fn set_pairing_code(&self, pairing_code: Option<String>) {
+        if let Some(server) = self
+            .inner
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .as_ref()
+        {
+            server.set_pairing_code(pairing_code);
+        }
+    }
+
+    /// Stop accepting connections. In-flight syncs are not interrupted.
+    pub fn stop(&self) {
+        let server = self
+            .inner
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .take();
+        drop(server);
+    }
+}
+
+/// Start serving `root` to paired peers. `state_dir` holds the device
+/// registry (device-local state, never library metadata). While
+/// `pairing_code` is set, new devices may pair by presenting it.
+#[uniffi::export]
+pub fn start_peer_server(
+    root: String,
+    state_dir: String,
+    host: String,
+    port: u16,
+    name: String,
+    pairing_code: Option<String>,
+    use_tls: bool,
+) -> PeerFfiResult<Arc<PeerServerHandle>> {
+    let mut config = network::PeerServerConfig::new(PathBuf::from(root), PathBuf::from(state_dir));
+    config.host = host;
+    config.port = port;
+    config.name = name;
+    config.pairing_code = pairing_code;
+    config.tls = peer_tls(use_tls);
+    let server = network::PeerServer::start(config)?;
+    Ok(Arc::new(PeerServerHandle {
+        inner: Mutex::new(Some(server)),
+    }))
+}
+
+/// Handle to a running discovery responder. Created by
+/// [`start_discovery_responder`]; `stop()` is idempotent.
+#[derive(Debug, uniffi::Object)]
+pub struct DiscoveryResponderHandle {
+    inner: Mutex<Option<network::DiscoveryResponder>>,
+}
+
+#[uniffi::export]
+impl DiscoveryResponderHandle {
+    /// The bound UDP port (useful when started with port 0).
+    pub fn port(&self) -> u16 {
+        self.inner
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .as_ref()
+            .map(|responder| responder.port())
+            .unwrap_or(0)
+    }
+
+    pub fn stop(&self) {
+        let responder = self
+            .inner
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .take();
+        drop(responder);
+    }
+}
+
+/// Start answering UDP discovery probes with this device's name and the
+/// TCP port its peer server listens on. Discovery is not authentication.
+#[uniffi::export]
+pub fn start_discovery_responder(
+    name: String,
+    tcp_port: u16,
+    host: String,
+    udp_port: u16,
+) -> PeerFfiResult<Arc<DiscoveryResponderHandle>> {
+    let responder = network::DiscoveryResponder::start(&name, tcp_port, &host, udp_port)?;
+    Ok(Arc::new(DiscoveryResponderHandle {
+        inner: Mutex::new(Some(responder)),
+    }))
+}
+
+// ===========================================================================
+// END peer-sync FFI (network.rs) — appended section.
+// ===========================================================================
+
+// ===========================================================================
+// Relationships / queue / conflicts / retention / search / storage FFI
+// (relationships.rs, queue.rs, conflicts.rs, retention.rs, search.rs,
+// storage.rs) — appended section. State-directory arguments are the
+// device-local state dir (`~/.syncflow` by default in the apps).
+// ===========================================================================
+
+use crate::conflicts;
+use crate::queue::{self, TransferQueue};
+use crate::relationships::RelationshipStore;
+use crate::retention;
+use crate::search::{self, SearchFilters};
+use crate::storage;
+use std::path::Path;
+
+/// A persistent sync relationship (see `relationships.rs`).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct Relationship {
+    pub id: String,
+    pub name: String,
+    pub source: String,
+    pub destination: String,
+    pub mode: SyncMode,
+    pub exclusions: Vec<String>,
+    pub schedule: Option<String>,
+    pub enabled: bool,
+    pub created_at: String,
+    pub last_run_at: Option<String>,
+    pub last_status: Option<String>,
+}
+
+impl From<crate::relationships::Relationship> for Relationship {
+    fn from(rel: crate::relationships::Relationship) -> Self {
+        Relationship {
+            id: rel.id,
+            name: rel.name,
+            source: rel.source,
+            destination: rel.destination,
+            mode: rel.mode.into(),
+            exclusions: rel.exclusions,
+            schedule: rel.schedule,
+            enabled: rel.enabled,
+            created_at: rel.created_at,
+            last_run_at: rel.last_run_at,
+            last_status: rel.last_status,
+        }
+    }
+}
+
+/// One queued sync job (see `queue.rs`).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct QueueJob {
+    pub id: String,
+    pub label: String,
+    pub state: String,
+    pub relationship_id: Option<String>,
+    pub source: Option<String>,
+    pub destination: Option<String>,
+    pub mode: String,
+    pub exclusions: Vec<String>,
+    pub created_at: String,
+    pub started_at: Option<String>,
+    pub finished_at: Option<String>,
+    pub detail: String,
+}
+
+impl From<queue::QueueJob> for QueueJob {
+    fn from(job: queue::QueueJob) -> Self {
+        QueueJob {
+            id: job.id,
+            label: job.label,
+            state: job.state,
+            relationship_id: job.relationship_id,
+            source: job.source,
+            destination: job.destination,
+            mode: job.mode,
+            exclusions: job.exclusions,
+            created_at: job.created_at,
+            started_at: job.started_at,
+            finished_at: job.finished_at,
+            detail: job.detail,
+        }
+    }
+}
+
+/// An unresolved conflict copy (see `conflicts.rs`).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ConflictInfo {
+    pub original_path: String,
+    pub conflict_copy: String,
+    pub stamp: String,
+}
+
+/// What a retention prune removed (or would remove).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PruneReport {
+    pub dry_run: bool,
+    pub removed: Vec<String>,
+    pub kept: u64,
+    pub bytes_reclaimed: u64,
+}
+
+/// Capacity of the volume holding a path.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct StorageInfo {
+    pub path: String,
+    pub total_bytes: u64,
+    pub used_bytes: u64,
+    pub free_bytes: u64,
+    pub free_percent: f64,
+    pub low_space: bool,
+}
+
+#[uniffi::export]
+impl SyncEngine {
+    #[allow(clippy::too_many_arguments)] // FFI surface mirrors the record fields
+    pub fn create_relationship(
+        &self,
+        state_dir: String,
+        name: String,
+        source: String,
+        destination: String,
+        mode: SyncMode,
+        exclusions: Vec<String>,
+        schedule: Option<String>,
+    ) -> FfiResult<Relationship> {
+        let store = RelationshipStore::new(state_dir);
+        Ok(store
+            .create(
+                &name,
+                Path::new(&source),
+                Path::new(&destination),
+                mode.into(),
+                exclusions,
+                schedule,
+            )?
+            .into())
+    }
+
+    pub fn list_relationships(&self, state_dir: String) -> FfiResult<Vec<Relationship>> {
+        Ok(RelationshipStore::new(state_dir)
+            .list()?
+            .into_iter()
+            .map(Relationship::from)
+            .collect())
+    }
+
+    pub fn delete_relationship(
+        &self,
+        state_dir: String,
+        id_or_name: String,
+    ) -> FfiResult<Relationship> {
+        Ok(RelationshipStore::new(state_dir)
+            .delete(&id_or_name)?
+            .into())
+    }
+
+    pub fn run_relationship(&self, state_dir: String, id_or_name: String) -> FfiResult<SyncResult> {
+        let result = RelationshipStore::new(state_dir).run(
+            &id_or_name,
+            None,
+            &crate::control::CancellationToken::new(),
+        )?;
+        Ok(result.into())
+    }
+
+    pub fn enqueue_relationship(
+        &self,
+        state_dir: String,
+        relationship_id: String,
+        label: String,
+    ) -> FfiResult<QueueJob> {
+        Ok(TransferQueue::new(state_dir)?
+            .enqueue_relationship(&relationship_id, &label)?
+            .into())
+    }
+
+    pub fn enqueue_sync(
+        &self,
+        state_dir: String,
+        source: String,
+        destination: String,
+        mode: SyncMode,
+        exclusions: Vec<String>,
+        label: String,
+    ) -> FfiResult<QueueJob> {
+        Ok(TransferQueue::new(state_dir)?
+            .enqueue_sync(
+                Path::new(&source),
+                Path::new(&destination),
+                mode.into(),
+                exclusions,
+                &label,
+            )?
+            .into())
+    }
+
+    /// Run every queued job sequentially on the calling thread
+    /// (native callers run this off the UI thread).
+    pub fn run_queue(&self, state_dir: String) -> FfiResult<Vec<QueueJob>> {
+        Ok(TransferQueue::new(state_dir)?
+            .run_all(None)
+            .into_iter()
+            .map(QueueJob::from)
+            .collect())
+    }
+
+    pub fn list_queue_jobs(&self, state_dir: String) -> FfiResult<Vec<QueueJob>> {
+        Ok(TransferQueue::new(state_dir)?
+            .jobs()
+            .into_iter()
+            .map(QueueJob::from)
+            .collect())
+    }
+
+    pub fn cancel_queue_job(&self, state_dir: String, job_id: String) -> FfiResult<QueueJob> {
+        Ok(TransferQueue::new(state_dir)?.cancel(&job_id)?.into())
+    }
+
+    pub fn list_conflicts(&self, directory: String) -> FfiResult<Vec<ConflictInfo>> {
+        Ok(conflicts::list_conflicts(Path::new(&directory))?
+            .into_iter()
+            .map(|c| ConflictInfo {
+                original_path: c.original_path,
+                conflict_copy: c.conflict_copy,
+                stamp: c.stamp,
+            })
+            .collect())
+    }
+
+    /// Resolve one conflict copy (`keep-both` / `keep-source` /
+    /// `keep-destination`); returns the resulting relative path.
+    /// Nothing is hard-deleted; the decision is recorded in history.
+    pub fn resolve_conflict(
+        &self,
+        directory: String,
+        conflict_copy: String,
+        resolution: String,
+    ) -> FfiResult<String> {
+        let record =
+            conflicts::resolve_conflict(Path::new(&directory), &conflict_copy, &resolution)?;
+        Ok(record["resulting_path"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string())
+    }
+
+    pub fn prune_preserved(
+        &self,
+        directory: String,
+        max_versions_per_file: Option<u64>,
+        max_age_days: Option<f64>,
+        include_trash: bool,
+        dry_run: bool,
+    ) -> FfiResult<PruneReport> {
+        let report = retention::prune_preserved(
+            Path::new(&directory),
+            max_versions_per_file.map(|n| n as usize),
+            max_age_days,
+            include_trash,
+            dry_run,
+        )?;
+        Ok(PruneReport {
+            dry_run: report.dry_run,
+            removed: report.removed,
+            kept: report.kept,
+            bytes_reclaimed: report.bytes_reclaimed,
+        })
+    }
+
+    pub fn search_directory(
+        &self,
+        directory: String,
+        query: Option<String>,
+        extension: Option<String>,
+        min_size: Option<u64>,
+        max_size: Option<u64>,
+    ) -> FfiResult<Vec<FileEntry>> {
+        let filters = SearchFilters {
+            query,
+            extension,
+            min_size,
+            max_size,
+            modified_after: None,
+            modified_before: None,
+        };
+        Ok(search::search_directory(Path::new(&directory), &filters)?
+            .into_iter()
+            .map(FileEntry::from)
+            .collect())
+    }
+
+    pub fn storage_info(&self, path: String) -> FfiResult<StorageInfo> {
+        let info = storage::storage_info(Path::new(&path))?;
+        Ok(StorageInfo {
+            free_percent: info.free_percent(),
+            low_space: info.low_space(),
+            path: info.path,
+            total_bytes: info.total_bytes,
+            used_bytes: info.used_bytes,
+            free_bytes: info.free_bytes,
+        })
     }
 }
