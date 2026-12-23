@@ -56,7 +56,7 @@ jobs:
         # untracked binding files fail CI too, not only modified ones.
         run: |
           sh ./generate-bindings.sh
-          status="$(git -C .. status --porcelain -- crates/sync-engine/bindings)"
+          status="$(git -C .. status --porcelain -- crates/sync-engine/bindings apps/macos/Sources/SyncFlowEngine)"
           if [ -n "$status" ]; then
             echo "::error::checked-in UniFFI bindings are stale; run crates/generate-bindings.sh and commit the result"
             echo "$status"
@@ -67,14 +67,23 @@ jobs:
   # Android job returns once apps/android has a Gradle project.
 
   macos:
-    name: macOS swift build + test
+    name: macOS swift build + test (Rust engine)
     runs-on: macos-latest
-    defaults:
-      run:
-        working-directory: apps/macos
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates
+      # The app links the Rust engine via a SwiftPM binaryTarget
+      # XCFramework, which must exist before `swift build`.
+      - name: Build Rust engine XCFramework
+        run: sh scripts/build-macos-engine.sh
       - name: Build
+        working-directory: apps/macos
         run: swift build
       - name: Test
+        working-directory: apps/macos
         run: swift test
