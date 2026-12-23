@@ -5,6 +5,7 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var updateChecker: UpdateChecker
 
     var body: some View {
         NavigationSplitView {
@@ -48,10 +49,18 @@ struct ContentView: View {
             .background(Theme.background)
             .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 260)
         } detail: {
-            ZStack {
-                ThemeBackground()
-                detailView
+            VStack(spacing: 0) {
+                if let update = updateChecker.availableUpdate {
+                    UpdateBannerView(checker: updateChecker, update: update)
+                }
+                ZStack {
+                    ThemeBackground()
+                    detailView
+                }
             }
+        }
+        .task {
+            await updateChecker.checkIfNeeded()
         }
         .frame(minWidth: 980, minHeight: 640)
         .preferredColorScheme(.dark)

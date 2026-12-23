@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "syncflow-engine"
-version = "0.2.0"
+dynamic = ["version"]
 description = "SyncFlow headless prototype: portable library, manifests, and verified resumable sync between directories"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -15,3 +15,8 @@ syncflow = "syncflow_engine.cli:main"
 
 [tool.setuptools]
 packages = ["syncflow_engine"]
+
+# Version comes from the repo-root VERSION file (single source of
+# truth, docs/releasing.md) via setuptools dynamic file version.
+[tool.setuptools.dynamic]
+version = {file = ["VERSION"]}

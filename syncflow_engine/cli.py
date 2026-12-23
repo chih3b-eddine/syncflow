@@ -40,7 +40,9 @@ from .scanning import scan_directory
 from .search import search_directory
 from .state import default_state_dir
 from .storage import format_bytes, storage_info
+from ._version import __version__
 from .sync import load_history, plan_directories, sync_directories
+from .update import UpdateError, fetch_latest_release, is_newer, stage_update
 
 _ARROWS = {
     "source_to_destination": "source -> destination",
@@ -523,11 +525,82 @@ def _cmd_encryption_status(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_check_update(args: argparse.Namespace) -> int:
+    try:
+        release = fetch_latest_release(timeout=args.timeout)
+    except UpdateError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    newer = is_newer(release.version)
+    if args.json:
+        print(json.dumps({
+            "current_version": __version__,
+            "latest_version": release.version,
+            "update_available": newer,
+            "release_url": release.html_url,
+        }, indent=2, sort_keys=True))
+    elif newer:
+        print(f"SyncFlow {release.version} is available "
+              f"(you have {__version__}).")
+        if release.html_url:
+            print(f"  {release.html_url}")
+        print("Run `syncflow update` to download and stage it.")
+    else:
+        print(f"SyncFlow {__version__} is up to date "
+              f"(latest release: {release.version}).")
+    return 0
+
+
+def _cmd_update(args: argparse.Namespace) -> int:
+    try:
+        release = fetch_latest_release(timeout=args.timeout)
+    except UpdateError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    if not is_newer(release.version) and not args.force:
+        print(f"SyncFlow {__version__} is already up to date "
+              f"(latest release: {release.version}). "
+              "Use --force to stage it anyway.")
+        return 0
+    dest = Path(args.dest) if args.dest else (
+        Path.cwd() / f"syncflow-{release.version}")
+    print(f"SyncFlow {release.version} (you have {__version__})")
+    if release.html_url:
+        print(f"  {release.html_url}")
+    print(f"This downloads the Python zipapp, verifies its SHA-256 "
+          f"against the release SHA256SUMS, and stages it in:\n  {dest}")
+    print("It does NOT replace the copy you are running.")
+    if not args.yes:
+        try:
+            answer = input("Continue? [y/N] ").strip().lower()
+        except EOFError:
+            answer = ""
+        if answer not in ("y", "yes"):
+            print("Aborted; nothing downloaded.")
+            return 2
+    try:
+        staged = stage_update(release, dest)
+    except UpdateError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    print(f"Staged and verified: {staged}")
+    print("To install, replace the syncflow .pyz you run with the staged "
+          "file, e.g.:")
+    print(f"  mv {staged} ~/bin/syncflow.pyz   # adjust to your install")
+    print(f"Or try it first:  python3 {staged} --version")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="syncflow_engine",
         description="SyncFlow engine: portable library, verified resumable "
                     "sync, relationships, devices, queue and peer sync.",
+    )
+    parser.add_argument(
+        "--version", action="version",
+        version=f"syncflow {__version__}",
+        help="print the SyncFlow version and exit",
     )
     parser.add_argument(
         "--state-dir",
@@ -691,6 +764,28 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("encryption-status",
                        help="encryption-at-rest status and ADR pointer")
     p.set_defaults(func=_cmd_encryption_status)
+
+    # Updates (GitHub Releases; docs/releasing.md). Check-only by
+    # default; `update` stages a verified download, never self-replaces.
+    p = sub.add_parser("check-update",
+                       help="check GitHub Releases for a newer SyncFlow")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--timeout", type=float, default=10.0)
+    p.set_defaults(func=_cmd_check_update)
+
+    p = sub.add_parser(
+        "update",
+        help="download + verify + stage the latest release (no "
+             "self-replacement; confirmation required)")
+    p.add_argument("--dest",
+                   help="directory to stage into "
+                        "(default ./syncflow-<version>)")
+    p.add_argument("--yes", action="store_true",
+                   help="skip the confirmation prompt")
+    p.add_argument("--force", action="store_true",
+                   help="stage even if already up to date")
+    p.add_argument("--timeout", type=float, default=10.0)
+    p.set_defaults(func=_cmd_update)
 
     return parser
 

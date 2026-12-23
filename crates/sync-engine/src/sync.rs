@@ -12,9 +12,16 @@
 //!   or unplug leaves a recovery marker) and a history record, including
 //!   failed runs — failures are visible, never hidden.
 //! - The checkpoint manifest advances only on a fully successful run (no
-//!   failures, no unresolved conflicts). A failed file is therefore never
-//!   marked synced; it is simply re-planned next run, where
-//!   already-verified files show up as unchanged.
+//!   failures, no unresolved conflicts, not cancelled). A failed file is
+//!   therefore never marked synced; it is simply re-planned next run,
+//!   where already-verified files show up as unchanged.
+//! - One writer per destination: the destination lease ([`crate::lease`])
+//!   is held for the whole run and released on completion, cancellation
+//!   and error. Under the lease, an `in_progress` journal from a crashed
+//!   run is recovered before planning ([`crate::recovery`]).
+//! - Cancellation is cooperative (between files and transfer chunks);
+//!   a cancelled run is journaled/history-recorded as cancelled and
+//!   leaves partial transfers resumable in staging.
 //!
 //! Sync state (checkpoint, journal, history, versions, trash, staging)
 //! lives in the destination's metadata root: `SyncFlow/` for a portable
@@ -24,20 +31,26 @@ use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
+use std::time::Duration;
 
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+use crate::control::{CancellationToken, SyncProgress};
 use crate::error::{Error, Result};
 use crate::hash::{hash_bytes, hash_file};
+use crate::lease::{acquire_lease, DestinationLease, DEFAULT_LEASE_TTL};
 use crate::library::{recognize_library, METADATA_DIR_NAME};
 use crate::model::{
     ActionKind, ActionResult, ActionStatus, Direction, FileEntry, Manifest, PlanAction, SyncMode,
     SyncPlan, SyncResult,
 };
 use crate::plan::build_plan;
+use crate::recovery::{recover_metadata_root, RecoveryReport};
 use crate::scan::scan_directory;
-use crate::transfer::{copy_resumable, move_into_place, preserve_file, staging_paths};
+use crate::transfer::{
+    copy_resumable_with_control, move_into_place, preserve_file, staging_paths, DEFAULT_CHUNK_SIZE,
+};
 use crate::util;
 
 /// Current checkpoint JSON schema version.
@@ -47,16 +60,16 @@ pub const CHECKPOINT_SCHEMA_VERSION: u32 = 1;
 pub const PLAIN_METADATA_DIR_NAME: &str = ".syncflow";
 
 /// A sync endpoint backed by a local directory. This stands in for a
-/// directly attached SSD or a local folder; USB/Wi-Fi/remote adapters are
-/// future work and must expose the same surface (scan, resolve a relative
-/// path, expose a metadata root) without inventing separate sync
-/// semantics (plan §5.2). Nothing here fakes a network or USB connection.
-struct LocalEndpoint {
-    root: PathBuf,
+/// directly attached SSD or a local folder; the Wi-Fi peer adapter in
+/// [`crate::network`] reuses this same surface (scan, resolve a relative
+/// path, expose a metadata root) so network sync shares local sync
+/// semantics instead of inventing separate ones (plan §5.2).
+pub(crate) struct LocalEndpoint {
+    pub(crate) root: PathBuf,
 }
 
 impl LocalEndpoint {
-    fn new(path: &Path) -> Result<Self> {
+    pub(crate) fn new(path: &Path) -> Result<Self> {
         Ok(LocalEndpoint {
             root: absolute_normalized(path)?,
         })
@@ -67,7 +80,7 @@ impl LocalEndpoint {
     }
 
     /// Where manifests/journal/history/versions/trash/staging live.
-    fn metadata_root(&self) -> Result<PathBuf> {
+    pub(crate) fn metadata_root(&self) -> Result<PathBuf> {
         if self.is_library()? {
             Ok(self.root.join(METADATA_DIR_NAME))
         } else {
@@ -75,11 +88,11 @@ impl LocalEndpoint {
         }
     }
 
-    fn scan(&self) -> Result<Manifest> {
+    pub(crate) fn scan(&self) -> Result<Manifest> {
         scan_directory(&self.root)
     }
 
-    fn resolve(&self, relative_path: &str) -> Result<PathBuf> {
+    pub(crate) fn resolve(&self, relative_path: &str) -> Result<PathBuf> {
         util::resolve_under(&self.root, relative_path)
     }
 }
@@ -148,7 +161,7 @@ fn validate_roots(source: &LocalEndpoint, dest: &LocalEndpoint) -> Result<()> {
     Ok(())
 }
 
-fn checkpoint_path(
+pub(crate) fn checkpoint_path(
     metadata_root: &Path,
     source_root: &Path,
     dest_root: &Path,
@@ -213,15 +226,65 @@ pub fn plan_directories(source_dir: &Path, dest_dir: &Path, mode: SyncMode) -> R
     ))
 }
 
+/// Tunables for a sync run beyond source/destination/mode.
+#[derive(Debug, Clone)]
+pub struct SyncOptions {
+    /// Transfer chunk size in bytes (fsync + sidecar checkpoint per
+    /// chunk). Must be greater than zero.
+    pub chunk_size: usize,
+    /// Destination lease time-to-live; see [`crate::lease`]. The holder
+    /// heartbeats every TTL/4, and a crashed holder's destination can
+    /// be taken over once this expires.
+    pub lease_ttl: Duration,
+    /// Identity recorded in the destination lease file and shown in
+    /// contention errors. Pass a stable device/app ID if available;
+    /// `None` mints a fresh UUID per run.
+    pub lease_owner_id: Option<String>,
+    /// Exclusion globs (fnmatch, path or basename match): matching
+    /// paths are invisible to planning on both sides, so mirror mode
+    /// never deletes an excluded destination file (Python
+    /// `exclusions=` semantics).
+    pub exclusions: Vec<String>,
+}
+
+impl Default for SyncOptions {
+    fn default() -> Self {
+        SyncOptions {
+            chunk_size: DEFAULT_CHUNK_SIZE,
+            lease_ttl: DEFAULT_LEASE_TTL,
+            lease_owner_id: None,
+            exclusions: Vec::new(),
+        }
+    }
+}
+
+impl SyncOptions {
+    fn validate(&self) -> Result<()> {
+        if self.chunk_size == 0 {
+            return Err(Error::InvalidInput(
+                "chunk_size must be greater than zero".to_string(),
+            ));
+        }
+        if self.lease_ttl.is_zero() {
+            return Err(Error::InvalidInput(
+                "lease_ttl must be greater than zero".to_string(),
+            ));
+        }
+        Ok(())
+    }
+}
+
 /// Execute a sync between two local directories with the default chunk
 /// size and return the result. The destination directory is created if it
 /// does not exist.
 pub fn sync_directories(source_dir: &Path, dest_dir: &Path, mode: SyncMode) -> Result<SyncResult> {
-    sync_directories_with_chunk_size(
+    sync_directories_with_control(
         source_dir,
         dest_dir,
         mode,
-        crate::transfer::DEFAULT_CHUNK_SIZE,
+        &SyncOptions::default(),
+        None,
+        &CancellationToken::new(),
     )
 }
 
@@ -233,6 +296,68 @@ pub fn sync_directories_with_chunk_size(
     mode: SyncMode,
     chunk_size: usize,
 ) -> Result<SyncResult> {
+    let options = SyncOptions {
+        chunk_size,
+        ..SyncOptions::default()
+    };
+    sync_directories_with_control(
+        source_dir,
+        dest_dir,
+        mode,
+        &options,
+        None,
+        &CancellationToken::new(),
+    )
+}
+
+/// Replay crash recovery for a destination without syncing: mark any
+/// `in_progress` journal from an interrupted run as `recovered`,
+/// validate staging sidecars for resume, and return a report. The
+/// checkpoint is never touched. Runs under the destination lease, so it
+/// is refused with [`Error::LeaseHeld`] while a sync is live; a
+/// destination with no metadata yet recovers nothing and creates
+/// nothing.
+pub fn recover_destination(dest_dir: &Path) -> Result<RecoveryReport> {
+    let dest = LocalEndpoint::new(dest_dir)?;
+    let metadata = dest.metadata_root()?;
+    if !metadata.is_dir() {
+        return Ok(RecoveryReport::empty());
+    }
+    let lease = acquire_lease(&metadata, None, DEFAULT_LEASE_TTL)?;
+    let report = recover_metadata_root(&metadata);
+    drop(lease);
+    report
+}
+
+/// Execute a sync with progress reporting and cooperative cancellation.
+///
+/// `progress`, when supplied, receives a [`SyncProgress`] snapshot after
+/// planning, before each actionable file, after each transfer chunk,
+/// after each file, and once at the end (including for a cancelled
+/// run). Scanning/planning itself reports no progress and is not
+/// cancellable; cancellation takes effect between files and between
+/// transfer chunks. A cancelled run returns `Ok` with
+/// `result.cancelled == true`: journal and history record the
+/// cancellation, the checkpoint does not advance, already-verified
+/// files stay in place, and a stopped transfer's `.part` + sidecar
+/// remain in staging for resume — nothing is half-renamed.
+///
+/// The destination lease (see [`crate::lease`]) is held for the whole
+/// run and released on completion, cancellation and error; a concurrent
+/// sync to the same destination is refused with [`Error::LeaseHeld`]
+/// before it writes anything. Under the lease, any `in_progress`
+/// journal from a crashed previous run is recovered first (see
+/// [`crate::recovery`]) and reported in `result.recovery`.
+pub fn sync_directories_with_control(
+    source_dir: &Path,
+    dest_dir: &Path,
+    mode: SyncMode,
+    options: &SyncOptions,
+    progress: Option<&dyn Fn(&SyncProgress)>,
+    cancel: &CancellationToken,
+) -> Result<SyncResult> {
+    options.validate()?;
+    let chunk_size = options.chunk_size;
     let source = LocalEndpoint::new(source_dir)?;
     let dest = LocalEndpoint::new(dest_dir)?;
     validate_roots(&source, &dest)?;
@@ -256,8 +381,31 @@ pub fn sync_directories_with_chunk_size(
         fs::create_dir_all(metadata.join(subdir))?;
     }
 
+    // One writer per destination. Held until every return path below
+    // (drop releases it), including cancellation and errors.
+    let lease = acquire_lease(
+        &metadata,
+        options.lease_owner_id.as_deref(),
+        options.lease_ttl,
+    )?;
+
+    // Under the lease, an in_progress journal can only belong to a dead
+    // run: replay recovery before planning so staging is trustworthy.
+    let recovery = recover_metadata_root(&metadata)?;
+
     let checkpoint = load_checkpoint(&metadata, &source.root, &dest.root, mode)?;
-    let plan = build_plan(&source.scan()?, &dest.scan()?, mode, checkpoint.as_ref());
+    let checkpoint = checkpoint.map(|entries| {
+        entries
+            .into_iter()
+            .filter(|(path, _)| !crate::network::is_excluded(path, &options.exclusions))
+            .collect()
+    });
+    let source_manifest = crate::network::apply_exclusions(&source.scan()?, &options.exclusions);
+    let dest_manifest = crate::network::apply_exclusions(&dest.scan()?, &options.exclusions);
+    let plan = build_plan(&source_manifest, &dest_manifest, mode, checkpoint.as_ref());
+    // A scan longer than the lease TTL with a contender waiting could
+    // have lost the lease; abort before writing the journal.
+    lease.ensure_held()?;
 
     let transaction_id = util::generate_uuid_v4();
     let stamp = format!(
@@ -282,14 +430,118 @@ pub fn sync_directories_with_chunk_size(
         "started_at": started_at,
         "planned_actions": planned_actions,
     });
+    if recovery.recovered_anything() {
+        journal["recovery"] = serde_json::to_value(&recovery)?;
+    }
     util::write_json_atomic(&journal_path, &journal)?;
 
+    let mut tracker = ProgressTracker::new(progress, &plan);
+    tracker.emit();
     let mut results: Vec<ActionResult> = Vec::new();
+    let mut cancelled = false;
+    let mut abort_error: Option<Error> = None;
     for action in &plan.actions {
-        results.push(execute_action(
-            action, &source, &dest, &metadata, &stamp, chunk_size,
-        ));
+        if action.kind == ActionKind::Unchanged {
+            results.push(ActionResult::new(
+                action.clone(),
+                ActionStatus::Unchanged,
+                action.reason.clone(),
+            ));
+            continue;
+        }
+        if cancelled {
+            results.push(ActionResult::new(
+                action.clone(),
+                ActionStatus::Cancelled,
+                "not started: sync cancelled by caller".to_string(),
+            ));
+            continue;
+        }
+        if abort_error.is_some() {
+            results.push(ActionResult::new(
+                action.clone(),
+                ActionStatus::Failed,
+                "not started: sync aborted (destination lease lost)".to_string(),
+            ));
+            continue;
+        }
+        if action.kind != ActionKind::Unchanged {
+            // Cancellation and lease loss are checked between files;
+            // transfers also check between chunks. Pause blocks here
+            // (and between chunks) until resumed or cancelled.
+            cancel.wait_while_paused();
+            if cancel.is_cancelled() {
+                cancelled = true;
+                results.push(ActionResult::new(
+                    action.clone(),
+                    ActionStatus::Cancelled,
+                    "not started: sync cancelled by caller".to_string(),
+                ));
+                continue;
+            }
+            if let Err(err) = lease.ensure_held() {
+                results.push(ActionResult::new(
+                    action.clone(),
+                    ActionStatus::Failed,
+                    format!("{err}"),
+                ));
+                abort_error = Some(err);
+                continue;
+            }
+            tracker.begin_file(&action.path);
+        }
+        match execute_action(
+            action,
+            &source,
+            &dest,
+            &metadata,
+            &stamp,
+            chunk_size,
+            cancel,
+            &mut tracker,
+            &lease,
+        ) {
+            Ok(result) => {
+                if action.kind != ActionKind::Unchanged {
+                    tracker.finish_file();
+                }
+                results.push(result);
+            }
+            Err(Error::Cancelled(message)) => {
+                cancelled = true;
+                results.push(ActionResult::new(
+                    action.clone(),
+                    ActionStatus::Cancelled,
+                    message,
+                ));
+            }
+            Err(err @ Error::LeaseHeld(_)) => {
+                results.push(ActionResult::new(
+                    action.clone(),
+                    ActionStatus::Failed,
+                    format!("{err}"),
+                ));
+                abort_error = Some(err);
+            }
+            Err(err) => {
+                // execute_action converts per-file failures to results;
+                // anything else reaching here is treated the same way
+                // rather than aborting the run record.
+                if action.kind != ActionKind::Unchanged {
+                    tracker.finish_file();
+                }
+                results.push(ActionResult::new(
+                    action.clone(),
+                    ActionStatus::Failed,
+                    format!("{err}"),
+                ));
+            }
+        }
     }
+    if !cancelled && abort_error.is_none() {
+        tracker.current_path = None;
+    }
+    tracker.emit();
 
     let finished_at = util::utc_now_iso();
     let mut result = SyncResult {
@@ -303,6 +555,12 @@ pub fn sync_directories_with_chunk_size(
         checkpoint_path: None,
         journal_path: Some(util::path_string(&journal_path)),
         history_path: None,
+        cancelled,
+        recovery: if recovery.recovered_anything() {
+            Some(recovery.clone())
+        } else {
+            None
+        },
     };
 
     // The checkpoint advances only on a fully successful, verified run.
@@ -337,31 +595,125 @@ pub fn sync_directories_with_chunk_size(
         "started_at": started_at,
         "finished_at": finished_at,
         "success": result.success(),
+        "cancelled": cancelled,
         "counts": result.counts(),
         "checkpoint_updated": result.checkpoint_path.is_some(),
+        "recovered_journals": recovery.recovered_journals,
         "actions": history_actions,
     });
     util::write_json_atomic(&history_path, &history_record)?;
     result.history_path = Some(util::path_string(&history_path));
 
-    journal["status"] = json!(if result.success() {
+    journal["status"] = json!(if abort_error.is_some() {
+        "failed"
+    } else if cancelled {
+        "cancelled"
+    } else if result.success() {
         "completed"
     } else {
         "completed_with_issues"
     });
     journal["finished_at"] = json!(finished_at);
+    journal["cancelled"] = json!(cancelled);
     journal["counts"] = json!(result.counts());
     journal["checkpoint_updated"] = json!(result.checkpoint_path.is_some());
     journal["history_record"] = json!(util::path_string(&history_path));
     util::write_json_atomic(&journal_path, &journal)?;
 
-    Ok(result)
+    // Release explicitly so the lease is gone before the caller (or a
+    // follow-up sync) observes the result; drop would do it anyway.
+    drop(lease);
+    match abort_error {
+        // The run record above is complete and visible; the caller
+        // still gets the clear lease error rather than a result that
+        // looks like ordinary per-file failure.
+        Some(err) => Err(err),
+        None => Ok(result),
+    }
+}
+
+/// Accumulates [`SyncProgress`] snapshots for one run. See
+/// [`crate::control::SyncProgress`] for the counting rules.
+struct ProgressTracker<'a> {
+    callback: Option<&'a dyn Fn(&SyncProgress)>,
+    files_done: u64,
+    files_total: u64,
+    bytes_total: u64,
+    bytes_completed: u64,
+    current_path: Option<String>,
+    current_file_bytes: u64,
+}
+
+impl<'a> ProgressTracker<'a> {
+    fn new(callback: Option<&'a dyn Fn(&SyncProgress)>, plan: &SyncPlan) -> Self {
+        let mut files_total = 0u64;
+        let mut bytes_total = 0u64;
+        for action in &plan.actions {
+            if action.kind == ActionKind::Unchanged {
+                continue;
+            }
+            files_total += 1;
+            if matches!(action.kind, ActionKind::Add | ActionKind::Update) {
+                let entry = if action.direction == Some(Direction::DestinationToSource) {
+                    &action.dest_entry
+                } else {
+                    &action.source_entry
+                };
+                if let Some(entry) = entry {
+                    bytes_total += entry.size;
+                }
+            }
+        }
+        ProgressTracker {
+            callback,
+            files_done: 0,
+            files_total,
+            bytes_total,
+            bytes_completed: 0,
+            current_path: None,
+            current_file_bytes: 0,
+        }
+    }
+
+    fn emit(&self) {
+        if let Some(callback) = self.callback {
+            callback(&SyncProgress {
+                files_done: self.files_done,
+                files_total: self.files_total,
+                bytes_done: self.bytes_completed + self.current_file_bytes,
+                bytes_total: self.bytes_total,
+                current_path: self.current_path.clone(),
+            });
+        }
+    }
+
+    fn begin_file(&mut self, path: &str) {
+        self.current_path = Some(path.to_string());
+        self.current_file_bytes = 0;
+        self.emit();
+    }
+
+    /// Transfer chunk checkpoint: record durable bytes for the current
+    /// file, emit, and abort the transfer if the lease was lost.
+    fn chunk_bytes(&mut self, bytes: u64, lease: &DestinationLease) -> Result<()> {
+        lease.ensure_held()?;
+        self.current_file_bytes = bytes;
+        self.emit();
+        Ok(())
+    }
+
+    fn finish_file(&mut self) {
+        self.files_done += 1;
+        self.bytes_completed += self.current_file_bytes;
+        self.current_file_bytes = 0;
+        self.emit();
+    }
 }
 
 /// The agreed state after a fully successful run, for the checkpoint.
 /// Destination-only files kept by backup mode and paths deleted on both
 /// sides have no direction and are not part of the agreed state.
-fn checkpoint_entries(plan: &SyncPlan) -> BTreeMap<String, FileEntry> {
+pub(crate) fn checkpoint_entries(plan: &SyncPlan) -> BTreeMap<String, FileEntry> {
     let mut entries: BTreeMap<String, FileEntry> = BTreeMap::new();
     for action in &plan.actions {
         if action.kind == ActionKind::Delete || action.direction.is_none() {
@@ -380,7 +732,7 @@ fn checkpoint_entries(plan: &SyncPlan) -> BTreeMap<String, FileEntry> {
 }
 
 /// Journal/history shape of a plan action, matching the Python reference.
-fn action_json(action: &PlanAction) -> Value {
+pub(crate) fn action_json(action: &PlanAction) -> Value {
     json!({
         "kind": action.kind.as_str(),
         "path": action.path,
@@ -390,7 +742,7 @@ fn action_json(action: &PlanAction) -> Value {
 }
 
 /// Journal/history shape of an action result, matching the Python reference.
-fn result_json(result: &ActionResult) -> Value {
+pub(crate) fn result_json(result: &ActionResult) -> Value {
     json!({
         "kind": result.action.kind.as_str(),
         "path": result.action.path,
@@ -404,6 +756,7 @@ fn result_json(result: &ActionResult) -> Value {
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn execute_action(
     action: &PlanAction,
     source: &LocalEndpoint,
@@ -411,14 +764,26 @@ fn execute_action(
     metadata: &Path,
     stamp: &str,
     chunk_size: usize,
-) -> ActionResult {
-    // Per-file failure must not abort the whole run (plan §3.4).
-    match execute_action_inner(action, source, dest, metadata, stamp, chunk_size) {
-        Ok(result) => result,
-        Err(err) => ActionResult::new(action.clone(), ActionStatus::Failed, format!("{err}")),
+    cancel: &CancellationToken,
+    tracker: &mut ProgressTracker,
+    lease: &DestinationLease,
+) -> Result<ActionResult> {
+    // Per-file failure must not abort the whole run (plan §3.4), but
+    // cancellation and lease loss must: they propagate to the sync loop.
+    match execute_action_inner(
+        action, source, dest, metadata, stamp, chunk_size, cancel, tracker, lease,
+    ) {
+        Ok(result) => Ok(result),
+        Err(err @ (Error::Cancelled(_) | Error::LeaseHeld(_))) => Err(err),
+        Err(err) => Ok(ActionResult::new(
+            action.clone(),
+            ActionStatus::Failed,
+            format!("{err}"),
+        )),
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn execute_action_inner(
     action: &PlanAction,
     source: &LocalEndpoint,
@@ -426,6 +791,9 @@ fn execute_action_inner(
     metadata: &Path,
     stamp: &str,
     chunk_size: usize,
+    cancel: &CancellationToken,
+    tracker: &mut ProgressTracker,
+    lease: &DestinationLease,
 ) -> Result<ActionResult> {
     match action.kind {
         ActionKind::Unchanged => Ok(ActionResult::new(
@@ -435,12 +803,13 @@ fn execute_action_inner(
         )),
         ActionKind::Conflict => execute_conflict(action, source, dest, stamp),
         ActionKind::Delete => execute_delete(action, source, dest, metadata, stamp),
-        ActionKind::Add | ActionKind::Update => {
-            execute_transfer(action, source, dest, metadata, stamp, chunk_size)
-        }
+        ActionKind::Add | ActionKind::Update => execute_transfer(
+            action, source, dest, metadata, stamp, chunk_size, cancel, tracker, lease,
+        ),
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn execute_transfer(
     action: &PlanAction,
     source: &LocalEndpoint,
@@ -448,6 +817,9 @@ fn execute_transfer(
     metadata: &Path,
     stamp: &str,
     chunk_size: usize,
+    cancel: &CancellationToken,
+    tracker: &mut ProgressTracker,
+    lease: &DestinationLease,
 ) -> Result<ActionResult> {
     let (sender, receiver, entry) = if action.direction == Some(Direction::DestinationToSource) {
         (dest, source, &action.dest_entry)
@@ -468,7 +840,7 @@ fn execute_transfer(
     let sender_path = sender.resolve(&action.path)?;
     let receiver_path = receiver.resolve(&action.path)?;
     let (part_path, sidecar_path) = staging_paths(&metadata.join("staging"), &action.path);
-    let resumed_from = copy_resumable(
+    let resumed_from = copy_resumable_with_control(
         &sender_path,
         &part_path,
         &sidecar_path,
@@ -476,7 +848,20 @@ fn execute_transfer(
         entry.size,
         &entry.hash,
         chunk_size,
+        cancel,
+        &mut |bytes| tracker.chunk_bytes(bytes, lease),
     )?;
+    // Last chance to stop before the rename: a cancel that arrived
+    // during verification leaves the verified `.part` resumable and the
+    // receiver's previous copy exactly as it was.
+    if cancel.is_cancelled() {
+        return Err(Error::Cancelled(format!(
+            "transfer of {} cancelled before rename; verified partial file \
+             left in staging for resume",
+            action.path
+        )));
+    }
+    lease.ensure_held()?;
     let mut preserved: Option<PathBuf> = None;
     if receiver_path.is_file() {
         // Verified replacement is ready; only now move the old copy aside.
@@ -584,7 +969,7 @@ fn execute_conflict(
 /// `dir/name.ext` -> `dir/name.syncflow-conflict-<stamp>.ext`, following
 /// Python `PurePosixPath` stem/suffix rules (a leading-dot name such as
 /// `.hidden` has no suffix).
-fn conflict_relative_path(relative_path: &str, stamp: &str) -> String {
+pub(crate) fn conflict_relative_path(relative_path: &str, stamp: &str) -> String {
     let (parent, name) = match relative_path.rfind('/') {
         Some(index) => (&relative_path[..index], &relative_path[index + 1..]),
         None => ("", relative_path),

@@ -13,6 +13,9 @@ build/
 *.part.json
 .syncflow/
 SyncFlow/
+# ...but not the macOS app sources, whose directory is also named SyncFlow
+!apps/macos/Sources/SyncFlow/
+!apps/macos/Sources/SyncFlow/**
 
 # Local test/demo data
 /tmp/

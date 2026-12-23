@@ -118,6 +118,15 @@ fn utc_now_parts() -> UtcParts {
     }
 }
 
+/// Current wall-clock time as seconds since the Unix epoch (fractional).
+/// Used for lease expiry; see `lease.rs` for the clock-skew limits.
+pub fn epoch_now_secs() -> f64 {
+    match SystemTime::now().duration_since(UNIX_EPOCH) {
+        Ok(duration) => duration.as_secs_f64(),
+        Err(err) => -err.duration().as_secs_f64(),
+    }
+}
+
 /// Current UTC time as an ISO-8601 string, e.g. `2026-12-22T04:30:00+00:00`
 /// (same shape as the Python reference's `utc_now_iso()`).
 pub fn utc_now_iso() -> String {

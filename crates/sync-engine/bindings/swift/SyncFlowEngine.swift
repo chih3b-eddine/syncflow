@@ -482,7 +482,29 @@ fileprivate final class UniffiHandleMap<T>: @unchecked Sendable {
 
 
 // Public interface members begin here.
+// Magic number for the Rust proxy to call using the same mechanism as every other method,
+// to free the callback once it's dropped by Rust.
+private let IDX_CALLBACK_FREE: Int32 = 0
+// Callback return codes
+private let UNIFFI_CALLBACK_SUCCESS: Int32 = 0
+private let UNIFFI_CALLBACK_ERROR: Int32 = 1
+private let UNIFFI_CALLBACK_UNEXPECTED_ERROR: Int32 = 2
 
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterUInt16: FfiConverterPrimitive {
+    typealias FfiType = UInt16
+    typealias SwiftType = UInt16
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UInt16 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -606,11 +628,510 @@ fileprivate struct FfiConverterString: FfiConverter {
 
 
 /**
+ * Handle to a running discovery responder. Created by
+ * [`start_discovery_responder`]; `stop()` is idempotent.
+ */
+public protocol DiscoveryResponderHandleProtocol: AnyObject, Sendable {
+    
+    /**
+     * The bound UDP port (useful when started with port 0).
+     */
+    func port()  -> UInt16
+    
+    func stop() 
+    
+}
+/**
+ * Handle to a running discovery responder. Created by
+ * [`start_discovery_responder`]; `stop()` is idempotent.
+ */
+open class DiscoveryResponderHandle: DiscoveryResponderHandleProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_sync_engine_fn_clone_discoveryresponderhandle(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_sync_engine_fn_free_discoveryresponderhandle(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * The bound UDP port (useful when started with port 0).
+     */
+open func port() -> UInt16  {
+    return try!  FfiConverterUInt16.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_discoveryresponderhandle_port(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func stop()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_discoveryresponderhandle_stop(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDiscoveryResponderHandle: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = DiscoveryResponderHandle
+
+    public static func lift(_ handle: UInt64) throws -> DiscoveryResponderHandle {
+        return DiscoveryResponderHandle(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: DiscoveryResponderHandle) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DiscoveryResponderHandle {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: DiscoveryResponderHandle, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDiscoveryResponderHandle_lift(_ handle: UInt64) throws -> DiscoveryResponderHandle {
+    return try FfiConverterTypeDiscoveryResponderHandle.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDiscoveryResponderHandle_lower(_ value: DiscoveryResponderHandle) -> UInt64 {
+    return FfiConverterTypeDiscoveryResponderHandle.lower(value)
+}
+
+
+
+
+
+
+/**
+ * Handle to a running peer server. Created by [`start_peer_server`];
+ * `stop()` is idempotent and dropping the handle also stops it.
+ */
+public protocol PeerServerHandleProtocol: AnyObject, Sendable {
+    
+    /**
+     * The bound TCP port (useful when started with port 0).
+     */
+    func port()  -> UInt16
+    
+    /**
+     * Offer or withdraw pairing with a short code shown out of band.
+     */
+    func setPairingCode(pairingCode: String?) 
+    
+    /**
+     * Stop accepting connections. In-flight syncs are not interrupted.
+     */
+    func stop() 
+    
+}
+/**
+ * Handle to a running peer server. Created by [`start_peer_server`];
+ * `stop()` is idempotent and dropping the handle also stops it.
+ */
+open class PeerServerHandle: PeerServerHandleProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_sync_engine_fn_clone_peerserverhandle(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_sync_engine_fn_free_peerserverhandle(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * The bound TCP port (useful when started with port 0).
+     */
+open func port() -> UInt16  {
+    return try!  FfiConverterUInt16.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_peerserverhandle_port(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Offer or withdraw pairing with a short code shown out of band.
+     */
+open func setPairingCode(pairingCode: String?)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_peerserverhandle_set_pairing_code(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionString.lower(pairingCode),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Stop accepting connections. In-flight syncs are not interrupted.
+     */
+open func stop()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_peerserverhandle_stop(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePeerServerHandle: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = PeerServerHandle
+
+    public static func lift(_ handle: UInt64) throws -> PeerServerHandle {
+        return PeerServerHandle(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: PeerServerHandle) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PeerServerHandle {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: PeerServerHandle, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerServerHandle_lift(_ handle: UInt64) throws -> PeerServerHandle {
+    return try FfiConverterTypePeerServerHandle.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePeerServerHandle_lower(_ value: PeerServerHandle) -> UInt64 {
+    return FfiConverterTypePeerServerHandle.lower(value)
+}
+
+
+
+
+
+
+/**
+ * Cancellation handle for one sync run. Create it, pass it to
+ * [`SyncEngine::sync_directories_with_progress`], and call `cancel()`
+ * from any thread to stop the run at the next file/chunk boundary.
+ * One-shot: create a fresh handle per run.
+ */
+public protocol SyncCancelHandleProtocol: AnyObject, Sendable {
+    
+    func cancel() 
+    
+    func isCancelled()  -> Bool
+    
+    func isPaused()  -> Bool
+    
+    /**
+     * Pause at the next file/chunk boundary (queue pause).
+     */
+    func pause() 
+    
+    func resume() 
+    
+}
+/**
+ * Cancellation handle for one sync run. Create it, pass it to
+ * [`SyncEngine::sync_directories_with_progress`], and call `cancel()`
+ * from any thread to stop the run at the next file/chunk boundary.
+ * One-shot: create a fresh handle per run.
+ */
+open class SyncCancelHandle: SyncCancelHandleProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_sync_engine_fn_clone_synccancelhandle(self.handle, $0) }
+    }
+public convenience init() {
+    let handle =
+        try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_constructor_synccancelhandle_new(uniffiCallStatus
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_sync_engine_fn_free_synccancelhandle(handle, $0) }
+    }
+
+    
+
+    
+open func cancel()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_synccancelhandle_cancel(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+open func isCancelled() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_synccancelhandle_is_cancelled(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func isPaused() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_synccancelhandle_is_paused(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Pause at the next file/chunk boundary (queue pause).
+     */
+open func pause()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_synccancelhandle_pause(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+open func resume()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_synccancelhandle_resume(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSyncCancelHandle: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = SyncCancelHandle
+
+    public static func lift(_ handle: UInt64) throws -> SyncCancelHandle {
+        return SyncCancelHandle(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: SyncCancelHandle) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SyncCancelHandle {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: SyncCancelHandle, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSyncCancelHandle_lift(_ handle: UInt64) throws -> SyncCancelHandle {
+    return try FfiConverterTypeSyncCancelHandle.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeSyncCancelHandle_lower(_ value: SyncCancelHandle) -> UInt64 {
+    return FfiConverterTypeSyncCancelHandle.lower(value)
+}
+
+
+
+
+
+
+/**
  * The engine facade exposed to Swift/Kotlin. Stateless: each call is one
  * scan/plan/sync operation against local directories, mirroring the free
  * functions in this crate.
  */
 public protocol SyncEngineProtocol: AnyObject, Sendable {
+    
+    func cancelQueueJob(stateDir: String, jobId: String) throws  -> QueueJob
+    
+    func createRelationship(stateDir: String, name: String, source: String, destination: String, mode: SyncMode, exclusions: [String], schedule: String?) throws  -> Relationship
+    
+    func deleteRelationship(stateDir: String, idOrName: String) throws  -> Relationship
+    
+    func enqueueRelationship(stateDir: String, relationshipId: String, label: String) throws  -> QueueJob
+    
+    func enqueueSync(stateDir: String, source: String, destination: String, mode: SyncMode, exclusions: [String], label: String) throws  -> QueueJob
     
     func findExactDuplicates(manifest: Manifest)  -> [DuplicateGroup]
     
@@ -625,6 +1146,12 @@ public protocol SyncEngineProtocol: AnyObject, Sendable {
     
     func libraryStatus(root: String) throws  -> LibraryStatus
     
+    func listConflicts(directory: String) throws  -> [ConflictInfo]
+    
+    func listQueueJobs(stateDir: String) throws  -> [QueueJob]
+    
+    func listRelationships(stateDir: String) throws  -> [Relationship]
+    
     /**
      * Parse `"backup"` | `"mirror"` | `"two-way"` (case-insensitive).
      */
@@ -635,15 +1162,54 @@ public protocol SyncEngineProtocol: AnyObject, Sendable {
      */
     func planDirectories(sourceDir: String, destDir: String, mode: SyncMode) throws  -> SyncPlan
     
+    func prunePreserved(directory: String, maxVersionsPerFile: UInt64?, maxAgeDays: Double?, includeTrash: Bool, dryRun: Bool) throws  -> PruneReport
+    
     func recognizeLibrary(root: String) throws  -> LibraryInfo?
     
+    /**
+     * Replay crash recovery for a destination without syncing: mark
+     * interrupted (`in_progress`) journals recovered and validate
+     * staging for resume. Refused with `LeaseHeld` while a sync is
+     * running against the destination.
+     */
+    func recoverDestination(destDir: String) throws  -> RecoveryReport
+    
+    /**
+     * Resolve one conflict copy (`keep-both` / `keep-source` /
+     * `keep-destination`); returns the resulting relative path.
+     * Nothing is hard-deleted; the decision is recorded in history.
+     */
+    func resolveConflict(directory: String, conflictCopy: String, resolution: String) throws  -> String
+    
+    /**
+     * Run every queued job sequentially on the calling thread
+     * (native callers run this off the UI thread).
+     */
+    func runQueue(stateDir: String) throws  -> [QueueJob]
+    
+    func runRelationship(stateDir: String, idOrName: String) throws  -> SyncResult
+    
     func scanDirectory(root: String) throws  -> Manifest
+    
+    func searchDirectory(directory: String, query: String?, `extension`: String?, minSize: UInt64?, maxSize: UInt64?) throws  -> [FileEntry]
+    
+    func storageInfo(path: String) throws  -> StorageInfo
     
     /**
      * Execute a sync; the checkpoint advances only on a fully
      * successful run.
      */
     func syncDirectories(sourceDir: String, destDir: String, mode: SyncMode) throws  -> SyncResult
+    
+    /**
+     * Execute a sync with progress callbacks and cooperative
+     * cancellation. Either argument may be `None`. A cancelled run
+     * returns a result with `cancelled == true` (not an error): the
+     * checkpoint does not advance and partial transfers stay resumable
+     * in staging. Refused with `LeaseHeld` while another sync holds
+     * the destination lease.
+     */
+    func syncDirectoriesWithProgress(sourceDir: String, destDir: String, mode: SyncMode, listener: SyncProgressListener?, cancelHandle: SyncCancelHandle?) throws  -> SyncResult
     
 }
 /**
@@ -712,6 +1278,71 @@ public convenience init() {
     
 
     
+open func cancelQueueJob(stateDir: String, jobId: String)throws  -> QueueJob  {
+    return try  FfiConverterTypeQueueJob_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_syncengine_cancel_queue_job(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(jobId),uniffiCallStatus
+    )
+})
+}
+    
+open func createRelationship(stateDir: String, name: String, source: String, destination: String, mode: SyncMode, exclusions: [String], schedule: String?)throws  -> Relationship  {
+    return try  FfiConverterTypeRelationship_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_syncengine_create_relationship(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(name),
+        FfiConverterString.lower(source),
+        FfiConverterString.lower(destination),
+        FfiConverterTypeSyncMode_lower(mode),
+        FfiConverterSequenceString.lower(exclusions),
+        FfiConverterOptionString.lower(schedule),uniffiCallStatus
+    )
+})
+}
+    
+open func deleteRelationship(stateDir: String, idOrName: String)throws  -> Relationship  {
+    return try  FfiConverterTypeRelationship_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_syncengine_delete_relationship(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(idOrName),uniffiCallStatus
+    )
+})
+}
+    
+open func enqueueRelationship(stateDir: String, relationshipId: String, label: String)throws  -> QueueJob  {
+    return try  FfiConverterTypeQueueJob_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_syncengine_enqueue_relationship(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(relationshipId),
+        FfiConverterString.lower(label),uniffiCallStatus
+    )
+})
+}
+    
+open func enqueueSync(stateDir: String, source: String, destination: String, mode: SyncMode, exclusions: [String], label: String)throws  -> QueueJob  {
+    return try  FfiConverterTypeQueueJob_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_syncengine_enqueue_sync(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(source),
+        FfiConverterString.lower(destination),
+        FfiConverterTypeSyncMode_lower(mode),
+        FfiConverterSequenceString.lower(exclusions),
+        FfiConverterString.lower(label),uniffiCallStatus
+    )
+})
+}
+    
 open func findExactDuplicates(manifest: Manifest) -> [DuplicateGroup]  {
     return try!  FfiConverterSequenceTypeDuplicateGroup.lift(try! rustCall() {
         uniffiCallStatus in
@@ -766,6 +1397,36 @@ open func libraryStatus(root: String)throws  -> LibraryStatus  {
 })
 }
     
+open func listConflicts(directory: String)throws  -> [ConflictInfo]  {
+    return try  FfiConverterSequenceTypeConflictInfo.lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_syncengine_list_conflicts(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(directory),uniffiCallStatus
+    )
+})
+}
+    
+open func listQueueJobs(stateDir: String)throws  -> [QueueJob]  {
+    return try  FfiConverterSequenceTypeQueueJob.lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_syncengine_list_queue_jobs(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(stateDir),uniffiCallStatus
+    )
+})
+}
+    
+open func listRelationships(stateDir: String)throws  -> [Relationship]  {
+    return try  FfiConverterSequenceTypeRelationship.lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_syncengine_list_relationships(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(stateDir),uniffiCallStatus
+    )
+})
+}
+    
     /**
      * Parse `"backup"` | `"mirror"` | `"two-way"` (case-insensitive).
      */
@@ -794,6 +1455,20 @@ open func planDirectories(sourceDir: String, destDir: String, mode: SyncMode)thr
 })
 }
     
+open func prunePreserved(directory: String, maxVersionsPerFile: UInt64?, maxAgeDays: Double?, includeTrash: Bool, dryRun: Bool)throws  -> PruneReport  {
+    return try  FfiConverterTypePruneReport_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_syncengine_prune_preserved(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(directory),
+        FfiConverterOptionUInt64.lower(maxVersionsPerFile),
+        FfiConverterOptionDouble.lower(maxAgeDays),
+        FfiConverterBool.lower(includeTrash),
+        FfiConverterBool.lower(dryRun),uniffiCallStatus
+    )
+})
+}
+    
 open func recognizeLibrary(root: String)throws  -> LibraryInfo?  {
     return try  FfiConverterOptionTypeLibraryInfo.lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
         uniffiCallStatus in
@@ -804,12 +1479,94 @@ open func recognizeLibrary(root: String)throws  -> LibraryInfo?  {
 })
 }
     
+    /**
+     * Replay crash recovery for a destination without syncing: mark
+     * interrupted (`in_progress`) journals recovered and validate
+     * staging for resume. Refused with `LeaseHeld` while a sync is
+     * running against the destination.
+     */
+open func recoverDestination(destDir: String)throws  -> RecoveryReport  {
+    return try  FfiConverterTypeRecoveryReport_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_syncengine_recover_destination(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(destDir),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Resolve one conflict copy (`keep-both` / `keep-source` /
+     * `keep-destination`); returns the resulting relative path.
+     * Nothing is hard-deleted; the decision is recorded in history.
+     */
+open func resolveConflict(directory: String, conflictCopy: String, resolution: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_syncengine_resolve_conflict(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(directory),
+        FfiConverterString.lower(conflictCopy),
+        FfiConverterString.lower(resolution),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Run every queued job sequentially on the calling thread
+     * (native callers run this off the UI thread).
+     */
+open func runQueue(stateDir: String)throws  -> [QueueJob]  {
+    return try  FfiConverterSequenceTypeQueueJob.lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_syncengine_run_queue(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(stateDir),uniffiCallStatus
+    )
+})
+}
+    
+open func runRelationship(stateDir: String, idOrName: String)throws  -> SyncResult  {
+    return try  FfiConverterTypeSyncResult_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_syncengine_run_relationship(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(idOrName),uniffiCallStatus
+    )
+})
+}
+    
 open func scanDirectory(root: String)throws  -> Manifest  {
     return try  FfiConverterTypeManifest_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
         uniffiCallStatus in
     uniffi_sync_engine_fn_method_syncengine_scan_directory(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(root),uniffiCallStatus
+    )
+})
+}
+    
+open func searchDirectory(directory: String, query: String?, `extension`: String?, minSize: UInt64?, maxSize: UInt64?)throws  -> [FileEntry]  {
+    return try  FfiConverterSequenceTypeFileEntry.lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_syncengine_search_directory(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(directory),
+        FfiConverterOptionString.lower(query),
+        FfiConverterOptionString.lower(`extension`),
+        FfiConverterOptionUInt64.lower(minSize),
+        FfiConverterOptionUInt64.lower(maxSize),uniffiCallStatus
+    )
+})
+}
+    
+open func storageInfo(path: String)throws  -> StorageInfo  {
+    return try  FfiConverterTypeStorageInfo_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_syncengine_storage_info(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(path),uniffiCallStatus
     )
 })
 }
@@ -826,6 +1583,28 @@ open func syncDirectories(sourceDir: String, destDir: String, mode: SyncMode)thr
         FfiConverterString.lower(sourceDir),
         FfiConverterString.lower(destDir),
         FfiConverterTypeSyncMode_lower(mode),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Execute a sync with progress callbacks and cooperative
+     * cancellation. Either argument may be `None`. A cancelled run
+     * returns a result with `cancelled == true` (not an error): the
+     * checkpoint does not advance and partial transfers stay resumable
+     * in staging. Refused with `LeaseHeld` while another sync holds
+     * the destination lease.
+     */
+open func syncDirectoriesWithProgress(sourceDir: String, destDir: String, mode: SyncMode, listener: SyncProgressListener?, cancelHandle: SyncCancelHandle?)throws  -> SyncResult  {
+    return try  FfiConverterTypeSyncResult_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_syncengine_sync_directories_with_progress(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sourceDir),
+        FfiConverterString.lower(destDir),
+        FfiConverterTypeSyncMode_lower(mode),
+        FfiConverterOptionCallbackInterfaceSyncProgressListener.lower(listener),
+        FfiConverterOptionTypeSyncCancelHandle.lower(cancelHandle),uniffiCallStatus
     )
 })
 }
@@ -948,6 +1727,137 @@ public func FfiConverterTypeActionResult_lift(_ buf: RustBuffer) throws -> Actio
 #endif
 @Sendable public func FfiConverterTypeActionResult_lower(_ value: ActionResult) -> RustBuffer {
     return FfiConverterTypeActionResult.lower(value)
+}
+
+
+/**
+ * An unresolved conflict copy (see `conflicts.rs`).
+ */
+public struct ConflictInfo: Equatable, Hashable {
+    public var originalPath: String
+    public var conflictCopy: String
+    public var stamp: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(originalPath: String, conflictCopy: String, stamp: String) {
+        self.originalPath = originalPath
+        self.conflictCopy = conflictCopy
+        self.stamp = stamp
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ConflictInfo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeConflictInfo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ConflictInfo {
+        return
+            try ConflictInfo(
+                originalPath: FfiConverterString.read(from: &buf), 
+                conflictCopy: FfiConverterString.read(from: &buf), 
+                stamp: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ConflictInfo, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.originalPath, into: &buf)
+        FfiConverterString.write(value.conflictCopy, into: &buf)
+        FfiConverterString.write(value.stamp, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeConflictInfo_lift(_ buf: RustBuffer) throws -> ConflictInfo {
+    return try FfiConverterTypeConflictInfo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeConflictInfo_lower(_ value: ConflictInfo) -> RustBuffer {
+    return FfiConverterTypeConflictInfo.lower(value)
+}
+
+
+/**
+ * A peer found by discovery. Discovery is never authentication: this
+ * only says a SyncFlow device claims to exist at `host:tcp_port`.
+ */
+public struct DiscoveredPeer: Equatable, Hashable {
+    public var name: String
+    public var host: String
+    public var tcpPort: UInt16
+    public var `protocol`: UInt32?
+    public var hashAlgorithm: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, host: String, tcpPort: UInt16, `protocol`: UInt32?, hashAlgorithm: String?) {
+        self.name = name
+        self.host = host
+        self.tcpPort = tcpPort
+        self.`protocol` = `protocol`
+        self.hashAlgorithm = hashAlgorithm
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DiscoveredPeer: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDiscoveredPeer: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DiscoveredPeer {
+        return
+            try DiscoveredPeer(
+                name: FfiConverterString.read(from: &buf), 
+                host: FfiConverterString.read(from: &buf), 
+                tcpPort: FfiConverterUInt16.read(from: &buf), 
+                protocol: FfiConverterOptionUInt32.read(from: &buf), 
+                hashAlgorithm: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DiscoveredPeer, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.host, into: &buf)
+        FfiConverterUInt16.write(value.tcpPort, into: &buf)
+        FfiConverterOptionUInt32.write(value.`protocol`, into: &buf)
+        FfiConverterOptionString.write(value.hashAlgorithm, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDiscoveredPeer_lift(_ buf: RustBuffer) throws -> DiscoveredPeer {
+    return try FfiConverterTypeDiscoveredPeer.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDiscoveredPeer_lower(_ value: DiscoveredPeer) -> RustBuffer {
+    return FfiConverterTypeDiscoveredPeer.lower(value)
 }
 
 
@@ -1381,6 +2291,301 @@ public func FfiConverterTypeNameCollision_lift(_ buf: RustBuffer) throws -> Name
 
 
 /**
+ * Result of pairing. Store `token` in the platform key store
+ * (Keychain/Keystore); the server keeps only its salted hash.
+ */
+public struct PairingResult: Equatable, Hashable {
+    public var deviceId: String
+    public var token: String
+    public var serverName: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(deviceId: String, token: String, serverName: String?) {
+        self.deviceId = deviceId
+        self.token = token
+        self.serverName = serverName
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PairingResult: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePairingResult: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PairingResult {
+        return
+            try PairingResult(
+                deviceId: FfiConverterString.read(from: &buf), 
+                token: FfiConverterString.read(from: &buf), 
+                serverName: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PairingResult, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.deviceId, into: &buf)
+        FfiConverterString.write(value.token, into: &buf)
+        FfiConverterOptionString.write(value.serverName, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePairingResult_lift(_ buf: RustBuffer) throws -> PairingResult {
+    return try FfiConverterTypePairingResult.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePairingResult_lower(_ value: PairingResult) -> RustBuffer {
+    return FfiConverterTypePairingResult.lower(value)
+}
+
+
+/**
+ * One per-file outcome of a peer sync.
+ */
+public struct PeerActionResult: Equatable, Hashable {
+    public var kind: ActionKind
+    public var path: String
+    public var direction: Direction?
+    public var reason: String
+    public var status: ActionStatus
+    public var detail: String
+    public var resumedFromBytes: UInt64
+    public var preservedPath: String?
+    public var conflictCopy: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kind: ActionKind, path: String, direction: Direction?, reason: String, status: ActionStatus, detail: String, resumedFromBytes: UInt64, preservedPath: String?, conflictCopy: String?) {
+        self.kind = kind
+        self.path = path
+        self.direction = direction
+        self.reason = reason
+        self.status = status
+        self.detail = detail
+        self.resumedFromBytes = resumedFromBytes
+        self.preservedPath = preservedPath
+        self.conflictCopy = conflictCopy
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PeerActionResult: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePeerActionResult: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PeerActionResult {
+        return
+            try PeerActionResult(
+                kind: FfiConverterTypeActionKind.read(from: &buf), 
+                path: FfiConverterString.read(from: &buf), 
+                direction: FfiConverterOptionTypeDirection.read(from: &buf), 
+                reason: FfiConverterString.read(from: &buf), 
+                status: FfiConverterTypeActionStatus.read(from: &buf), 
+                detail: FfiConverterString.read(from: &buf), 
+                resumedFromBytes: FfiConverterUInt64.read(from: &buf), 
+                preservedPath: FfiConverterOptionString.read(from: &buf), 
+                conflictCopy: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PeerActionResult, into buf: inout [UInt8]) {
+        FfiConverterTypeActionKind.write(value.kind, into: &buf)
+        FfiConverterString.write(value.path, into: &buf)
+        FfiConverterOptionTypeDirection.write(value.direction, into: &buf)
+        FfiConverterString.write(value.reason, into: &buf)
+        FfiConverterTypeActionStatus.write(value.status, into: &buf)
+        FfiConverterString.write(value.detail, into: &buf)
+        FfiConverterUInt64.write(value.resumedFromBytes, into: &buf)
+        FfiConverterOptionString.write(value.preservedPath, into: &buf)
+        FfiConverterOptionString.write(value.conflictCopy, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerActionResult_lift(_ buf: RustBuffer) throws -> PeerActionResult {
+    return try FfiConverterTypePeerActionResult.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePeerActionResult_lower(_ value: PeerActionResult) -> RustBuffer {
+    return FfiConverterTypePeerActionResult.lower(value)
+}
+
+
+/**
+ * How to reach and identify to a peer, shared by the client calls.
+ */
+public struct PeerConnectionConfig: Equatable, Hashable {
+    public var host: String
+    public var port: UInt16
+    public var deviceName: String
+    public var platform: String
+    /**
+     * Request TLS. Currently always fails with
+     * `PeerSyncError::TlsUnsupported` (see the section banner).
+     */
+    public var useTls: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(host: String, port: UInt16, deviceName: String, platform: String, 
+        /**
+         * Request TLS. Currently always fails with
+         * `PeerSyncError::TlsUnsupported` (see the section banner).
+         */useTls: Bool) {
+        self.host = host
+        self.port = port
+        self.deviceName = deviceName
+        self.platform = platform
+        self.useTls = useTls
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PeerConnectionConfig: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePeerConnectionConfig: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PeerConnectionConfig {
+        return
+            try PeerConnectionConfig(
+                host: FfiConverterString.read(from: &buf), 
+                port: FfiConverterUInt16.read(from: &buf), 
+                deviceName: FfiConverterString.read(from: &buf), 
+                platform: FfiConverterString.read(from: &buf), 
+                useTls: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PeerConnectionConfig, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.host, into: &buf)
+        FfiConverterUInt16.write(value.port, into: &buf)
+        FfiConverterString.write(value.deviceName, into: &buf)
+        FfiConverterString.write(value.platform, into: &buf)
+        FfiConverterBool.write(value.useTls, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerConnectionConfig_lift(_ buf: RustBuffer) throws -> PeerConnectionConfig {
+    return try FfiConverterTypePeerConnectionConfig.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePeerConnectionConfig_lower(_ value: PeerConnectionConfig) -> RustBuffer {
+    return FfiConverterTypePeerConnectionConfig.lower(value)
+}
+
+
+/**
+ * Completion report of a peer sync. `success` is the server's
+ * checkpoint gate: true only when nothing failed and no conflict is
+ * unresolved.
+ */
+public struct PeerSyncReport: Equatable, Hashable {
+    public var success: Bool
+    public var counts: [String: UInt64]
+    public var results: [PeerActionResult]
+    public var transactionId: String?
+    public var serverName: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(success: Bool, counts: [String: UInt64], results: [PeerActionResult], transactionId: String?, serverName: String?) {
+        self.success = success
+        self.counts = counts
+        self.results = results
+        self.transactionId = transactionId
+        self.serverName = serverName
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PeerSyncReport: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePeerSyncReport: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PeerSyncReport {
+        return
+            try PeerSyncReport(
+                success: FfiConverterBool.read(from: &buf), 
+                counts: FfiConverterDictionaryStringUInt64.read(from: &buf), 
+                results: FfiConverterSequenceTypePeerActionResult.read(from: &buf), 
+                transactionId: FfiConverterOptionString.read(from: &buf), 
+                serverName: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PeerSyncReport, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.success, into: &buf)
+        FfiConverterDictionaryStringUInt64.write(value.counts, into: &buf)
+        FfiConverterSequenceTypePeerActionResult.write(value.results, into: &buf)
+        FfiConverterOptionString.write(value.transactionId, into: &buf)
+        FfiConverterOptionString.write(value.serverName, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerSyncReport_lift(_ buf: RustBuffer) throws -> PeerSyncReport {
+    return try FfiConverterTypePeerSyncReport.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePeerSyncReport_lower(_ value: PeerSyncReport) -> RustBuffer {
+    return FfiConverterTypePeerSyncReport.lower(value)
+}
+
+
+/**
  * One classified path in a sync plan.
  */
 public struct PlanAction: Equatable, Hashable {
@@ -1454,6 +2659,474 @@ public func FfiConverterTypePlanAction_lift(_ buf: RustBuffer) throws -> PlanAct
 
 
 /**
+ * What a retention prune removed (or would remove).
+ */
+public struct PruneReport: Equatable, Hashable {
+    public var dryRun: Bool
+    public var removed: [String]
+    public var kept: UInt64
+    public var bytesReclaimed: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(dryRun: Bool, removed: [String], kept: UInt64, bytesReclaimed: UInt64) {
+        self.dryRun = dryRun
+        self.removed = removed
+        self.kept = kept
+        self.bytesReclaimed = bytesReclaimed
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PruneReport: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePruneReport: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PruneReport {
+        return
+            try PruneReport(
+                dryRun: FfiConverterBool.read(from: &buf), 
+                removed: FfiConverterSequenceString.read(from: &buf), 
+                kept: FfiConverterUInt64.read(from: &buf), 
+                bytesReclaimed: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PruneReport, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.dryRun, into: &buf)
+        FfiConverterSequenceString.write(value.removed, into: &buf)
+        FfiConverterUInt64.write(value.kept, into: &buf)
+        FfiConverterUInt64.write(value.bytesReclaimed, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePruneReport_lift(_ buf: RustBuffer) throws -> PruneReport {
+    return try FfiConverterTypePruneReport.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePruneReport_lower(_ value: PruneReport) -> RustBuffer {
+    return FfiConverterTypePruneReport.lower(value)
+}
+
+
+/**
+ * One queued sync job (see `queue.rs`).
+ */
+public struct QueueJob: Equatable, Hashable {
+    public var id: String
+    public var label: String
+    public var state: String
+    public var relationshipId: String?
+    public var source: String?
+    public var destination: String?
+    public var mode: String
+    public var exclusions: [String]
+    public var createdAt: String
+    public var startedAt: String?
+    public var finishedAt: String?
+    public var detail: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, label: String, state: String, relationshipId: String?, source: String?, destination: String?, mode: String, exclusions: [String], createdAt: String, startedAt: String?, finishedAt: String?, detail: String) {
+        self.id = id
+        self.label = label
+        self.state = state
+        self.relationshipId = relationshipId
+        self.source = source
+        self.destination = destination
+        self.mode = mode
+        self.exclusions = exclusions
+        self.createdAt = createdAt
+        self.startedAt = startedAt
+        self.finishedAt = finishedAt
+        self.detail = detail
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension QueueJob: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeQueueJob: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> QueueJob {
+        return
+            try QueueJob(
+                id: FfiConverterString.read(from: &buf), 
+                label: FfiConverterString.read(from: &buf), 
+                state: FfiConverterString.read(from: &buf), 
+                relationshipId: FfiConverterOptionString.read(from: &buf), 
+                source: FfiConverterOptionString.read(from: &buf), 
+                destination: FfiConverterOptionString.read(from: &buf), 
+                mode: FfiConverterString.read(from: &buf), 
+                exclusions: FfiConverterSequenceString.read(from: &buf), 
+                createdAt: FfiConverterString.read(from: &buf), 
+                startedAt: FfiConverterOptionString.read(from: &buf), 
+                finishedAt: FfiConverterOptionString.read(from: &buf), 
+                detail: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: QueueJob, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.label, into: &buf)
+        FfiConverterString.write(value.state, into: &buf)
+        FfiConverterOptionString.write(value.relationshipId, into: &buf)
+        FfiConverterOptionString.write(value.source, into: &buf)
+        FfiConverterOptionString.write(value.destination, into: &buf)
+        FfiConverterString.write(value.mode, into: &buf)
+        FfiConverterSequenceString.write(value.exclusions, into: &buf)
+        FfiConverterString.write(value.createdAt, into: &buf)
+        FfiConverterOptionString.write(value.startedAt, into: &buf)
+        FfiConverterOptionString.write(value.finishedAt, into: &buf)
+        FfiConverterString.write(value.detail, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeQueueJob_lift(_ buf: RustBuffer) throws -> QueueJob {
+    return try FfiConverterTypeQueueJob.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeQueueJob_lower(_ value: QueueJob) -> RustBuffer {
+    return FfiConverterTypeQueueJob.lower(value)
+}
+
+
+/**
+ * Outcome of crash-recovery replay for a destination: interrupted
+ * journals marked `recovered`, staging validated for resume, and the
+ * checkpoint explicitly untouched.
+ */
+public struct RecoveryReport: Equatable, Hashable {
+    public var recoveredJournals: [String]
+    public var recoveredTransactionIds: [String]
+    public var staging: [StagingRecovery]
+    public var checkpointUntouched: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(recoveredJournals: [String], recoveredTransactionIds: [String], staging: [StagingRecovery], checkpointUntouched: Bool) {
+        self.recoveredJournals = recoveredJournals
+        self.recoveredTransactionIds = recoveredTransactionIds
+        self.staging = staging
+        self.checkpointUntouched = checkpointUntouched
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension RecoveryReport: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRecoveryReport: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RecoveryReport {
+        return
+            try RecoveryReport(
+                recoveredJournals: FfiConverterSequenceString.read(from: &buf), 
+                recoveredTransactionIds: FfiConverterSequenceString.read(from: &buf), 
+                staging: FfiConverterSequenceTypeStagingRecovery.read(from: &buf), 
+                checkpointUntouched: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RecoveryReport, into buf: inout [UInt8]) {
+        FfiConverterSequenceString.write(value.recoveredJournals, into: &buf)
+        FfiConverterSequenceString.write(value.recoveredTransactionIds, into: &buf)
+        FfiConverterSequenceTypeStagingRecovery.write(value.staging, into: &buf)
+        FfiConverterBool.write(value.checkpointUntouched, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRecoveryReport_lift(_ buf: RustBuffer) throws -> RecoveryReport {
+    return try FfiConverterTypeRecoveryReport.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeRecoveryReport_lower(_ value: RecoveryReport) -> RustBuffer {
+    return FfiConverterTypeRecoveryReport.lower(value)
+}
+
+
+/**
+ * A persistent sync relationship (see `relationships.rs`).
+ */
+public struct Relationship: Equatable, Hashable {
+    public var id: String
+    public var name: String
+    public var source: String
+    public var destination: String
+    public var mode: SyncMode
+    public var exclusions: [String]
+    public var schedule: String?
+    public var enabled: Bool
+    public var createdAt: String
+    public var lastRunAt: String?
+    public var lastStatus: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, name: String, source: String, destination: String, mode: SyncMode, exclusions: [String], schedule: String?, enabled: Bool, createdAt: String, lastRunAt: String?, lastStatus: String?) {
+        self.id = id
+        self.name = name
+        self.source = source
+        self.destination = destination
+        self.mode = mode
+        self.exclusions = exclusions
+        self.schedule = schedule
+        self.enabled = enabled
+        self.createdAt = createdAt
+        self.lastRunAt = lastRunAt
+        self.lastStatus = lastStatus
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Relationship: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRelationship: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Relationship {
+        return
+            try Relationship(
+                id: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                source: FfiConverterString.read(from: &buf), 
+                destination: FfiConverterString.read(from: &buf), 
+                mode: FfiConverterTypeSyncMode.read(from: &buf), 
+                exclusions: FfiConverterSequenceString.read(from: &buf), 
+                schedule: FfiConverterOptionString.read(from: &buf), 
+                enabled: FfiConverterBool.read(from: &buf), 
+                createdAt: FfiConverterString.read(from: &buf), 
+                lastRunAt: FfiConverterOptionString.read(from: &buf), 
+                lastStatus: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Relationship, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.source, into: &buf)
+        FfiConverterString.write(value.destination, into: &buf)
+        FfiConverterTypeSyncMode.write(value.mode, into: &buf)
+        FfiConverterSequenceString.write(value.exclusions, into: &buf)
+        FfiConverterOptionString.write(value.schedule, into: &buf)
+        FfiConverterBool.write(value.enabled, into: &buf)
+        FfiConverterString.write(value.createdAt, into: &buf)
+        FfiConverterOptionString.write(value.lastRunAt, into: &buf)
+        FfiConverterOptionString.write(value.lastStatus, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRelationship_lift(_ buf: RustBuffer) throws -> Relationship {
+    return try FfiConverterTypeRelationship.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeRelationship_lower(_ value: Relationship) -> RustBuffer {
+    return FfiConverterTypeRelationship.lower(value)
+}
+
+
+/**
+ * What crash recovery found for one staging `.part` + sidecar pair.
+ */
+public struct StagingRecovery: Equatable, Hashable {
+    public var relativePath: String?
+    public var partPath: String
+    public var partBytes: UInt64
+    public var sidecarBytes: UInt64?
+    public var resumable: Bool
+    public var action: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(relativePath: String?, partPath: String, partBytes: UInt64, sidecarBytes: UInt64?, resumable: Bool, action: String) {
+        self.relativePath = relativePath
+        self.partPath = partPath
+        self.partBytes = partBytes
+        self.sidecarBytes = sidecarBytes
+        self.resumable = resumable
+        self.action = action
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension StagingRecovery: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStagingRecovery: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StagingRecovery {
+        return
+            try StagingRecovery(
+                relativePath: FfiConverterOptionString.read(from: &buf), 
+                partPath: FfiConverterString.read(from: &buf), 
+                partBytes: FfiConverterUInt64.read(from: &buf), 
+                sidecarBytes: FfiConverterOptionUInt64.read(from: &buf), 
+                resumable: FfiConverterBool.read(from: &buf), 
+                action: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: StagingRecovery, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.relativePath, into: &buf)
+        FfiConverterString.write(value.partPath, into: &buf)
+        FfiConverterUInt64.write(value.partBytes, into: &buf)
+        FfiConverterOptionUInt64.write(value.sidecarBytes, into: &buf)
+        FfiConverterBool.write(value.resumable, into: &buf)
+        FfiConverterString.write(value.action, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStagingRecovery_lift(_ buf: RustBuffer) throws -> StagingRecovery {
+    return try FfiConverterTypeStagingRecovery.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeStagingRecovery_lower(_ value: StagingRecovery) -> RustBuffer {
+    return FfiConverterTypeStagingRecovery.lower(value)
+}
+
+
+/**
+ * Capacity of the volume holding a path.
+ */
+public struct StorageInfo: Equatable, Hashable {
+    public var path: String
+    public var totalBytes: UInt64
+    public var usedBytes: UInt64
+    public var freeBytes: UInt64
+    public var freePercent: Double
+    public var lowSpace: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(path: String, totalBytes: UInt64, usedBytes: UInt64, freeBytes: UInt64, freePercent: Double, lowSpace: Bool) {
+        self.path = path
+        self.totalBytes = totalBytes
+        self.usedBytes = usedBytes
+        self.freeBytes = freeBytes
+        self.freePercent = freePercent
+        self.lowSpace = lowSpace
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension StorageInfo: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStorageInfo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StorageInfo {
+        return
+            try StorageInfo(
+                path: FfiConverterString.read(from: &buf), 
+                totalBytes: FfiConverterUInt64.read(from: &buf), 
+                usedBytes: FfiConverterUInt64.read(from: &buf), 
+                freeBytes: FfiConverterUInt64.read(from: &buf), 
+                freePercent: FfiConverterDouble.read(from: &buf), 
+                lowSpace: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: StorageInfo, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.path, into: &buf)
+        FfiConverterUInt64.write(value.totalBytes, into: &buf)
+        FfiConverterUInt64.write(value.usedBytes, into: &buf)
+        FfiConverterUInt64.write(value.freeBytes, into: &buf)
+        FfiConverterDouble.write(value.freePercent, into: &buf)
+        FfiConverterBool.write(value.lowSpace, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStorageInfo_lift(_ buf: RustBuffer) throws -> StorageInfo {
+    return try FfiConverterTypeStorageInfo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeStorageInfo_lower(_ value: StorageInfo) -> RustBuffer {
+    return FfiConverterTypeStorageInfo.lower(value)
+}
+
+
+/**
  * The dry-run result of comparing source, destination and checkpoint.
  */
 public struct SyncPlan: Equatable, Hashable {
@@ -1519,6 +3192,80 @@ public func FfiConverterTypeSyncPlan_lift(_ buf: RustBuffer) throws -> SyncPlan 
 
 
 /**
+ * Progress snapshot pushed to a [`SyncProgressListener`] during
+ * [`SyncEngine::sync_directories_with_progress`]. `files_total` counts
+ * actionable plan entries (unchanged paths excluded); `bytes_total`
+ * sums sender sizes for add/update actions and `bytes_done` includes
+ * resumed staging bytes. `current_path` is `None` in the initial and
+ * final snapshots of a completed run.
+ */
+public struct SyncProgress: Equatable, Hashable {
+    public var filesDone: UInt64
+    public var filesTotal: UInt64
+    public var bytesDone: UInt64
+    public var bytesTotal: UInt64
+    public var currentPath: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(filesDone: UInt64, filesTotal: UInt64, bytesDone: UInt64, bytesTotal: UInt64, currentPath: String?) {
+        self.filesDone = filesDone
+        self.filesTotal = filesTotal
+        self.bytesDone = bytesDone
+        self.bytesTotal = bytesTotal
+        self.currentPath = currentPath
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension SyncProgress: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSyncProgress: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SyncProgress {
+        return
+            try SyncProgress(
+                filesDone: FfiConverterUInt64.read(from: &buf), 
+                filesTotal: FfiConverterUInt64.read(from: &buf), 
+                bytesDone: FfiConverterUInt64.read(from: &buf), 
+                bytesTotal: FfiConverterUInt64.read(from: &buf), 
+                currentPath: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: SyncProgress, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.filesDone, into: &buf)
+        FfiConverterUInt64.write(value.filesTotal, into: &buf)
+        FfiConverterUInt64.write(value.bytesDone, into: &buf)
+        FfiConverterUInt64.write(value.bytesTotal, into: &buf)
+        FfiConverterOptionString.write(value.currentPath, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSyncProgress_lift(_ buf: RustBuffer) throws -> SyncProgress {
+    return try FfiConverterTypeSyncProgress.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeSyncProgress_lower(_ value: SyncProgress) -> RustBuffer {
+    return FfiConverterTypeSyncProgress.lower(value)
+}
+
+
+/**
  * Outcome of a whole sync run, including where records were written.
  */
 public struct SyncResult: Equatable, Hashable {
@@ -1533,18 +3280,36 @@ public struct SyncResult: Equatable, Hashable {
     public var journalPath: String?
     public var historyPath: String?
     /**
-     * Derived in Rust: true only when nothing failed and no conflict is
-     * unresolved — the gate for advancing the checkpoint.
+     * Derived in Rust: true only when nothing failed, no conflict is
+     * unresolved and the run was not cancelled — the gate for
+     * advancing the checkpoint.
      */
     public var success: Bool
+    /**
+     * True when the caller cancelled the run via a [`SyncCancelHandle`].
+     */
+    public var cancelled: Bool
+    /**
+     * Crash-recovery replay performed at sync start, when an
+     * interrupted previous run was found.
+     */
+    public var recovery: RecoveryReport?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
     public init(transactionId: String, mode: SyncMode, sourceRoot: String, destRoot: String, startedAt: String, finishedAt: String, results: [ActionResult], checkpointPath: String?, journalPath: String?, historyPath: String?, 
         /**
-         * Derived in Rust: true only when nothing failed and no conflict is
-         * unresolved — the gate for advancing the checkpoint.
-         */success: Bool) {
+         * Derived in Rust: true only when nothing failed, no conflict is
+         * unresolved and the run was not cancelled — the gate for
+         * advancing the checkpoint.
+         */success: Bool, 
+        /**
+         * True when the caller cancelled the run via a [`SyncCancelHandle`].
+         */cancelled: Bool, 
+        /**
+         * Crash-recovery replay performed at sync start, when an
+         * interrupted previous run was found.
+         */recovery: RecoveryReport?) {
         self.transactionId = transactionId
         self.mode = mode
         self.sourceRoot = sourceRoot
@@ -1556,6 +3321,8 @@ public struct SyncResult: Equatable, Hashable {
         self.journalPath = journalPath
         self.historyPath = historyPath
         self.success = success
+        self.cancelled = cancelled
+        self.recovery = recovery
     }
 
     
@@ -1584,7 +3351,9 @@ public struct FfiConverterTypeSyncResult: FfiConverterRustBuffer {
                 checkpointPath: FfiConverterOptionString.read(from: &buf), 
                 journalPath: FfiConverterOptionString.read(from: &buf), 
                 historyPath: FfiConverterOptionString.read(from: &buf), 
-                success: FfiConverterBool.read(from: &buf)
+                success: FfiConverterBool.read(from: &buf), 
+                cancelled: FfiConverterBool.read(from: &buf), 
+                recovery: FfiConverterOptionTypeRecoveryReport.read(from: &buf)
         )
     }
 
@@ -1600,6 +3369,8 @@ public struct FfiConverterTypeSyncResult: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.journalPath, into: &buf)
         FfiConverterOptionString.write(value.historyPath, into: &buf)
         FfiConverterBool.write(value.success, into: &buf)
+        FfiConverterBool.write(value.cancelled, into: &buf)
+        FfiConverterOptionTypeRecoveryReport.write(value.recovery, into: &buf)
     }
 }
 
@@ -1719,6 +3490,7 @@ public enum ActionStatus: Equatable, Hashable {
     case unchanged
     case conflict
     case failed
+    case cancelled
 
 
 
@@ -1748,6 +3520,8 @@ public struct FfiConverterTypeActionStatus: FfiConverterRustBuffer {
         
         case 4: return .failed
         
+        case 5: return .cancelled
+        
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
@@ -1770,6 +3544,10 @@ public struct FfiConverterTypeActionStatus: FfiConverterRustBuffer {
         
         case .failed:
             writeInt(&buf, Int32(4))
+        
+        
+        case .cancelled:
+            writeInt(&buf, Int32(5))
         
         }
     }
@@ -1876,6 +3654,177 @@ public func FfiConverterTypeDirection_lift(_ buf: RustBuffer) throws -> Directio
 
 
 /**
+ * Error type for peer operations, preserving the distinctions native
+ * UIs need (re-pair on `Authentication`, show the code again on
+ * `Pairing`, ...). Separate from [`SyncError`] so the local-sync
+ * contract above does not change.
+ */
+public 
+enum PeerSyncError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
+
+    
+    
+    case Io(message: String
+    )
+    case Json(message: String
+    )
+    case Integrity(message: String
+    )
+    case InvalidInput(message: String
+    )
+    case Authentication(message: String
+    )
+    case Pairing(message: String
+    )
+    case Protocol(message: String
+    )
+    case TlsUnsupported(message: String
+    )
+    case Cancelled(message: String
+    )
+    case LeaseHeld(message: String
+    )
+
+    
+
+    
+
+    
+    public var errorDescription: String? {
+        String(reflecting: self)
+    }
+    
+}
+
+#if compiler(>=6)
+extension PeerSyncError: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePeerSyncError: FfiConverterRustBuffer {
+    typealias SwiftType = PeerSyncError
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PeerSyncError {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        
+
+        
+        case 1: return .Io(
+            message: try FfiConverterString.read(from: &buf)
+            )
+        case 2: return .Json(
+            message: try FfiConverterString.read(from: &buf)
+            )
+        case 3: return .Integrity(
+            message: try FfiConverterString.read(from: &buf)
+            )
+        case 4: return .InvalidInput(
+            message: try FfiConverterString.read(from: &buf)
+            )
+        case 5: return .Authentication(
+            message: try FfiConverterString.read(from: &buf)
+            )
+        case 6: return .Pairing(
+            message: try FfiConverterString.read(from: &buf)
+            )
+        case 7: return .Protocol(
+            message: try FfiConverterString.read(from: &buf)
+            )
+        case 8: return .TlsUnsupported(
+            message: try FfiConverterString.read(from: &buf)
+            )
+        case 9: return .Cancelled(
+            message: try FfiConverterString.read(from: &buf)
+            )
+        case 10: return .LeaseHeld(
+            message: try FfiConverterString.read(from: &buf)
+            )
+
+         default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PeerSyncError, into buf: inout [UInt8]) {
+        switch value {
+
+        
+
+        
+        
+        case let .Io(message):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(message, into: &buf)
+            
+        
+        case let .Json(message):
+            writeInt(&buf, Int32(2))
+            FfiConverterString.write(message, into: &buf)
+            
+        
+        case let .Integrity(message):
+            writeInt(&buf, Int32(3))
+            FfiConverterString.write(message, into: &buf)
+            
+        
+        case let .InvalidInput(message):
+            writeInt(&buf, Int32(4))
+            FfiConverterString.write(message, into: &buf)
+            
+        
+        case let .Authentication(message):
+            writeInt(&buf, Int32(5))
+            FfiConverterString.write(message, into: &buf)
+            
+        
+        case let .Pairing(message):
+            writeInt(&buf, Int32(6))
+            FfiConverterString.write(message, into: &buf)
+            
+        
+        case let .Protocol(message):
+            writeInt(&buf, Int32(7))
+            FfiConverterString.write(message, into: &buf)
+            
+        
+        case let .TlsUnsupported(message):
+            writeInt(&buf, Int32(8))
+            FfiConverterString.write(message, into: &buf)
+            
+        
+        case let .Cancelled(message):
+            writeInt(&buf, Int32(9))
+            FfiConverterString.write(message, into: &buf)
+            
+        
+        case let .LeaseHeld(message):
+            writeInt(&buf, Int32(10))
+            FfiConverterString.write(message, into: &buf)
+            
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerSyncError_lift(_ buf: RustBuffer) throws -> PeerSyncError {
+    return try FfiConverterTypePeerSyncError.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePeerSyncError_lower(_ value: PeerSyncError) -> RustBuffer {
+    return FfiConverterTypePeerSyncError.lower(value)
+}
+
+
+/**
  * Error type crossing the FFI boundary. Mirrors [`crate::Error`] with the
  * message preserved; the original error kinds stay distinguishable so
  * native UIs can react differently to e.g. integrity failures.
@@ -1892,6 +3841,14 @@ enum SyncError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
     case Integrity(message: String
     )
     case InvalidInput(message: String
+    )
+    case Cancelled(message: String
+    )
+    /**
+     * Another sync holds the destination lease, or this run's lease was
+     * taken over after expiry. Retry once the other sync finishes.
+     */
+    case LeaseHeld(message: String
     )
 
     
@@ -1934,6 +3891,12 @@ public struct FfiConverterTypeSyncError: FfiConverterRustBuffer {
         case 4: return .InvalidInput(
             message: try FfiConverterString.read(from: &buf)
             )
+        case 5: return .Cancelled(
+            message: try FfiConverterString.read(from: &buf)
+            )
+        case 6: return .LeaseHeld(
+            message: try FfiConverterString.read(from: &buf)
+            )
 
          default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -1963,6 +3926,16 @@ public struct FfiConverterTypeSyncError: FfiConverterRustBuffer {
         
         case let .InvalidInput(message):
             writeInt(&buf, Int32(4))
+            FfiConverterString.write(message, into: &buf)
+            
+        
+        case let .Cancelled(message):
+            writeInt(&buf, Int32(5))
+            FfiConverterString.write(message, into: &buf)
+            
+        
+        case let .LeaseHeld(message):
+            writeInt(&buf, Int32(6))
             FfiConverterString.write(message, into: &buf)
             
         }
@@ -2060,6 +4033,224 @@ public func FfiConverterTypeSyncMode_lift(_ buf: RustBuffer) throws -> SyncMode 
 }
 
 
+
+
+
+/**
+ * Foreign-implemented progress callback. Called on the thread running
+ * the sync, after planning, before each actionable file, after each
+ * transfer chunk, after each file, and once at the end. Implementations
+ * must be quick, must not throw/raise, and must not call back into the
+ * engine; hop to the UI thread to update views. Calling `cancel()` on the run's
+ * [`SyncCancelHandle`] from inside the callback is supported and is
+ * the usual way to stop after a progress threshold.
+ */
+public protocol SyncProgressListener: AnyObject, Sendable {
+    
+    func onProgress(progress: SyncProgress) 
+    
+}
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceSyncProgressListener {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceSyncProgressListener = UniffiVTableCallbackInterfaceSyncProgressListener(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterCallbackInterfaceSyncProgressListener.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface SyncProgressListener: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterCallbackInterfaceSyncProgressListener.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface SyncProgressListener: handle missing in uniffiClone")
+            }
+        },
+        onProgress: { (
+            uniffiHandle: UInt64,
+            progress: RustBuffer,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+            nonisolated(unsafe) let progress = progress
+
+            let makeCall: @Sendable () throws -> () = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterCallbackInterfaceSyncProgressListener.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.onProgress(
+                     progress: try FfiConverterTypeSyncProgress_lift(progress)
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceSyncProgressListener> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceSyncProgressListener>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitSyncProgressListener() {
+    uniffi_sync_engine_fn_init_callback_vtable_syncprogresslistener(UniffiCallbackInterfaceSyncProgressListener.vtablePtr)
+}
+
+// FfiConverter protocol for callback interfaces
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterCallbackInterfaceSyncProgressListener {
+    fileprivate static let handleMap = UniffiHandleMap<SyncProgressListener>()
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+extension FfiConverterCallbackInterfaceSyncProgressListener : FfiConverter {
+    typealias SwiftType = SyncProgressListener
+    typealias FfiType = UInt64
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func lift(_ handle: UInt64) throws -> SwiftType {
+        try handleMap.get(handle: handle)
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func lower(_ v: SwiftType) -> UInt64 {
+        return handleMap.insert(obj: v)
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func write(_ v: SwiftType, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(v))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterCallbackInterfaceSyncProgressListener_lift(_ handle: UInt64) throws -> SyncProgressListener {
+    return try FfiConverterCallbackInterfaceSyncProgressListener.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterCallbackInterfaceSyncProgressListener_lower(_ v: SyncProgressListener) -> UInt64 {
+    return FfiConverterCallbackInterfaceSyncProgressListener.lower(v)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionUInt32: FfiConverterRustBuffer {
+    typealias SwiftType = UInt32?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterUInt32.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterUInt32.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionUInt64: FfiConverterRustBuffer {
+    typealias SwiftType = UInt64?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterUInt64.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterUInt64.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionDouble: FfiConverterRustBuffer {
+    typealias SwiftType = Double?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterDouble.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterDouble.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
@@ -2079,6 +4270,30 @@ fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterString.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeSyncCancelHandle: FfiConverterRustBuffer {
+    typealias SwiftType = SyncCancelHandle?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeSyncCancelHandle.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeSyncCancelHandle.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -2135,6 +4350,30 @@ fileprivate struct FfiConverterOptionTypeLibraryInfo: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeRecoveryReport: FfiConverterRustBuffer {
+    typealias SwiftType = RecoveryReport?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeRecoveryReport.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeRecoveryReport.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeDirection: FfiConverterRustBuffer {
     typealias SwiftType = Direction?
 
@@ -2151,6 +4390,30 @@ fileprivate struct FfiConverterOptionTypeDirection: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeDirection.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionCallbackInterfaceSyncProgressListener: FfiConverterRustBuffer {
+    typealias SwiftType = SyncProgressListener?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterCallbackInterfaceSyncProgressListener.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterCallbackInterfaceSyncProgressListener.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -2209,6 +4472,56 @@ fileprivate struct FfiConverterSequenceTypeActionResult: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeConflictInfo: FfiConverterRustBuffer {
+    typealias SwiftType = [ConflictInfo]
+
+    public static func write(_ value: [ConflictInfo], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeConflictInfo.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ConflictInfo] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ConflictInfo]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeConflictInfo.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeDiscoveredPeer: FfiConverterRustBuffer {
+    typealias SwiftType = [DiscoveredPeer]
+
+    public static func write(_ value: [DiscoveredPeer], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDiscoveredPeer.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DiscoveredPeer] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [DiscoveredPeer]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDiscoveredPeer.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeDuplicateGroup: FfiConverterRustBuffer {
     typealias SwiftType = [DuplicateGroup]
 
@@ -2226,6 +4539,31 @@ fileprivate struct FfiConverterSequenceTypeDuplicateGroup: FfiConverterRustBuffe
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeDuplicateGroup.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeFileEntry: FfiConverterRustBuffer {
+    typealias SwiftType = [FileEntry]
+
+    public static func write(_ value: [FileEntry], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFileEntry.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FileEntry] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FileEntry]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFileEntry.read(from: &buf))
         }
         return seq
     }
@@ -2259,6 +4597,31 @@ fileprivate struct FfiConverterSequenceTypeNameCollision: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypePeerActionResult: FfiConverterRustBuffer {
+    typealias SwiftType = [PeerActionResult]
+
+    public static func write(_ value: [PeerActionResult], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePeerActionResult.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PeerActionResult] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PeerActionResult]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePeerActionResult.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypePlanAction: FfiConverterRustBuffer {
     typealias SwiftType = [PlanAction]
 
@@ -2276,6 +4639,81 @@ fileprivate struct FfiConverterSequenceTypePlanAction: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypePlanAction.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeQueueJob: FfiConverterRustBuffer {
+    typealias SwiftType = [QueueJob]
+
+    public static func write(_ value: [QueueJob], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeQueueJob.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [QueueJob] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [QueueJob]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeQueueJob.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeRelationship: FfiConverterRustBuffer {
+    typealias SwiftType = [Relationship]
+
+    public static func write(_ value: [Relationship], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeRelationship.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Relationship] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Relationship]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeRelationship.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeStagingRecovery: FfiConverterRustBuffer {
+    typealias SwiftType = [StagingRecovery]
+
+    public static func write(_ value: [StagingRecovery], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeStagingRecovery.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [StagingRecovery] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [StagingRecovery]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeStagingRecovery.read(from: &buf))
         }
         return seq
     }
@@ -2332,6 +4770,97 @@ fileprivate struct FfiConverterDictionaryStringTypeFileEntry: FfiConverterRustBu
         return dict
     }
 }
+/**
+ * Broadcast a discovery probe to `target` (`255.255.255.255` for the
+ * LAN, or a specific host) and collect announcements for
+ * `timeout_ms`. Blocks for the timeout.
+ */
+public func discoverPeers(timeoutMs: UInt64, port: UInt16, target: String)throws  -> [DiscoveredPeer]  {
+    return try  FfiConverterSequenceTypeDiscoveredPeer.lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_discover_peers(
+        FfiConverterUInt64.lower(timeoutMs),
+        FfiConverterUInt16.lower(port),
+        FfiConverterString.lower(target),uniffiCallStatus
+    )
+})
+}
+/**
+ * Generate a short pairing code (e.g. `483-920`) to show out of band
+ * while a peer server offers pairing.
+ */
+public func generatePairingCode()throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_generate_pairing_code(uniffiCallStatus
+    )
+})
+}
+/**
+ * Pair with a peer using the short code it shows. Returns the device
+ * id + token to store in the platform key store.
+ */
+public func pairWithPeer(connection: PeerConnectionConfig, code: String)throws  -> PairingResult  {
+    return try  FfiConverterTypePairingResult_lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_pair_with_peer(
+        FfiConverterTypePeerConnectionConfig_lower(connection),
+        FfiConverterString.lower(code),uniffiCallStatus
+    )
+})
+}
+/**
+ * Start answering UDP discovery probes with this device's name and the
+ * TCP port its peer server listens on. Discovery is not authentication.
+ */
+public func startDiscoveryResponder(name: String, tcpPort: UInt16, host: String, udpPort: UInt16)throws  -> DiscoveryResponderHandle  {
+    return try  FfiConverterTypeDiscoveryResponderHandle_lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_start_discovery_responder(
+        FfiConverterString.lower(name),
+        FfiConverterUInt16.lower(tcpPort),
+        FfiConverterString.lower(host),
+        FfiConverterUInt16.lower(udpPort),uniffiCallStatus
+    )
+})
+}
+/**
+ * Start serving `root` to paired peers. `state_dir` holds the device
+ * registry (device-local state, never library metadata). While
+ * `pairing_code` is set, new devices may pair by presenting it.
+ */
+public func startPeerServer(root: String, stateDir: String, host: String, port: UInt16, name: String, pairingCode: String?, useTls: Bool)throws  -> PeerServerHandle  {
+    return try  FfiConverterTypePeerServerHandle_lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_start_peer_server(
+        FfiConverterString.lower(root),
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(host),
+        FfiConverterUInt16.lower(port),
+        FfiConverterString.lower(name),
+        FfiConverterOptionString.lower(pairingCode),
+        FfiConverterBool.lower(useTls),uniffiCallStatus
+    )
+})
+}
+/**
+ * Sync `source_dir` with a paired peer. The server holds the
+ * checkpoint/journal/history; files flow in whichever direction the
+ * plan requires, resumable and hash-verified.
+ */
+public func syncWithPeer(connection: PeerConnectionConfig, sourceDir: String, mode: SyncMode, deviceId: String, token: String, exclusions: [String])throws  -> PeerSyncReport  {
+    return try  FfiConverterTypePeerSyncReport_lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_sync_with_peer(
+        FfiConverterTypePeerConnectionConfig_lower(connection),
+        FfiConverterString.lower(sourceDir),
+        FfiConverterTypeSyncMode_lower(mode),
+        FfiConverterString.lower(deviceId),
+        FfiConverterString.lower(token),
+        FfiConverterSequenceString.lower(exclusions),uniffiCallStatus
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -2348,6 +4877,69 @@ private let initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
+    if (uniffi_sync_engine_checksum_func_discover_peers() != 8596) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_generate_pairing_code() != 43205) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_pair_with_peer() != 14133) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_start_discovery_responder() != 53111) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_start_peer_server() != 35921) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_sync_with_peer() != 38415) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_method_discoveryresponderhandle_port() != 65448) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_method_discoveryresponderhandle_stop() != 11057) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_method_peerserverhandle_port() != 19259) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_method_peerserverhandle_set_pairing_code() != 57992) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_method_peerserverhandle_stop() != 55297) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_method_synccancelhandle_cancel() != 58960) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_method_synccancelhandle_is_cancelled() != 322) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_method_synccancelhandle_is_paused() != 49626) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_method_synccancelhandle_pause() != 1090) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_method_synccancelhandle_resume() != 39455) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_method_syncengine_cancel_queue_job() != 39431) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_method_syncengine_create_relationship() != 2805) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_method_syncengine_delete_relationship() != 10146) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_method_syncengine_enqueue_relationship() != 16119) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_method_syncengine_enqueue_sync() != 56504) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sync_engine_checksum_method_syncengine_find_exact_duplicates() != 75) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -2363,25 +4955,65 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sync_engine_checksum_method_syncengine_library_status() != 28253) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sync_engine_checksum_method_syncengine_list_conflicts() != 5046) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_method_syncengine_list_queue_jobs() != 29773) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_method_syncengine_list_relationships() != 54622) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sync_engine_checksum_method_syncengine_parse_sync_mode() != 47248) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_method_syncengine_plan_directories() != 46108) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sync_engine_checksum_method_syncengine_prune_preserved() != 55495) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sync_engine_checksum_method_syncengine_recognize_library() != 47292) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_method_syncengine_recover_destination() != 58366) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_method_syncengine_resolve_conflict() != 25650) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_method_syncengine_run_queue() != 22735) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_method_syncengine_run_relationship() != 17383) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_method_syncengine_scan_directory() != 54046) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sync_engine_checksum_method_syncengine_search_directory() != 47391) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_method_syncengine_storage_info() != 37601) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sync_engine_checksum_method_syncengine_sync_directories() != 16409) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_method_syncengine_sync_directories_with_progress() != 42303) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_constructor_synccancelhandle_new() != 4491) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_constructor_syncengine_new() != 37348) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sync_engine_checksum_method_syncprogresslistener_on_progress() != 4365) {
+        return InitializationResult.apiChecksumMismatch
+    }
 
+    uniffiCallbackInitSyncProgressListener()
     return InitializationResult.ok
 }()
 

@@ -1,0 +1,149 @@
+# Releasing SyncFlow
+
+How versions work, how a release is cut, what gets published, and how
+auto-update behaves. The packaging entry point is
+`scripts/package-release.py`; CI is `.github/workflows/release.yml`.
+
+## Versioning: one source of truth
+
+The repo-root **`VERSION`** file holds the version (currently `0.2.0` —
+the Python engine was already at 0.2.0 while the Rust crate and macOS
+app said 0.1.0, so everything was reconciled *up* to 0.2.0 rather than
+downgrading the Python package).
+
+Versions are [semantic versions](https://semver.org); release tags are
+`vX.Y.Z` (e.g. `v0.2.0`). A `-prerelease` suffix (`0.3.0-rc.1`) sorts
+before the corresponding release.
+
+Every consumer derives from `VERSION`:
+
+| Consumer | Mechanism |
+|---|---|
+| Python package | `syncflow_engine/_version.py` reads `../../VERSION` in a checkout; installed/zipapp builds use a generated fallback constant. `pyproject.toml` uses setuptools' dynamic `file` version. `syncflow --version` prints it. |
+| Rust crate | `crates/sync-engine/build.rs` reads `../../VERSION` and exposes it as `sync_engine::VERSION` (falling back to the Cargo.toml version outside the repo). Cargo.toml's literal `version` is synced. |
+| macOS app | SwiftPM can't read files outside the package at build time, so `apps/macos/Sources/SyncFlow/Version.swift` (`SyncFlowVersion.current`) is a checked-in generated copy; the `Info.plist` template's `CFBundleShortVersionString` is synced too. |
+| Release workflow | Fails if the pushed tag is not exactly `v` + `VERSION`, or if any checked-in copy has drifted. |
+
+After editing `VERSION`, regenerate the checked-in copies:
+
+```sh
+python3 scripts/sync-version.py           # rewrite copies
+python3 scripts/sync-version.py --check   # verify only (CI/packaging)
+```
+
+## Cutting a release, step by step
+
+1. **Bump the version.** Edit `VERSION`, run
+   `python3 scripts/sync-version.py`, and add a `## [X.Y.Z]` section to
+   `CHANGELOG.md` (it becomes the release notes; without one, the
+   workflow falls back to commit subjects since the previous tag).
+   Commit all of it.
+2. **Dry-run (recommended).** Actions → Release → *Run workflow* with
+   `dry_run` checked (the default). Every artifact is built and
+   uploaded as workflow artifacts; nothing is published. Download and
+   sanity-check them.
+3. **Tag and push.**
+   ```sh
+   git tag vX.Y.Z
+   git push origin main vX.Y.Z
+   ```
+   The tag push runs the Release workflow, which verifies
+   tag == `v` + `VERSION`, runs the Python tests, builds all artifacts,
+   generates `SHA256SUMS` and release notes, and publishes a GitHub
+   release via `softprops/action-gh-release`.
+   (A manual *Run workflow* with `dry_run` unchecked also publishes,
+   creating the `vX.Y.Z` tag at the dispatched ref if it doesn't exist
+   yet — prefer the explicit tag push so the tag is deliberate.)
+
+### First-time setup: workflow files must be pushed by the owner
+
+The GitHub App that automation uses to push branches has **no
+`workflows` permission**, so it cannot push `.github/workflows/*`
+(including `release.yml` and `ci.yml`). The repository owner must push
+workflow files personally, once (and again whenever they change):
+
+```sh
+git push origin <branch-with-workflow-changes>
+```
+
+Until `release.yml` is on the default branch, neither tag pushes nor
+the manual *Run workflow* button will do anything.
+
+## What gets published
+
+Asset names embed the version; `SHA256SUMS` covers every asset.
+
+| Asset | Contents |
+|---|---|
+| `syncflow-vX.Y.Z-python.pyz` | Python zipapp (stdlib-only, platform-independent). Run with `python3 syncflow-vX.Y.Z-python.pyz …` or make it executable. This is the asset `syncflow update` stages. |
+| `syncflow-vX.Y.Z-python.tar.gz` | Python source tarball (`syncflow_engine/`, `pyproject.toml`, `VERSION`). |
+| `syncflow-vX.Y.Z-rust-<target>.tar.gz` | Rust engine staticlib + cdylib plus the checked-in Swift/Kotlin UniFFI bindings, for `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`. |
+| `syncflow-vX.Y.Z-macos-<arch>-unsigned.tar.gz` | macOS app executable (`arm64`, `x86_64`), **unsigned** — see below. |
+| `SHA256SUMS` | SHA-256 of every asset above. |
+
+Build the same artifacts locally (current platform) with:
+
+```sh
+python3 scripts/package-release.py            # python + rust (host) into dist/
+python3 scripts/package-release.py --only python
+python3 scripts/package-release.py --only rust --rust-target x86_64-unknown-linux-gnu
+python3 scripts/package-release.py --only macos-app --macos-arch arm64  # macOS only
+```
+
+`dist/` is gitignored.
+
+### Signing / notarization: TODO
+
+The macOS build is a bare SwiftPM executable: **not code-signed, not
+notarized, not a `.app` bundle**. The asset name and an in-tarball
+`UNSIGNED-README.txt` say so, and Gatekeeper will refuse it by default.
+Proper distribution needs, in order:
+
+1. An Apple Developer Program membership and a *Developer ID
+   Application* certificate (+ its private key) stored as CI secrets.
+2. An Xcode app target (or manual bundle assembly) using
+   `apps/macos/Info.plist` + `SyncFlow.entitlements`.
+3. `codesign --options runtime` in the `macos-app` workflow job, then
+   `xcrun notarytool submit` with an App Store Connect API key, then
+   `xcrun stapler staple`, and only then dropping `-unsigned` from the
+   asset name.
+
+The same gap applies elsewhere: the Windows library is unsigned, and
+there is no Sparkle-style signed update feed — updates are verified by
+SHA-256 against `SHA256SUMS` from the same release, which protects
+against corruption and partial downloads, not against a compromised
+GitHub account. Treat release publishing credentials accordingly.
+
+## Auto-update behavior and privacy
+
+Both clients only ever *check*; neither installs anything by itself.
+
+**Python CLI**
+
+```sh
+syncflow check-update [--json]   # report current vs latest
+syncflow update [--dest DIR] [--yes] [--force]
+```
+
+`update` asks for confirmation (unless `--yes`), downloads the
+`-python.pyz` asset and `SHA256SUMS`, verifies the SHA-256, and stages
+the file in `./syncflow-<version>/` (or `--dest`) with printed install
+instructions. It never replaces the running copy. If the release has no
+zipapp or no `SHA256SUMS`, or the checksum mismatches, it refuses and
+discards the download. Offline / API errors are reported plainly with
+exit code 2.
+
+**macOS app**
+
+`UpdateChecker` checks at most **once per day** (throttled via
+`UserDefaults`), shows a dismissible banner with the new version and a
+link to the release page, and remembers dismissals per version. The
+**Check for Updates** toggle in the menu-bar extra opts out entirely.
+
+**Privacy.** A check is one unauthenticated GET to
+`api.github.com/repos/chih3b-eddine/syncflow/releases/latest` with a
+User-Agent naming the app and its version (`syncflow/<version>` /
+`SyncFlow/<version> (macOS)`). No telemetry, no device identifiers, no
+library or file information is sent. The CLI only checks when you run
+`check-update`/`update`; the macOS app's daily check can be turned off
+as above.

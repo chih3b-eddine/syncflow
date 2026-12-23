@@ -35,15 +35,18 @@ verification pending · ⏳ decision needed (plan §19)
 | Search/filter, storage capacity reporting | ✅ | |
 | Peer discovery (UDP broadcast) | ✅/🟡 | Simulated test here (sandbox blocks UDP); loopback test runs in CI |
 | Pairing (short code → token), authenticated TCP peer sync | ✅ | Tested over localhost incl. resume + two-way conflict |
-| Peer TLS transport encryption | ✅ | Tested with self-signed cert (openssl) |
+| Peer TLS transport encryption | 🟡 | Python: tested with self-signed cert (openssl). Rust: deferred, requesting TLS fails with a clear error — never plaintext fallback |
 | Remote sync over internet | 🟡 | Local Wi-Fi only in v1 (decided 2026-12-22); Tailscale vs iroh deferred — [ADR 0002](docs/adr/0002-remote-connectivity.md) |
 | Encryption at rest | 🟡 | None in v1, documented limitation (decided 2026-12-22); interface + explicit plaintext provider — [ADR 0001](docs/adr/0001-encryption-at-rest.md) |
-| Rust shared engine (`crates/sync-engine`) | ✅ | `cargo fmt --check`, `cargo clippy --all-targets` clean, 36 tests pass (verified 2026-12-23) |
+| Rust shared engine (`crates/sync-engine`) | ✅ | `cargo fmt --check`, clippy clean, 75 tests pass (verified 2026-12-23); relationships/queue/retention/conflicts/search/storage/peer-sync ported from Python |
+| Progress, pause/cancel, crash recovery, destination lease | ✅ | Rust engine + UniFFI callback/cancel handle; cancelled runs never advance the checkpoint; lease heartbeat/expiry takeover tested |
+| Performance benchmark | 🟡 | `scripts/benchmark.py` + `docs/performance.md`; scaled dev profile run on a shared VM — full 50k-file profile still to run on real SSD hardware |
+| GitHub releases + auto-update | 🟡 | `VERSION` 0.2.0 single source of truth, `release.yml` (tag-triggered, dry-run dispatch), packaging script verified locally, Python `check-update`/`update` + macOS update banner; workflow not yet run, builds unsigned (signing needs certs) |
 | UniFFI bindings for Kotlin/Swift | 🟡 | Wired up 2026-12-23: `crates/sync-engine/src/ffi.rs` + generated bindings in `crates/sync-engine/bindings/`; native apps do not consume them yet |
 | Android app (`apps/android/`) | ⏳ | Not built yet — directory reserved with planned scope; see its README |
 | macOS app (`apps/macos/`) | 🟡 | `swift build` + `swift test` green in CI 2026-12-22; not yet run on the MacBook Air M4 — see its README |
 | Direct S25 ↔ SSD USB, SSD filesystem, background backup | ⏳ | Needs the actual S25, Mac and SSD (plan §19–§20) |
-| Signed/notarized releases, app-store distribution | ⏳ | Plan Phase 6 |
+| Signed/notarized releases, app-store distribution | ⏳ | Unsigned GitHub releases automated; signing/notarization needs Developer ID certs (Phase 6) |
 
 ## Repository layout
 
@@ -155,12 +158,16 @@ Details: [`docs/architecture.md`](docs/architecture.md).
 ## Next steps (plan §19–§20)
 
 1. Run the macOS app on the MacBook Air M4, first against throwaway folders,
-   then against a test folder on the SSD.
-2. Android client (`apps/android/` is still only the planned-scope README);
+   then against a test folder on the SSD. (Also first real compile/run of
+   the auto-update checker.)
+2. Push `.github/workflows/release.yml` (the GitHub App cannot write
+   workflow files), dry-run it, then cut the first `v0.2.0` tag —
+   see `docs/releasing.md`.
+3. Android client (`apps/android/` is still only the planned-scope README);
    background-backup reliability under Samsung One UI.
-3. Package the Rust engine per platform (XCFramework / Android `.so`) and swap the native apps onto the UniFFI bindings (generated 2026-12-23, not yet consumed).
-4. Performance test library (50k files, multi-GB video) + benchmarks for
-   chunk size/hashing; abrupt-unplug and concurrent-access tests.
+4. Package the Rust engine per platform (XCFramework / Android `.so`) and swap the native apps onto the UniFFI bindings (not yet consumed).
+5. Re-run the full performance profile (50k files, multi-GB video) on the
+   real SSD/S25; abrupt-unplug test on hardware.
 
 ## License
 

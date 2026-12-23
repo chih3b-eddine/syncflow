@@ -24,6 +24,17 @@ pub enum Error {
     /// Caller supplied something invalid: unknown mode, nested roots,
     /// a path escaping its endpoint root, a non-directory scan root, ...
     InvalidInput(String),
+    /// The caller cancelled the run via a
+    /// [`crate::control::CancellationToken`]. Raised inside transfers to
+    /// unwind to the sync loop, which records the run as cancelled and
+    /// returns it as a (non-successful) result rather than an error; the
+    /// partial staging file is left resumable and the destination file
+    /// is untouched.
+    Cancelled(String),
+    /// Another sync holds the destination lease (see [`crate::lease`]),
+    /// or this run's lease was taken over after expiry mid-run. The run
+    /// must not write to the destination in either case.
+    LeaseHeld(String),
 }
 
 impl fmt::Display for Error {
@@ -33,6 +44,8 @@ impl fmt::Display for Error {
             Error::Json(err) => write!(f, "json error: {err}"),
             Error::Integrity(message) => write!(f, "integrity error: {message}"),
             Error::InvalidInput(message) => write!(f, "invalid input: {message}"),
+            Error::Cancelled(message) => write!(f, "cancelled: {message}"),
+            Error::LeaseHeld(message) => write!(f, "destination lease held: {message}"),
         }
     }
 }
@@ -42,7 +55,10 @@ impl std::error::Error for Error {
         match self {
             Error::Io(err) => Some(err),
             Error::Json(err) => Some(err),
-            Error::Integrity(_) | Error::InvalidInput(_) => None,
+            Error::Integrity(_)
+            | Error::InvalidInput(_)
+            | Error::Cancelled(_)
+            | Error::LeaseHeld(_) => None,
         }
     }
 }

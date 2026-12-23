@@ -9,17 +9,20 @@ import SwiftUI
 @main
 struct SyncFlowApp: App {
     @StateObject private var appState = AppState()
+    @StateObject private var updateChecker = UpdateChecker()
 
     var body: some Scene {
         WindowGroup("SyncFlow", id: "main") {
             ContentView()
                 .environmentObject(appState)
+                .environmentObject(updateChecker)
         }
         .defaultSize(width: 1120, height: 740)
 
         MenuBarExtra {
             MenuBarView()
                 .environmentObject(appState)
+                .environmentObject(updateChecker)
         } label: {
             Image(systemName: appState.activeJob == nil
                 ? "arrow.triangle.2.circlepath"
@@ -31,6 +34,7 @@ struct SyncFlowApp: App {
 
 struct MenuBarView: View {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var updateChecker: UpdateChecker
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -61,6 +65,9 @@ struct MenuBarView: View {
         }
 
         Divider()
+
+        // Daily GitHub Releases check; opt out here (docs/releasing.md).
+        Toggle("Check for Updates", isOn: $updateChecker.checkEnabled)
 
         Button("Open SyncFlow") {
             openWindow(id: "main")

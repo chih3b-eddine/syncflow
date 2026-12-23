@@ -101,7 +101,9 @@ plan §9's persisted transfer checkpoints.
    an interactive confirmation before mirror mode moves anything to trash.
 5. **Serialized writes.** One transaction at a time, one file at a time
    (plan §6.5 favors safe serialization over concurrent-write performance).
-   A library lease/lock protocol for multi-device access is future work.
+   The Rust engine adds a destination lease (heartbeat/expiry takeover)
+   serializing writers per destination — see 'Lease and crash recovery'
+   below. The Python prototype has no lease.
 6. **Atomic metadata.** Manifests, checkpoints, journal and history are
    written via temp-file + fsync + rename, so an interruption leaves the old
    or the new version, never a torn file (important on exFAT, plan §7).
@@ -117,14 +119,18 @@ plan §9's persisted transfer checkpoints.
   not tracked; renames are seen as delete + add (no move detection yet).
 - Every scan hashes every file; no mtime/size cache shortcut yet.
 - Conflict copies are ordinary files, so a later two-way sync will offer to
-  sync them back — matching Syncthing-style behavior; a resolution UI is
-  future work.
+  sync them back — matching Syncthing-style behavior; resolution actions
+  exist in both engines, a native resolution UI is future work.
 - Preserved copies (versions/trash) always live in the destination's
   metadata root, including files deleted from the source side in two-way
-  mode. Retention quotas (plan §11) are not implemented.
-- One checkpoint per (source, destination, mode) triple; named relationships
-  with per-folder configuration (plan §4) come with the real engine.
-- No locking against two processes syncing the same destination at once.
+  mode. Retention pruning by count/age is implemented in both engines
+  (explicit, dry-run capable, never automatic).
+- One checkpoint per (source, destination, mode) triple; named
+  relationships with per-folder configuration (plan §4) are implemented
+  in both engines.
+- The Python prototype has no locking against two processes syncing the
+  same destination at once; the Rust engine's destination lease covers
+  this (cooperative, wall-clock based — see below).
 
 ## Porting to the Rust engine
 
@@ -191,3 +197,98 @@ proc-macro mode; generated Swift/Kotlin bindings checked in under
 `crates/sync-engine/bindings/`, not yet consumed by either app);
 relationships/devices/queue/peer transport are the next Rust modules to
 port from this reference.
+
+## Lease and crash recovery
+
+Implemented in the Rust engine (`crates/sync-engine/src/lease.rs`,
+`recovery.rs`, `control.rs`); the Python prototype does not have this
+yet. This section describes the protocol as built.
+
+### Destination lease (plan §6.5)
+
+One sync at a time per destination, enforced cooperatively with two
+JSON files in the destination metadata root (`SyncFlow/` for a library,
+`.syncflow/` for a plain directory):
+
+- `lease.json` — created with exclusive-create (O_EXCL) by the holder:
+  `{owner_id, pid, hostname, acquired_at, ttl_secs, expires_at_epoch}`.
+  Atomic creation is the mutual-exclusion primitive; the holder never
+  overwrites it. A contender that finds an unexpired lease is refused
+  with a `LeaseHeld` error naming the owner, before writing anything.
+- `lease.heartbeat.json` — `{owner_id, heartbeat_at, expires_at_epoch}`,
+  rewritten atomically (tmp + fsync + rename) by a heartbeat thread
+  every TTL/4 (default TTL 120 s, heartbeat 30 s), so long scans and
+  transfers never expire under a live holder. A heartbeat only extends
+  the lease when its `owner_id` matches `lease.json`.
+
+Release (completion, cancellation, or error — the lease is an RAII
+guard) removes both files, but only while they still name the releasing
+owner. The lease is held for the whole run, including scanning, and is
+checked for loss between files and between transfer chunks; a holder
+that discovers it was taken over aborts before further writes and
+returns `LeaseHeld`, after recording the aborted run in journal/history.
+
+**Stale takeover.** If the lease (and matching heartbeat) has expired —
+holder crashed, was killed, or the SSD was unplugged — a contender
+claims it by atomically renaming `lease.json` aside (exactly one
+contender's rename can succeed), removes the stale heartbeat, and
+creates its own lease. An unparseable `lease.json` younger than 10 s is
+treated as a holder still writing it and refuses contenders; older
+than that it is debris and is taken over the same way.
+
+**Limits.** This is a cooperative lease, not a lock:
+
+- Expiry is wall-clock based, so clock skew between devices can make a
+  live lease look expired or a dead one look alive. The 120 s TTL is
+  the trade-off knob: longer tolerates more skew/suspension, shorter
+  recovers faster after a crash. A crashed holder blocks the
+  destination for at most one TTL.
+- A holder paused longer than the TTL (suspended laptop, stalled
+  filesystem) can lose the lease and, in the window before its next
+  heartbeat/between-chunk check, write concurrently with the new
+  holder. The window is kept small by the checks above, and the
+  staging/checkpoint design bounds the damage: worst case a file is
+  re-planned next run, never silently lost.
+- The primitive needs atomic rename and exclusive create. exFAT (the
+  likely SSD filesystem, plan §7) supports both but not hard links,
+  which is why the protocol avoids them; some network mounts weaken
+  rename/O_EXCL atomicity and therefore the lease. Nothing here stops
+  a non-SyncFlow process from writing to the SSD.
+
+### Crash recovery
+
+Every run writes `journal/<stamp>.json` as `in_progress` before
+touching files. Recovery replays a leftover `in_progress` journal:
+automatically at sync start (under the lease, so a live run's journal
+is never mistaken for a crashed one) and on demand via
+`recover_destination` (engine and UniFFI), which takes the lease itself
+and is refused while a sync is live.
+
+Recovery marks each interrupted journal `recovered` (with
+`recovered_at` and a staging summary) and validates staging pairs:
+a `.part` longer than its sidecar's durable `bytes_written` has a torn
+tail and is truncated back to the checkpointed offset; a sidecar
+claiming more bytes than survived is corrected down; corrupt sidecars
+and orphan `.part` files are reported as not resumable and left in
+place. It returns a recovery report (recovered journals/transaction
+IDs, per-staging-file outcome, `checkpoint_untouched: true`).
+
+Recovery never moves user files and never advances or rewrites the
+checkpoint: the interrupted run's checkpoint state is exactly the last
+verified one, files verified before the crash re-plan as unchanged,
+and the partial transfer resumes from its durable offset.
+
+### Progress and cancellation
+
+`sync_directories_with_control` (UniFFI:
+`sync_directories_with_progress` with a `SyncProgressListener`
+callback interface and a `SyncCancelHandle` object) reports
+files done/total, bytes done/total and the current path after
+planning, before each actionable file, after each transfer chunk, and
+at the end. Cancellation is cooperative — checked between files and
+between chunks, and once more before the verified rename — so a
+cancelled run leaves the destination copy untouched, the partial
+`.part` + sidecar resumable in staging, the checkpoint un-advanced,
+and journal/history recording `cancelled`. Scanning/planning reports
+no progress and is not cancellable; conflict copies are single
+`fs::copy` operations and likewise only stop between files.
