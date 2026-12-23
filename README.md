@@ -38,8 +38,8 @@ verification pending · ⏳ decision needed (plan §19)
 | Peer TLS transport encryption | ✅ | Tested with self-signed cert (openssl) |
 | Remote sync over internet | 🟡 | Local Wi-Fi only in v1 (decided 2026-12-22); Tailscale vs iroh deferred — [ADR 0002](docs/adr/0002-remote-connectivity.md) |
 | Encryption at rest | 🟡 | None in v1, documented limitation (decided 2026-12-22); interface + explicit plaintext provider — [ADR 0001](docs/adr/0001-encryption-at-rest.md) |
-| Rust shared engine (`crates/sync-engine`) | ✅ | `cargo fmt --check`, `cargo clippy --all-targets` clean, 33 tests pass (verified 2026-12-22) |
-| UniFFI bindings for Kotlin/Swift | 🟡 | UDL contract in `crates/sync-engine/uniffi/`; generation not wired yet |
+| Rust shared engine (`crates/sync-engine`) | ✅ | `cargo fmt --check`, `cargo clippy --all-targets` clean, 36 tests pass (verified 2026-12-23) |
+| UniFFI bindings for Kotlin/Swift | 🟡 | Wired up 2026-12-23: `crates/sync-engine/src/ffi.rs` + generated bindings in `crates/sync-engine/bindings/`; native apps do not consume them yet |
 | Android app (`apps/android/`) | ⏳ | Not built yet — directory reserved with planned scope; see its README |
 | macOS app (`apps/macos/`) | 🟡 | `swift build` + `swift test` green in CI 2026-12-22; not yet run on the MacBook Air M4 — see its README |
 | Direct S25 ↔ SSD USB, SSD filesystem, background backup | ⏳ | Needs the actual S25, Mac and SSD (plan §19–§20) |
@@ -51,7 +51,7 @@ verification pending · ⏳ decision needed (plan §19)
 syncflow/
   syncflow_engine/   Python reference engine + CLI (stdlib only, tested)
   tests/             Python unit/integration tests (47 tests)
-  crates/            Rust workspace: sync-engine crate + UniFFI UDL
+  crates/            Rust workspace: sync-engine crate + UniFFI bindings
   apps/android/      Android client (planned, see its README)
   apps/macos/        SwiftUI app source (SwiftPM)
   docs/
@@ -158,7 +158,7 @@ Details: [`docs/architecture.md`](docs/architecture.md).
    then against a test folder on the SSD.
 2. Android client (`apps/android/` is still only the planned-scope README);
    background-backup reliability under Samsung One UI.
-3. Wire UniFFI codegen so native apps call the Rust engine.
+3. Package the Rust engine per platform (XCFramework / Android `.so`) and swap the native apps onto the UniFFI bindings (generated 2026-12-23, not yet consumed).
 4. Performance test library (50k files, multi-GB video) + benchmarks for
    chunk size/hashing; abrupt-unplug and concurrent-access tests.
 

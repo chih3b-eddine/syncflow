@@ -185,6 +185,9 @@ Beyond the core sync semantics above, the reference engine implements:
   `adr/0001-encryption-at-rest.md`.
 
 The Rust workspace in `crates/` mirrors the core semantics (scan/plan/
-transfer/sync/library/duplicates) with BLAKE3 hashing and exposes a UniFFI
-UDL contract for the native apps; relationships/devices/queue/peer
-transport are the next Rust modules to port from this reference.
+transfer/sync/library/duplicates) with BLAKE3 hashing and exposes it to
+the native apps through UniFFI (`crates/sync-engine/src/ffi.rs`,
+proc-macro mode; generated Swift/Kotlin bindings checked in under
+`crates/sync-engine/bindings/`, not yet consumed by either app);
+relationships/devices/queue/peer transport are the next Rust modules to
+port from this reference.

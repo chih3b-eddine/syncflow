@@ -32,11 +32,15 @@ crates/
       sync.rs                 sync_directories / plan_directories, checkpoint, journal, history
       duplicates.rs           exact duplicate groups + name collisions
       library.rs              portable library init/recognize/status (plan §6)
+      ffi.rs                  UniFFI adapter: SyncEngine facade for Swift/Kotlin (see below)
       util.rs                 (private) timestamps, atomic JSON writes, UUIDv4 generation
+      bin/uniffi-bindgen.rs   binding generator (only with --features bindgen)
     tests/
       sync_engine.rs          integration tests mirroring the Python test suite
-    uniffi/
-      syncflow.udl            UniFFI interface definition — contract only, not built (see below)
+      ffi.rs                  smoke tests for the UniFFI surface
+    bindings/                 generated Swift + Kotlin bindings (checked in)
+    uniffi.toml               Kotlin package / Swift module names
+  generate-bindings.sh        regenerate bindings/ from the compiled library
 ```
 
 ## Module map to the plan §18 crate list
@@ -100,10 +104,13 @@ cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 ```
 
-Dependencies are deliberately limited to exactly three crates, pinned by
-major version: `blake3 = "1"`, `serde = { version = "1", features =
-["derive"] }`, `serde_json = "1"`. Everything else — timestamps,
-UUIDv4 generation, temp directories in tests — is `std`-only.
+Dependencies are deliberately small: `blake3 = "1"`, `serde = { version =
+"1", features = ["derive"] }`, `serde_json = "1"`, and `uniffi = "0.33"`
+for the Swift/Kotlin bindings (pinned by minor version: generated
+bindings and the compiled-in runtime must match). The bindgen CLI sits
+behind the opt-in `bindgen` feature so app builds do not pull in its
+dependency tree. Everything else — timestamps, UUIDv4 generation, temp
+directories in tests — is `std`-only.
 
 ## Verification status
 
@@ -119,33 +126,39 @@ hand; the first `cargo fmt` run may still reflow a few long lines.
 
 ## UniFFI status
 
-**Not wired into the build — contract only.** `sync-engine/uniffi/
-syncflow.udl` defines the intended Kotlin (Android) / Swift (macOS)
-surface: dictionaries and enums mirroring `src/model.rs`, a `SyncError`
-error enum, and a stateless `SyncEngine` interface
-(`plan_directories`, `sync_directories`, `scan_directory`,
-`init_library`, `recognize_library`, `library_status`,
+**Wired up (2026-12-23), proc-macro mode.** `src/ffi.rs` is the adapter
+layer exposing a stateless `SyncEngine` facade to Swift (macOS) and
+Kotlin (Android): `plan_directories`, `sync_directories`,
+`scan_directory`, `init_library`, `recognize_library`, `library_status`,
 `find_exact_duplicates`, `find_name_collisions`, `hash_file`,
-`parse_sync_mode`).
+`parse_sync_mode`, with records/enums mirroring `src/model.rs` and a
+`SyncError` error enum preserving the engine's error kinds. This
+replaces the earlier UDL contract (`uniffi/syncflow.udl`, retired):
+proc-macros keep the interface definition in the Rust source so it
+cannot drift from the implementation. The exposed names and shapes are
+the ones the UDL defined; `SyncResult.success` is derived in Rust so
+callers do not reimplement the checkpoint gate.
 
-`uniffi` is intentionally **not** a dependency yet and there is no
-`build.rs`, so the build stays green with the three-crate dependency
-surface while the binding approach is validated with a prototype
-(plan §5.2). To wire it up later:
+The crate builds as `lib` + `cdylib` + `staticlib`. Generated bindings
+are checked in under `sync-engine/bindings/` (Swift:
+`SyncFlowEngine.swift` + FFI header/modulemap; Kotlin:
+`com/syncflow/engine/syncflow.kt`). Regenerate after changing
+`src/ffi.rs` or the `uniffi` version:
 
-1. Add `uniffi` (and `uniffi` build dependency) at a pinned version,
-   add a `build.rs` calling `uniffi::generate_scaffolding("uniffi/syncflow.udl")`,
-   and `uniffi::include_scaffolding!("syncflow")` in `lib.rs`.
-2. Write the adapter layer the UDL implies: `string` paths ↔
-   `Path`/`PathBuf`, `SyncError` ↔ `sync_engine::Error`, dictionary
-   types ↔ model types (including deriving `SyncResult.success`).
-3. Build the crate as a static/shared library per platform target and
-   generate bindings with `uniffi-bindgen` (`--language kotlin` /
-   `--language swift`) against the UDL (exact flags depend on the
-   pinned UniFFI version — check its docs at wiring time rather than
-   trusting this sketch).
-4. Add generated-binding smoke tests on Android/macOS before treating
-   the surface as stable.
+```sh
+sh crates/generate-bindings.sh
+```
+
+Verification: `tests/ffi.rs` smoke-tests the adapter in-process, CI
+regenerates both binding sets, and the FFI boundary itself was exercised
+end-to-end through generated Python bindings against the compiled
+cdylib (plan/sync/manifest/library/error mapping). What is **not** done:
+neither native app consumes the bindings yet — the macOS app still uses
+its Swift `LocalSyncEngine` behind the `SyncEngine` protocol, and
+packaging the Rust library per platform target (XCFramework for macOS,
+`.so` + JNA for Android) is still to do. Paths cross as strings, so
+Android Storage Access Framework URIs need an endpoint adapter before
+the Android client can drive this engine over SAF folders.
 
 Progress callbacks, pause/cancel and connection adapters are future
 interface additions, deliberately absent from the current contract.

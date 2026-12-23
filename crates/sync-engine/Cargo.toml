@@ -8,11 +8,27 @@ publish = false
 [lib]
 name = "sync_engine"
 path = "src/lib.rs"
+# cdylib/staticlib are what the UniFFI-generated Swift/Kotlin bindings
+# link against; "lib" keeps normal Rust consumers and tests working.
+crate-type = ["lib", "cdylib", "staticlib"]
 
-# Dependency surface is deliberately limited to these three crates.
-# UniFFI is intentionally NOT a dependency yet; see uniffi/syncflow.udl
-# and ../README.md.
+# Binding generation is opt-in so app builds do not pull in the bindgen
+# CLI's dependency tree: cargo run --features bindgen --bin uniffi-bindgen
+[features]
+bindgen = ["uniffi/cli"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+# Dependency surface is deliberately small: hashing, JSON, and UniFFI for
+# the Swift/Kotlin bindings (see src/ffi.rs and ../README.md). The uniffi
+# version is pinned by minor version because generated bindings and the
+# runtime compiled into the library must come from the same release;
+# regenerate bindings/ whenever it changes.
 [dependencies]
 blake3 = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+uniffi = "0.33"

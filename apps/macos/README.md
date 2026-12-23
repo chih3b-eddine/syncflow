@@ -131,9 +131,11 @@ Phase 6; the SwiftPM executable above is what CI verifies until then.
   phone is not reachable until the connection adapters land (plan §8). Sync
   today is Mac ↔ local folder / directly attached SSD library. The UI says so
   rather than faking a connection.
-- **No Rust/UniFFI engine yet.** `LocalSyncEngine` implements the same
-  semantics behind the `SyncEngine` protocol so the UniFFI conformance can
-  replace it without UI changes.
+- **Rust/UniFFI engine not consumed yet.** Generated Swift bindings exist
+  (`crates/sync-engine/bindings/swift/`), but `LocalSyncEngine` still
+  implements the same semantics behind the `SyncEngine` protocol until
+  the Rust library is packaged (XCFramework) and the UniFFI conformance
+  replaces it without UI changes.
 - **Hash algorithm differs from the Python prototype** (SHA-256 here,
   BLAKE2b-256 there). Manifests record the algorithm; checkpoints written by
   one client are not reused by the other, so a first cross-client run simply
