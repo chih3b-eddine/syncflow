@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# Regenerate the checked-in Swift/Kotlin UniFFI bindings from the compiled
+# Regenerate the checked-in Swift/Kotlin/Python UniFFI bindings from the compiled
 # sync-engine library. Run this after changing src/ffi.rs or the uniffi
 # version in sync-engine/Cargo.toml, and commit the result.
 #
@@ -22,7 +22,7 @@ esac
 # Per-crate config (Kotlin package, Swift module name) is read from
 # sync-engine/uniffi.toml automatically. --no-format keeps generation
 # reproducible without swift-format/ktlint installed.
-for language in swift kotlin; do
+for language in swift kotlin python; do
   ./target/debug/uniffi-bindgen generate \
     --language "$language" \
     --no-format \
@@ -30,4 +30,4 @@ for language in swift kotlin; do
     "$LIB"
 done
 
-echo "Bindings written to sync-engine/bindings/{swift,kotlin}"
+echo "Bindings written to sync-engine/bindings/{swift,kotlin,python}"

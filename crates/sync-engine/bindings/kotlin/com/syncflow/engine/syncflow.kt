@@ -759,7 +759,11 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sync_engine_checksum_func_generate_pairing_code(
     ): Int
+    external fun uniffi_sync_engine_checksum_func_load_peer_credentials(
+    ): Int
     external fun uniffi_sync_engine_checksum_func_pair_with_peer(
+    ): Int
+    external fun uniffi_sync_engine_checksum_func_save_peer_credentials(
     ): Int
     external fun uniffi_sync_engine_checksum_func_start_discovery_responder(
     ): Int
@@ -791,6 +795,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sync_engine_checksum_method_syncengine_create_relationship(
     ): Int
+    external fun uniffi_sync_engine_checksum_method_syncengine_default_state_dir(
+    ): Int
     external fun uniffi_sync_engine_checksum_method_syncengine_delete_relationship(
     ): Int
     external fun uniffi_sync_engine_checksum_method_syncengine_enqueue_relationship(
@@ -801,6 +807,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sync_engine_checksum_method_syncengine_find_name_collisions(
     ): Int
+    external fun uniffi_sync_engine_checksum_method_syncengine_get_relationship(
+    ): Int
     external fun uniffi_sync_engine_checksum_method_syncengine_hash_file(
     ): Int
     external fun uniffi_sync_engine_checksum_method_syncengine_init_library(
@@ -809,11 +817,15 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sync_engine_checksum_method_syncengine_list_conflicts(
     ): Int
+    external fun uniffi_sync_engine_checksum_method_syncengine_list_devices(
+    ): Int
     external fun uniffi_sync_engine_checksum_method_syncengine_list_queue_jobs(
     ): Int
     external fun uniffi_sync_engine_checksum_method_syncengine_list_relationships(
     ): Int
     external fun uniffi_sync_engine_checksum_method_syncengine_parse_sync_mode(
+    ): Int
+    external fun uniffi_sync_engine_checksum_method_syncengine_pause_queue_job(
     ): Int
     external fun uniffi_sync_engine_checksum_method_syncengine_plan_directories(
     ): Int
@@ -823,7 +835,15 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sync_engine_checksum_method_syncengine_recover_destination(
     ): Int
+    external fun uniffi_sync_engine_checksum_method_syncengine_register_device(
+    ): Int
+    external fun uniffi_sync_engine_checksum_method_syncengine_rename_device(
+    ): Int
     external fun uniffi_sync_engine_checksum_method_syncengine_resolve_conflict(
+    ): Int
+    external fun uniffi_sync_engine_checksum_method_syncengine_resume_queue_job(
+    ): Int
+    external fun uniffi_sync_engine_checksum_method_syncengine_revoke_device(
     ): Int
     external fun uniffi_sync_engine_checksum_method_syncengine_run_queue(
     ): Int
@@ -838,6 +858,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sync_engine_checksum_method_syncengine_sync_directories(
     ): Int
     external fun uniffi_sync_engine_checksum_method_syncengine_sync_directories_with_progress(
+    ): Int
+    external fun uniffi_sync_engine_checksum_method_syncengine_sync_history(
     ): Int
     external fun uniffi_sync_engine_checksum_constructor_synccancelhandle_new(
     ): Int
@@ -911,6 +933,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_method_syncengine_create_relationship(`ptr`: Long,`stateDir`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`source`: RustBuffer.ByValue,`destination`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,`exclusions`: RustBuffer.ByValue,`schedule`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_method_syncengine_default_state_dir(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_method_syncengine_delete_relationship(`ptr`: Long,`stateDir`: RustBuffer.ByValue,`idOrName`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_method_syncengine_enqueue_relationship(`ptr`: Long,`stateDir`: RustBuffer.ByValue,`relationshipId`: RustBuffer.ByValue,`label`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -921,6 +945,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_method_syncengine_find_name_collisions(`ptr`: Long,`manifest`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_method_syncengine_get_relationship(`ptr`: Long,`stateDir`: RustBuffer.ByValue,`idOrName`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_method_syncengine_hash_file(`ptr`: Long,`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_method_syncengine_init_library(`ptr`: Long,`root`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -929,13 +955,17 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_method_syncengine_list_conflicts(`ptr`: Long,`directory`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_method_syncengine_list_devices(`ptr`: Long,`stateDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_method_syncengine_list_queue_jobs(`ptr`: Long,`stateDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_method_syncengine_list_relationships(`ptr`: Long,`stateDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_method_syncengine_parse_sync_mode(`ptr`: Long,`value`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sync_engine_fn_method_syncengine_plan_directories(`ptr`: Long,`sourceDir`: RustBuffer.ByValue,`destDir`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_sync_engine_fn_method_syncengine_pause_queue_job(`ptr`: Long,`stateDir`: RustBuffer.ByValue,`jobId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_method_syncengine_plan_directories(`ptr`: Long,`sourceDir`: RustBuffer.ByValue,`destDir`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,`exclusions`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_method_syncengine_prune_preserved(`ptr`: Long,`directory`: RustBuffer.ByValue,`maxVersionsPerFile`: RustBuffer.ByValue,`maxAgeDays`: RustBuffer.ByValue,`includeTrash`: Byte,`dryRun`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -943,7 +973,15 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_method_syncengine_recover_destination(`ptr`: Long,`destDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_method_syncengine_register_device(`ptr`: Long,`stateDir`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`platform`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_method_syncengine_rename_device(`ptr`: Long,`stateDir`: RustBuffer.ByValue,`target`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_method_syncengine_resolve_conflict(`ptr`: Long,`directory`: RustBuffer.ByValue,`conflictCopy`: RustBuffer.ByValue,`resolution`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_method_syncengine_resume_queue_job(`ptr`: Long,`stateDir`: RustBuffer.ByValue,`jobId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_method_syncengine_revoke_device(`ptr`: Long,`stateDir`: RustBuffer.ByValue,`target`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_method_syncengine_run_queue(`ptr`: Long,`stateDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -955,9 +993,11 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_method_syncengine_storage_info(`ptr`: Long,`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sync_engine_fn_method_syncengine_sync_directories(`ptr`: Long,`sourceDir`: RustBuffer.ByValue,`destDir`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_sync_engine_fn_method_syncengine_sync_directories(`ptr`: Long,`sourceDir`: RustBuffer.ByValue,`destDir`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,`exclusions`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sync_engine_fn_method_syncengine_sync_directories_with_progress(`ptr`: Long,`sourceDir`: RustBuffer.ByValue,`destDir`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,`listener`: RustBuffer.ByValue,`cancelHandle`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_sync_engine_fn_method_syncengine_sync_directories_with_progress(`ptr`: Long,`sourceDir`: RustBuffer.ByValue,`destDir`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,`exclusions`: RustBuffer.ByValue,`listener`: RustBuffer.ByValue,`cancelHandle`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_method_syncengine_sync_history(`ptr`: Long,`destination`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_init_callback_vtable_syncprogresslistener(`vtable`: UniffiVTableCallbackInterfaceSyncProgressListener,
     ): Unit
@@ -965,7 +1005,11 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_func_generate_pairing_code(uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_func_load_peer_credentials(`stateDir`: RustBuffer.ByValue,`host`: RustBuffer.ByValue,`port`: Short,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_func_pair_with_peer(`connection`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_func_save_peer_credentials(`stateDir`: RustBuffer.ByValue,`host`: RustBuffer.ByValue,`port`: Short,`deviceId`: RustBuffer.ByValue,`token`: RustBuffer.ByValue,`serverName`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_func_start_discovery_responder(`name`: RustBuffer.ByValue,`tcpPort`: Short,`host`: RustBuffer.ByValue,`udpPort`: Short,uniffi_out_err: Pointer, 
     ): Long
@@ -1098,7 +1142,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sync_engine_checksum_func_generate_pairing_code() and 0xFFFF) != 43205) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sync_engine_checksum_func_load_peer_credentials() and 0xFFFF) != 65173) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sync_engine_checksum_func_pair_with_peer() and 0xFFFF) != 14133) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_func_save_peer_credentials() and 0xFFFF) != 17057) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_func_start_discovery_responder() and 0xFFFF) != 53111) {
@@ -1146,6 +1196,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_create_relationship() and 0xFFFF) != 2805) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_default_state_dir() and 0xFFFF) != 27268) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_delete_relationship() and 0xFFFF) != 10146) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1161,6 +1214,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_find_name_collisions() and 0xFFFF) != 59909) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_get_relationship() and 0xFFFF) != 62994) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_hash_file() and 0xFFFF) != 10533) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1173,6 +1229,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_list_conflicts() and 0xFFFF) != 5046) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_list_devices() and 0xFFFF) != 15747) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_list_queue_jobs() and 0xFFFF) != 29773) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1182,7 +1241,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_parse_sync_mode() and 0xFFFF) != 47248) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_plan_directories() and 0xFFFF) != 46108) {
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_pause_queue_job() and 0xFFFF) != 18530) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_plan_directories() and 0xFFFF) != 38967) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_prune_preserved() and 0xFFFF) != 55495) {
@@ -1194,7 +1256,19 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_recover_destination() and 0xFFFF) != 58366) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_register_device() and 0xFFFF) != 23835) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_rename_device() and 0xFFFF) != 14505) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_resolve_conflict() and 0xFFFF) != 25650) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_resume_queue_job() and 0xFFFF) != 9237) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_revoke_device() and 0xFFFF) != 47173) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_run_queue() and 0xFFFF) != 22735) {
@@ -1212,10 +1286,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_storage_info() and 0xFFFF) != 37601) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_sync_directories() and 0xFFFF) != 16409) {
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_sync_directories() and 0xFFFF) != 46772) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_sync_directories_with_progress() and 0xFFFF) != 42303) {
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_sync_directories_with_progress() and 0xFFFF) != 55949) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_sync_history() and 0xFFFF) != 6881) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_constructor_synccancelhandle_new() and 0xFFFF) != 4491) {
@@ -2634,7 +2711,7 @@ public object FfiConverterTypeSyncCancelHandle: FfiConverter<SyncCancelHandle, L
 
 
 /**
- * The engine facade exposed to Swift/Kotlin. Stateless: each call is one
+ * The engine facade exposed to Swift/Kotlin/Python. Stateless: each call is one
  * scan/plan/sync operation against local directories, mirroring the free
  * functions in this crate.
  */
@@ -2643,6 +2720,15 @@ public interface SyncEngineInterface {
     fun `cancelQueueJob`(`stateDir`: kotlin.String, `jobId`: kotlin.String): QueueJob
     
     fun `createRelationship`(`stateDir`: kotlin.String, `name`: kotlin.String, `source`: kotlin.String, `destination`: kotlin.String, `mode`: SyncMode, `exclusions`: List<kotlin.String>, `schedule`: kotlin.String?): Relationship
+    
+    /**
+     * The default device-local state directory: `$SYNCFLOW_HOME`
+     * when set (a leading `~/` is expanded), else `~/.syncflow`.
+     * Created if needed, like Python `state.default_state_dir`.
+     * Callers with an explicit `--state-dir` override pass that
+     * path to the other state-directory calls instead.
+     */
+    fun `defaultStateDir`(): kotlin.String
     
     fun `deleteRelationship`(`stateDir`: kotlin.String, `idOrName`: kotlin.String): Relationship
     
@@ -2653,6 +2739,13 @@ public interface SyncEngineInterface {
     fun `findExactDuplicates`(`manifest`: Manifest): List<DuplicateGroup>
     
     fun `findNameCollisions`(`manifest`: Manifest): List<NameCollision>
+    
+    /**
+     * Look up one relationship by exact id, unique id prefix, or
+     * name — e.g. to read mode/source/destination/exclusions for
+     * mirror confirmation before `run_relationship`.
+     */
+    fun `getRelationship`(`stateDir`: kotlin.String, `idOrName`: kotlin.String): Relationship
     
     fun `hashFile`(`path`: kotlin.String): kotlin.String
     
@@ -2665,6 +2758,12 @@ public interface SyncEngineInterface {
     
     fun `listConflicts`(`directory`: kotlin.String): List<ConflictInfo>
     
+    /**
+     * All registered devices in the state directory's registry.
+     * Token hashes/salts are never exposed (see [`Device`]).
+     */
+    fun `listDevices`(`stateDir`: kotlin.String): List<Device>
+    
     fun `listQueueJobs`(`stateDir`: kotlin.String): List<QueueJob>
     
     fun `listRelationships`(`stateDir`: kotlin.String): List<Relationship>
@@ -2675,9 +2774,29 @@ public interface SyncEngineInterface {
     fun `parseSyncMode`(`value`: kotlin.String): SyncMode
     
     /**
-     * Dry-run classification; modifies nothing.
+     * Pause a queue job. Pause/resume are in-process controls: they
+     * act only on a queue running in this same process (library
+     * use), exactly like the Python `TransferQueue.pause`. This
+     * stateless call therefore mirrors the Python CLI: it reports
+     * the job's state unchanged (a queued job stays queued; a job
+     * persisted as `running`/`paused` by a dead process is re-queued
+     * on load) rather than pausing a sync owned by another process.
+     * Use [`SyncCancelHandle::pause`] to pause a sync this process
+     * is running via `sync_directories_with_progress`.
      */
-    fun `planDirectories`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode): SyncPlan
+    fun `pauseQueueJob`(`stateDir`: kotlin.String, `jobId`: kotlin.String): QueueJob
+    
+    /**
+     * Dry-run classification; modifies nothing. `exclusions` are
+     * fnmatch globs (path or basename match): matching paths are
+     * invisible to planning on both sides, so a mirror plan never
+     * proposes deleting an excluded destination file. Pass the same
+     * exclusions the following sync will use (mirror confirmation).
+     *
+     * Breaking change: `exclusions` was added after `mode`; bindings
+     * are regenerated and no app consumed the old signature yet.
+     */
+    fun `planDirectories`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode, `exclusions`: List<kotlin.String>): SyncPlan
     
     fun `prunePreserved`(`directory`: kotlin.String, `maxVersionsPerFile`: kotlin.ULong?, `maxAgeDays`: kotlin.Double?, `includeTrash`: kotlin.Boolean, `dryRun`: kotlin.Boolean): PruneReport
     
@@ -2692,11 +2811,34 @@ public interface SyncEngineInterface {
     fun `recoverDestination`(`destDir`: kotlin.String): RecoveryReport
     
     /**
+     * Register a device; trust starts `pending` until it pairs.
+     */
+    fun `registerDevice`(`stateDir`: kotlin.String, `name`: kotlin.String, `platform`: kotlin.String): Device
+    
+    /**
+     * Rename a device looked up by exact id, exact name, or unique
+     * id prefix.
+     */
+    fun `renameDevice`(`stateDir`: kotlin.String, `target`: kotlin.String, `name`: kotlin.String): Device
+    
+    /**
      * Resolve one conflict copy (`keep-both` / `keep-source` /
      * `keep-destination`); returns the resulting relative path.
      * Nothing is hard-deleted; the decision is recorded in history.
      */
     fun `resolveConflict`(`directory`: kotlin.String, `conflictCopy`: kotlin.String, `resolution`: kotlin.String): kotlin.String
+    
+    /**
+     * Resume a queue job; see [`SyncEngine::pause_queue_job`] for
+     * the in-process-only semantics this mirrors.
+     */
+    fun `resumeQueueJob`(`stateDir`: kotlin.String, `jobId`: kotlin.String): QueueJob
+    
+    /**
+     * Revoke a device's trust and invalidate its pairing token.
+     * The registry record is kept, marked `revoked`.
+     */
+    fun `revokeDevice`(`stateDir`: kotlin.String, `target`: kotlin.String): Device
     
     /**
      * Run every queued job sequentially on the calling thread
@@ -2714,9 +2856,13 @@ public interface SyncEngineInterface {
     
     /**
      * Execute a sync; the checkpoint advances only on a fully
-     * successful run.
+     * successful run. `exclusions` behave as in
+     * [`SyncEngine::plan_directories`].
+     *
+     * Breaking change: `exclusions` was added after `mode`; bindings
+     * are regenerated and no app consumed the old signature yet.
      */
-    fun `syncDirectories`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode): SyncResult
+    fun `syncDirectories`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode, `exclusions`: List<kotlin.String>): SyncResult
     
     /**
      * Execute a sync with progress callbacks and cooperative
@@ -2724,15 +2870,26 @@ public interface SyncEngineInterface {
      * returns a result with `cancelled == true` (not an error): the
      * checkpoint does not advance and partial transfers stay resumable
      * in staging. Refused with `LeaseHeld` while another sync holds
-     * the destination lease.
+     * the destination lease. `exclusions` behave as in
+     * [`SyncEngine::plan_directories`].
+     *
+     * Breaking change: `exclusions` was added after `mode`; bindings
+     * are regenerated and no app consumed the old signature yet.
      */
-    fun `syncDirectoriesWithProgress`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode, `listener`: SyncProgressListener?, `cancelHandle`: SyncCancelHandle?): SyncResult
+    fun `syncDirectoriesWithProgress`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode, `exclusions`: List<kotlin.String>, `listener`: SyncProgressListener?, `cancelHandle`: SyncCancelHandle?): SyncResult
+    
+    /**
+     * Recorded sync runs for a destination/library, newest first.
+     * Empty when no history exists yet; unreadable or corrupt
+     * records are skipped, as in the Python reference.
+     */
+    fun `syncHistory`(`destination`: kotlin.String): List<HistoryRecord>
     
     companion object
 }
 
 /**
- * The engine facade exposed to Swift/Kotlin. Stateless: each call is one
+ * The engine facade exposed to Swift/Kotlin/Python. Stateless: each call is one
  * scan/plan/sync operation against local directories, mirroring the free
  * functions in this crate.
  */
@@ -2888,6 +3045,27 @@ open class SyncEngine: Disposable, AutoCloseable, SyncEngineInterface
     
 
     
+    /**
+     * The default device-local state directory: `$SYNCFLOW_HOME`
+     * when set (a leading `~/` is expanded), else `~/.syncflow`.
+     * Created if needed, like Python `state.default_state_dir`.
+     * Callers with an explicit `--state-dir` override pass that
+     * path to the other state-directory calls instead.
+     */
+    @Throws(SyncException::class)override fun `defaultStateDir`(): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_method_syncengine_default_state_dir(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(SyncException::class)override fun `deleteRelationship`(`stateDir`: kotlin.String, `idOrName`: kotlin.String): Relationship {
             return FfiConverterTypeRelationship.lift(
     callWithHandle {
@@ -2969,6 +3147,27 @@ open class SyncEngine: Disposable, AutoCloseable, SyncEngineInterface
     
 
     
+    /**
+     * Look up one relationship by exact id, unique id prefix, or
+     * name — e.g. to read mode/source/destination/exclusions for
+     * mirror confirmation before `run_relationship`.
+     */
+    @Throws(SyncException::class)override fun `getRelationship`(`stateDir`: kotlin.String, `idOrName`: kotlin.String): Relationship {
+            return FfiConverterTypeRelationship.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_method_syncengine_get_relationship(
+        it,
+        
+        FfiConverterString.lower(`stateDir`),
+        FfiConverterString.lower(`idOrName`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(SyncException::class)override fun `hashFile`(`path`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     callWithHandle {
@@ -3033,6 +3232,25 @@ open class SyncEngine: Disposable, AutoCloseable, SyncEngineInterface
     
 
     
+    /**
+     * All registered devices in the state directory's registry.
+     * Token hashes/salts are never exposed (see [`Device`]).
+     */
+    @Throws(SyncException::class)override fun `listDevices`(`stateDir`: kotlin.String): List<Device> {
+            return FfiConverterSequenceTypeDevice.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_method_syncengine_list_devices(
+        it,
+        
+        FfiConverterString.lower(`stateDir`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(SyncException::class)override fun `listQueueJobs`(`stateDir`: kotlin.String): List<QueueJob> {
             return FfiConverterSequenceTypeQueueJob.lift(
     callWithHandle {
@@ -3082,9 +3300,43 @@ open class SyncEngine: Disposable, AutoCloseable, SyncEngineInterface
 
     
     /**
-     * Dry-run classification; modifies nothing.
+     * Pause a queue job. Pause/resume are in-process controls: they
+     * act only on a queue running in this same process (library
+     * use), exactly like the Python `TransferQueue.pause`. This
+     * stateless call therefore mirrors the Python CLI: it reports
+     * the job's state unchanged (a queued job stays queued; a job
+     * persisted as `running`/`paused` by a dead process is re-queued
+     * on load) rather than pausing a sync owned by another process.
+     * Use [`SyncCancelHandle::pause`] to pause a sync this process
+     * is running via `sync_directories_with_progress`.
      */
-    @Throws(SyncException::class)override fun `planDirectories`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode): SyncPlan {
+    @Throws(SyncException::class)override fun `pauseQueueJob`(`stateDir`: kotlin.String, `jobId`: kotlin.String): QueueJob {
+            return FfiConverterTypeQueueJob.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_method_syncengine_pause_queue_job(
+        it,
+        
+        FfiConverterString.lower(`stateDir`),
+        FfiConverterString.lower(`jobId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Dry-run classification; modifies nothing. `exclusions` are
+     * fnmatch globs (path or basename match): matching paths are
+     * invisible to planning on both sides, so a mirror plan never
+     * proposes deleting an excluded destination file. Pass the same
+     * exclusions the following sync will use (mirror confirmation).
+     *
+     * Breaking change: `exclusions` was added after `mode`; bindings
+     * are regenerated and no app consumed the old signature yet.
+     */
+    @Throws(SyncException::class)override fun `planDirectories`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode, `exclusions`: List<kotlin.String>): SyncPlan {
             return FfiConverterTypeSyncPlan.lift(
     callWithHandle {
     uniffiRustCallWithError(SyncException) { _status ->
@@ -3093,7 +3345,8 @@ open class SyncEngine: Disposable, AutoCloseable, SyncEngineInterface
         
         FfiConverterString.lower(`sourceDir`),
         FfiConverterString.lower(`destDir`),
-        FfiConverterTypeSyncMode.lower(`mode`),_status)
+        FfiConverterTypeSyncMode.lower(`mode`),
+        FfiConverterSequenceString.lower(`exclusions`),_status)
 }
     }
     )
@@ -3157,6 +3410,47 @@ open class SyncEngine: Disposable, AutoCloseable, SyncEngineInterface
 
     
     /**
+     * Register a device; trust starts `pending` until it pairs.
+     */
+    @Throws(SyncException::class)override fun `registerDevice`(`stateDir`: kotlin.String, `name`: kotlin.String, `platform`: kotlin.String): Device {
+            return FfiConverterTypeDevice.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_method_syncengine_register_device(
+        it,
+        
+        FfiConverterString.lower(`stateDir`),
+        FfiConverterString.lower(`name`),
+        FfiConverterString.lower(`platform`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Rename a device looked up by exact id, exact name, or unique
+     * id prefix.
+     */
+    @Throws(SyncException::class)override fun `renameDevice`(`stateDir`: kotlin.String, `target`: kotlin.String, `name`: kotlin.String): Device {
+            return FfiConverterTypeDevice.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_method_syncengine_rename_device(
+        it,
+        
+        FfiConverterString.lower(`stateDir`),
+        FfiConverterString.lower(`target`),
+        FfiConverterString.lower(`name`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Resolve one conflict copy (`keep-both` / `keep-source` /
      * `keep-destination`); returns the resulting relative path.
      * Nothing is hard-deleted; the decision is recorded in history.
@@ -3171,6 +3465,46 @@ open class SyncEngine: Disposable, AutoCloseable, SyncEngineInterface
         FfiConverterString.lower(`directory`),
         FfiConverterString.lower(`conflictCopy`),
         FfiConverterString.lower(`resolution`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Resume a queue job; see [`SyncEngine::pause_queue_job`] for
+     * the in-process-only semantics this mirrors.
+     */
+    @Throws(SyncException::class)override fun `resumeQueueJob`(`stateDir`: kotlin.String, `jobId`: kotlin.String): QueueJob {
+            return FfiConverterTypeQueueJob.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_method_syncengine_resume_queue_job(
+        it,
+        
+        FfiConverterString.lower(`stateDir`),
+        FfiConverterString.lower(`jobId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Revoke a device's trust and invalidate its pairing token.
+     * The registry record is kept, marked `revoked`.
+     */
+    @Throws(SyncException::class)override fun `revokeDevice`(`stateDir`: kotlin.String, `target`: kotlin.String): Device {
+            return FfiConverterTypeDevice.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_method_syncengine_revoke_device(
+        it,
+        
+        FfiConverterString.lower(`stateDir`),
+        FfiConverterString.lower(`target`),_status)
 }
     }
     )
@@ -3264,9 +3598,13 @@ open class SyncEngine: Disposable, AutoCloseable, SyncEngineInterface
     
     /**
      * Execute a sync; the checkpoint advances only on a fully
-     * successful run.
+     * successful run. `exclusions` behave as in
+     * [`SyncEngine::plan_directories`].
+     *
+     * Breaking change: `exclusions` was added after `mode`; bindings
+     * are regenerated and no app consumed the old signature yet.
      */
-    @Throws(SyncException::class)override fun `syncDirectories`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode): SyncResult {
+    @Throws(SyncException::class)override fun `syncDirectories`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode, `exclusions`: List<kotlin.String>): SyncResult {
             return FfiConverterTypeSyncResult.lift(
     callWithHandle {
     uniffiRustCallWithError(SyncException) { _status ->
@@ -3275,7 +3613,8 @@ open class SyncEngine: Disposable, AutoCloseable, SyncEngineInterface
         
         FfiConverterString.lower(`sourceDir`),
         FfiConverterString.lower(`destDir`),
-        FfiConverterTypeSyncMode.lower(`mode`),_status)
+        FfiConverterTypeSyncMode.lower(`mode`),
+        FfiConverterSequenceString.lower(`exclusions`),_status)
 }
     }
     )
@@ -3289,9 +3628,13 @@ open class SyncEngine: Disposable, AutoCloseable, SyncEngineInterface
      * returns a result with `cancelled == true` (not an error): the
      * checkpoint does not advance and partial transfers stay resumable
      * in staging. Refused with `LeaseHeld` while another sync holds
-     * the destination lease.
+     * the destination lease. `exclusions` behave as in
+     * [`SyncEngine::plan_directories`].
+     *
+     * Breaking change: `exclusions` was added after `mode`; bindings
+     * are regenerated and no app consumed the old signature yet.
      */
-    @Throws(SyncException::class)override fun `syncDirectoriesWithProgress`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode, `listener`: SyncProgressListener?, `cancelHandle`: SyncCancelHandle?): SyncResult {
+    @Throws(SyncException::class)override fun `syncDirectoriesWithProgress`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode, `exclusions`: List<kotlin.String>, `listener`: SyncProgressListener?, `cancelHandle`: SyncCancelHandle?): SyncResult {
             return FfiConverterTypeSyncResult.lift(
     callWithHandle {
     uniffiRustCallWithError(SyncException) { _status ->
@@ -3301,8 +3644,29 @@ open class SyncEngine: Disposable, AutoCloseable, SyncEngineInterface
         FfiConverterString.lower(`sourceDir`),
         FfiConverterString.lower(`destDir`),
         FfiConverterTypeSyncMode.lower(`mode`),
+        FfiConverterSequenceString.lower(`exclusions`),
         FfiConverterOptionalTypeSyncProgressListener.lower(`listener`),
         FfiConverterOptionalTypeSyncCancelHandle.lower(`cancelHandle`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Recorded sync runs for a destination/library, newest first.
+     * Empty when no history exists yet; unreadable or corrupt
+     * records are skipped, as in the Python reference.
+     */
+    @Throws(SyncException::class)override fun `syncHistory`(`destination`: kotlin.String): List<HistoryRecord> {
+            return FfiConverterSequenceTypeHistoryRecord.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_method_syncengine_sync_history(
+        it,
+        
+        FfiConverterString.lower(`destination`),_status)
 }
     }
     )
@@ -3451,6 +3815,70 @@ public object FfiConverterTypeConflictInfo: FfiConverterRustBuffer<ConflictInfo>
             FfiConverterString.write(value.`originalPath`, buf)
             FfiConverterString.write(value.`conflictCopy`, buf)
             FfiConverterString.write(value.`stamp`, buf)
+    }
+}
+
+
+
+/**
+ * A known peer device and its trust status (see `network.rs` device
+ * registry). Token material is never exposed: the registry stores
+ * only a salted hash, and neither it nor the salt crosses the FFI.
+ * `trust` is `"trusted"` / `"pending"` / `"revoked"`.
+ */
+data class Device (
+    var `id`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    , 
+    var `platform`: kotlin.String
+    , 
+    var `trust`: kotlin.String
+    , 
+    var `createdAt`: kotlin.String
+    , 
+    var `lastSeenAt`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDevice: FfiConverterRustBuffer<Device> {
+    override fun read(buf: ByteBuffer): Device {
+        return Device(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Device) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterString.allocationSize(value.`platform`) +
+            FfiConverterString.allocationSize(value.`trust`) +
+            FfiConverterString.allocationSize(value.`createdAt`) +
+            FfiConverterOptionalString.allocationSize(value.`lastSeenAt`)
+    )
+
+    override fun write(value: Device, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterString.write(value.`platform`, buf)
+            FfiConverterString.write(value.`trust`, buf)
+            FfiConverterString.write(value.`createdAt`, buf)
+            FfiConverterOptionalString.write(value.`lastSeenAt`, buf)
     }
 }
 
@@ -3606,6 +4034,97 @@ public object FfiConverterTypeFileEntry: FfiConverterRustBuffer<FileEntry> {
             FfiConverterULong.write(value.`size`, buf)
             FfiConverterDouble.write(value.`mtime`, buf)
             FfiConverterString.write(value.`hash`, buf)
+    }
+}
+
+
+
+/**
+ * One recorded sync run from a destination's history (see
+ * `sync.rs::load_history`). `mode` is the CLI name (`backup` /
+ * `mirror` / `two-way`) as stored; `counts` keys are result status
+ * names (`applied`/`unchanged`/`conflict`/`failed`/`cancelled`).
+ * The per-action detail stored in the history file is not exposed;
+ * callers needing it read the file under the metadata root.
+ */
+data class HistoryRecord (
+    var `transactionId`: kotlin.String
+    , 
+    var `mode`: kotlin.String
+    , 
+    var `source`: kotlin.String
+    , 
+    var `destination`: kotlin.String
+    , 
+    var `startedAt`: kotlin.String
+    , 
+    var `finishedAt`: kotlin.String
+    , 
+    var `success`: kotlin.Boolean
+    , 
+    var `cancelled`: kotlin.Boolean
+    , 
+    var `counts`: Map<kotlin.String, kotlin.ULong>
+    , 
+    var `checkpointUpdated`: kotlin.Boolean
+    , 
+    var `recoveredJournals`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHistoryRecord: FfiConverterRustBuffer<HistoryRecord> {
+    override fun read(buf: ByteBuffer): HistoryRecord {
+        return HistoryRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterMapStringULong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: HistoryRecord) = (
+            FfiConverterString.allocationSize(value.`transactionId`) +
+            FfiConverterString.allocationSize(value.`mode`) +
+            FfiConverterString.allocationSize(value.`source`) +
+            FfiConverterString.allocationSize(value.`destination`) +
+            FfiConverterString.allocationSize(value.`startedAt`) +
+            FfiConverterString.allocationSize(value.`finishedAt`) +
+            FfiConverterBoolean.allocationSize(value.`success`) +
+            FfiConverterBoolean.allocationSize(value.`cancelled`) +
+            FfiConverterMapStringULong.allocationSize(value.`counts`) +
+            FfiConverterBoolean.allocationSize(value.`checkpointUpdated`) +
+            FfiConverterSequenceString.allocationSize(value.`recoveredJournals`)
+    )
+
+    override fun write(value: HistoryRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`transactionId`, buf)
+            FfiConverterString.write(value.`mode`, buf)
+            FfiConverterString.write(value.`source`, buf)
+            FfiConverterString.write(value.`destination`, buf)
+            FfiConverterString.write(value.`startedAt`, buf)
+            FfiConverterString.write(value.`finishedAt`, buf)
+            FfiConverterBoolean.write(value.`success`, buf)
+            FfiConverterBoolean.write(value.`cancelled`, buf)
+            FfiConverterMapStringULong.write(value.`counts`, buf)
+            FfiConverterBoolean.write(value.`checkpointUpdated`, buf)
+            FfiConverterSequenceString.write(value.`recoveredJournals`, buf)
     }
 }
 
@@ -4047,6 +4566,69 @@ public object FfiConverterTypePeerConnectionConfig: FfiConverterRustBuffer<PeerC
 
 
 /**
+ * Client-side credentials issued at pairing, as persisted in the
+ * state directory's `peers.json` (see [`save_peer_credentials`]).
+ * `server_name` is empty when the server did not report one.
+ */
+data class PeerCredentials (
+    var `host`: kotlin.String
+    , 
+    var `port`: kotlin.UShort
+    , 
+    var `deviceId`: kotlin.String
+    , 
+    var `token`: kotlin.String
+    , 
+    var `serverName`: kotlin.String
+    , 
+    var `pairedAt`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePeerCredentials: FfiConverterRustBuffer<PeerCredentials> {
+    override fun read(buf: ByteBuffer): PeerCredentials {
+        return PeerCredentials(
+            FfiConverterString.read(buf),
+            FfiConverterUShort.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PeerCredentials) = (
+            FfiConverterString.allocationSize(value.`host`) +
+            FfiConverterUShort.allocationSize(value.`port`) +
+            FfiConverterString.allocationSize(value.`deviceId`) +
+            FfiConverterString.allocationSize(value.`token`) +
+            FfiConverterString.allocationSize(value.`serverName`) +
+            FfiConverterString.allocationSize(value.`pairedAt`)
+    )
+
+    override fun write(value: PeerCredentials, buf: ByteBuffer) {
+            FfiConverterString.write(value.`host`, buf)
+            FfiConverterUShort.write(value.`port`, buf)
+            FfiConverterString.write(value.`deviceId`, buf)
+            FfiConverterString.write(value.`token`, buf)
+            FfiConverterString.write(value.`serverName`, buf)
+            FfiConverterString.write(value.`pairedAt`, buf)
+    }
+}
+
+
+
+/**
  * Completion report of a peer sync. `success` is the server's
  * checkpoint gate: true only when nothing failed and no conflict is
  * unresolved.
@@ -4243,6 +4825,12 @@ data class QueueJob (
     var `finishedAt`: kotlin.String?
     , 
     var `detail`: kotlin.String
+    , 
+    /**
+     * Result counts per status name once the job has run; `None`
+     * while queued/running/cancelled before execution.
+     */
+    var `counts`: Map<kotlin.String, kotlin.ULong>?
     
 ){
     
@@ -4271,6 +4859,7 @@ public object FfiConverterTypeQueueJob: FfiConverterRustBuffer<QueueJob> {
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterString.read(buf),
+            FfiConverterOptionalMapStringULong.read(buf),
         )
     }
 
@@ -4286,7 +4875,8 @@ public object FfiConverterTypeQueueJob: FfiConverterRustBuffer<QueueJob> {
             FfiConverterString.allocationSize(value.`createdAt`) +
             FfiConverterOptionalString.allocationSize(value.`startedAt`) +
             FfiConverterOptionalString.allocationSize(value.`finishedAt`) +
-            FfiConverterString.allocationSize(value.`detail`)
+            FfiConverterString.allocationSize(value.`detail`) +
+            FfiConverterOptionalMapStringULong.allocationSize(value.`counts`)
     )
 
     override fun write(value: QueueJob, buf: ByteBuffer) {
@@ -4302,6 +4892,7 @@ public object FfiConverterTypeQueueJob: FfiConverterRustBuffer<QueueJob> {
             FfiConverterOptionalString.write(value.`startedAt`, buf)
             FfiConverterOptionalString.write(value.`finishedAt`, buf)
             FfiConverterString.write(value.`detail`, buf)
+            FfiConverterOptionalMapStringULong.write(value.`counts`, buf)
     }
 }
 
@@ -4579,6 +5170,12 @@ data class SyncPlan (
     var `destRoot`: kotlin.String
     , 
     var `actions`: List<PlanAction>
+    , 
+    /**
+     * Count of actions per kind name (`add`/`update`/`delete`/
+     * `unchanged`/`conflict`); every kind is present, even at 0.
+     */
+    var `counts`: Map<kotlin.String, kotlin.ULong>
     
 ){
     
@@ -4599,6 +5196,7 @@ public object FfiConverterTypeSyncPlan: FfiConverterRustBuffer<SyncPlan> {
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterSequenceTypePlanAction.read(buf),
+            FfiConverterMapStringULong.read(buf),
         )
     }
 
@@ -4606,7 +5204,8 @@ public object FfiConverterTypeSyncPlan: FfiConverterRustBuffer<SyncPlan> {
             FfiConverterTypeSyncMode.allocationSize(value.`mode`) +
             FfiConverterString.allocationSize(value.`sourceRoot`) +
             FfiConverterString.allocationSize(value.`destRoot`) +
-            FfiConverterSequenceTypePlanAction.allocationSize(value.`actions`)
+            FfiConverterSequenceTypePlanAction.allocationSize(value.`actions`) +
+            FfiConverterMapStringULong.allocationSize(value.`counts`)
     )
 
     override fun write(value: SyncPlan, buf: ByteBuffer) {
@@ -4614,6 +5213,7 @@ public object FfiConverterTypeSyncPlan: FfiConverterRustBuffer<SyncPlan> {
             FfiConverterString.write(value.`sourceRoot`, buf)
             FfiConverterString.write(value.`destRoot`, buf)
             FfiConverterSequenceTypePlanAction.write(value.`actions`, buf)
+            FfiConverterMapStringULong.write(value.`counts`, buf)
     }
 }
 
@@ -4698,6 +5298,13 @@ data class SyncResult (
     , 
     var `results`: List<ActionResult>
     , 
+    /**
+     * Count of results per status name (`applied`/`unchanged`/
+     * `conflict`/`failed`/`cancelled`); every status is present,
+     * even at 0.
+     */
+    var `counts`: Map<kotlin.String, kotlin.ULong>
+    , 
     var `checkpointPath`: kotlin.String?
     , 
     var `journalPath`: kotlin.String?
@@ -4744,6 +5351,7 @@ public object FfiConverterTypeSyncResult: FfiConverterRustBuffer<SyncResult> {
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterSequenceTypeActionResult.read(buf),
+            FfiConverterMapStringULong.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
@@ -4761,6 +5369,7 @@ public object FfiConverterTypeSyncResult: FfiConverterRustBuffer<SyncResult> {
             FfiConverterString.allocationSize(value.`startedAt`) +
             FfiConverterString.allocationSize(value.`finishedAt`) +
             FfiConverterSequenceTypeActionResult.allocationSize(value.`results`) +
+            FfiConverterMapStringULong.allocationSize(value.`counts`) +
             FfiConverterOptionalString.allocationSize(value.`checkpointPath`) +
             FfiConverterOptionalString.allocationSize(value.`journalPath`) +
             FfiConverterOptionalString.allocationSize(value.`historyPath`) +
@@ -4777,6 +5386,7 @@ public object FfiConverterTypeSyncResult: FfiConverterRustBuffer<SyncResult> {
             FfiConverterString.write(value.`startedAt`, buf)
             FfiConverterString.write(value.`finishedAt`, buf)
             FfiConverterSequenceTypeActionResult.write(value.`results`, buf)
+            FfiConverterMapStringULong.write(value.`counts`, buf)
             FfiConverterOptionalString.write(value.`checkpointPath`, buf)
             FfiConverterOptionalString.write(value.`journalPath`, buf)
             FfiConverterOptionalString.write(value.`historyPath`, buf)
@@ -5675,6 +6285,38 @@ public object FfiConverterOptionalTypeLibraryInfo: FfiConverterRustBuffer<Librar
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypePeerCredentials: FfiConverterRustBuffer<PeerCredentials?> {
+    override fun read(buf: ByteBuffer): PeerCredentials? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypePeerCredentials.read(buf)
+    }
+
+    override fun allocationSize(value: PeerCredentials?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypePeerCredentials.allocationSize(value)
+        }
+    }
+
+    override fun write(value: PeerCredentials?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypePeerCredentials.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeRecoveryReport: FfiConverterRustBuffer<RecoveryReport?> {
     override fun read(buf: ByteBuffer): RecoveryReport? {
         if (buf.get().toInt() == 0) {
@@ -5771,6 +6413,38 @@ public object FfiConverterOptionalTypeSyncProgressListener: FfiConverterRustBuff
 /**
  * @suppress
  */
+public object FfiConverterOptionalMapStringULong: FfiConverterRustBuffer<Map<kotlin.String, kotlin.ULong>?> {
+    override fun read(buf: ByteBuffer): Map<kotlin.String, kotlin.ULong>? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterMapStringULong.read(buf)
+    }
+
+    override fun allocationSize(value: Map<kotlin.String, kotlin.ULong>?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterMapStringULong.allocationSize(value)
+        }
+    }
+
+    override fun write(value: Map<kotlin.String, kotlin.ULong>?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterMapStringULong.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.String>> {
     override fun read(buf: ByteBuffer): List<kotlin.String> {
         val len = buf.getInt()
@@ -5855,6 +6529,34 @@ public object FfiConverterSequenceTypeConflictInfo: FfiConverterRustBuffer<List<
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeDevice: FfiConverterRustBuffer<List<Device>> {
+    override fun read(buf: ByteBuffer): List<Device> {
+        val len = buf.getInt()
+        return List<Device>(len) {
+            FfiConverterTypeDevice.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<Device>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeDevice.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<Device>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeDevice.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeDiscoveredPeer: FfiConverterRustBuffer<List<DiscoveredPeer>> {
     override fun read(buf: ByteBuffer): List<DiscoveredPeer> {
         val len = buf.getInt()
@@ -5929,6 +6631,34 @@ public object FfiConverterSequenceTypeFileEntry: FfiConverterRustBuffer<List<Fil
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeFileEntry.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeHistoryRecord: FfiConverterRustBuffer<List<HistoryRecord>> {
+    override fun read(buf: ByteBuffer): List<HistoryRecord> {
+        val len = buf.getInt()
+        return List<HistoryRecord>(len) {
+            FfiConverterTypeHistoryRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<HistoryRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeHistoryRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<HistoryRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeHistoryRecord.write(it, buf)
         }
     }
 }
@@ -6213,6 +6943,25 @@ public object FfiConverterMapStringTypeFileEntry: FfiConverterRustBuffer<Map<kot
     
 
         /**
+         * Load credentials previously saved for `host:port` under
+         * `state_dir`, or `None` when this peer was never paired (or its
+         * entry was removed). Mirrors Python `load_peer_credentials`.
+         */
+    @Throws(PeerSyncException::class) fun `loadPeerCredentials`(`stateDir`: kotlin.String, `host`: kotlin.String, `port`: kotlin.UShort): PeerCredentials? {
+            return FfiConverterOptionalTypePeerCredentials.lift(
+    uniffiRustCallWithError(PeerSyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_func_load_peer_credentials(
+    
+        
+        FfiConverterString.lower(`stateDir`),
+        FfiConverterString.lower(`host`),
+        FfiConverterUShort.lower(`port`),_status)
+}
+    )
+    }
+    
+
+        /**
          * Pair with a peer using the short code it shows. Returns the device
          * id + token to store in the platform key store.
          */
@@ -6224,6 +6973,30 @@ public object FfiConverterMapStringTypeFileEntry: FfiConverterRustBuffer<Map<kot
         
         FfiConverterTypePeerConnectionConfig.lower(`connection`),
         FfiConverterString.lower(`code`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Persist credentials issued at pairing under `state_dir`
+         * (`peers.json`, mode `0600` on Unix, keyed by `host:port`; an
+         * existing entry for the same peer is replaced). Returns the file
+         * path. Native apps should prefer the platform key store; this is
+         * the headless/CLI store, mirroring Python `save_peer_credentials`.
+         */
+    @Throws(PeerSyncException::class) fun `savePeerCredentials`(`stateDir`: kotlin.String, `host`: kotlin.String, `port`: kotlin.UShort, `deviceId`: kotlin.String, `token`: kotlin.String, `serverName`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(PeerSyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_func_save_peer_credentials(
+    
+        
+        FfiConverterString.lower(`stateDir`),
+        FfiConverterString.lower(`host`),
+        FfiConverterUShort.lower(`port`),
+        FfiConverterString.lower(`deviceId`),
+        FfiConverterString.lower(`token`),
+        FfiConverterString.lower(`serverName`),_status)
 }
     )
     }

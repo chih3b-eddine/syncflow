@@ -7,7 +7,7 @@ auto-update behaves. The packaging entry point is
 ## Versioning: one source of truth
 
 The repo-root **`VERSION`** file holds the version (currently `0.2.0` —
-the Python engine was already at 0.2.0 while the Rust crate and macOS
+the Python CLI was already at 0.2.0 while the Rust crate and macOS
 app said 0.1.0, so everything was reconciled *up* to 0.2.0 rather than
 downgrading the Python package).
 
@@ -19,7 +19,7 @@ Every consumer derives from `VERSION`:
 
 | Consumer | Mechanism |
 |---|---|
-| Python package | `syncflow_engine/_version.py` reads `../../VERSION` in a checkout; installed/zipapp builds use a generated fallback constant. `pyproject.toml` uses setuptools' dynamic `file` version. `syncflow --version` prints it. |
+| Python package | `syncflow_engine/_version.py` reads `../../VERSION` in a checkout; installed builds use a generated fallback constant (the release tarball ships `VERSION` beside the package, so it reads that). `pyproject.toml` uses setuptools' dynamic `file` version. `syncflow --version` prints it. |
 | Rust crate | `crates/sync-engine/build.rs` reads `../../VERSION` and exposes it as `sync_engine::VERSION` (falling back to the Cargo.toml version outside the repo). Cargo.toml's literal `version` is synced. |
 | macOS app | SwiftPM can't read files outside the package at build time, so `apps/macos/Sources/SyncFlow/Version.swift` (`SyncFlowVersion.current`) is a checked-in generated copy; the `Info.plist` template's `CFBundleShortVersionString` is synced too. |
 | Release workflow | Fails if the pushed tag is not exactly `v` + `VERSION`, or if any checked-in copy has drifted. |
@@ -48,7 +48,7 @@ python3 scripts/sync-version.py --check   # verify only (CI/packaging)
    git push origin main vX.Y.Z
    ```
    The tag push runs the Release workflow, which verifies
-   tag == `v` + `VERSION`, runs the Python tests, builds all artifacts,
+   tag == `v` + `VERSION`, runs the Python CLI tests (building/staging the Rust engine first), builds all artifacts,
    generates `SHA256SUMS` and release notes, and publishes a GitHub
    release via `softprops/action-gh-release`.
    (A manual *Run workflow* with `dry_run` unchecked also publishes,
@@ -75,20 +75,33 @@ Asset names embed the version; `SHA256SUMS` covers every asset.
 
 | Asset | Contents |
 |---|---|
-| `syncflow-vX.Y.Z-python.pyz` | Python zipapp (stdlib-only, platform-independent). Run with `python3 syncflow-vX.Y.Z-python.pyz …` or make it executable. This is the asset `syncflow update` stages. |
-| `syncflow-vX.Y.Z-python.tar.gz` | Python source tarball (`syncflow_engine/`, `pyproject.toml`, `VERSION`). |
-| `syncflow-vX.Y.Z-rust-<target>.tar.gz` | Rust engine staticlib + cdylib plus the checked-in Swift/Kotlin UniFFI bindings, for `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu`, `x86_64-pc-windows-msvc`. |
-| `syncflow-vX.Y.Z-macos-<arch>-unsigned.tar.gz` | macOS app executable (`arm64`, `x86_64`), **unsigned** — see below. |
+| `syncflow-vX.Y.Z-python-macos-arm64.tar.gz` | Python CLI for macOS arm64: a thin wrapper over the Rust engine ([ADR 0003](adr/0003-rust-source-of-truth.md)), bundling the compiled native library (`syncflow_engine/native/libsync_engine.dylib`) and its UniFFI bindings, plus `VERSION`, `README.md`/`README.txt`, and an executable `syncflow` launcher. Extract and run `./syncflow …` from the extracted `syncflow-X.Y.Z-python-macos-arm64/` directory (needs `python3` ≥ 3.11; symlink the launcher onto PATH if you like, keep the directory together). This is the asset `syncflow update` stages on macOS arm64. |
+| `syncflow-vX.Y.Z-macos-arm64-unsigned.tar.gz` | macOS app executable (arm64), **unsigned** — see below. |
 | `SHA256SUMS` | SHA-256 of every asset above. |
+
+That is the whole release: artifacts are trimmed to what is actually
+used (macOS arm64). There is no platform-independent Python asset any
+more — the CLI wraps a native library, so its tarball is per-platform
+by construction — and no standalone Rust library artifact; the engine
+ships inside the CLI tarball (and, eventually, inside the native
+apps). Building the CLI tarball for another platform locally works
+the same way and names it for that host (e.g.
+`syncflow-vX.Y.Z-python-linux-x86_64.tar.gz` on Linux x86_64), but
+only the macOS arm64 build is published.
 
 Build the same artifacts locally (current platform) with:
 
 ```sh
-python3 scripts/package-release.py            # python + rust (host) into dist/
+python3 scripts/package-release.py            # python CLI tarball for this host, into dist/
 python3 scripts/package-release.py --only python
-python3 scripts/package-release.py --only rust --rust-target x86_64-unknown-linux-gnu
 python3 scripts/package-release.py --only macos-app --macos-arch arm64  # macOS only
 ```
+
+Packaging the Python CLI builds the Rust engine fresh
+(`cargo build --release`, host platform; `cargo` must be on PATH) and
+stages the cdylib + checked-in Python bindings into a temporary tree —
+it does not rely on, or modify, whatever
+`scripts/build-python-cli.py` last staged in the checkout.
 
 `dist/` is gitignored.
 
@@ -108,8 +121,7 @@ Proper distribution needs, in order:
    `xcrun stapler staple`, and only then dropping `-unsigned` from the
    asset name.
 
-The same gap applies elsewhere: the Windows library is unsigned, and
-there is no Sparkle-style signed update feed — updates are verified by
+There is also no Sparkle-style signed update feed — updates are verified by
 SHA-256 against `SHA256SUMS` from the same release, which protects
 against corruption and partial downloads, not against a compromised
 GitHub account. Treat release publishing credentials accordingly.
@@ -125,13 +137,17 @@ syncflow check-update [--json]   # report current vs latest
 syncflow update [--dest DIR] [--yes] [--force]
 ```
 
-`update` asks for confirmation (unless `--yes`), downloads the
-`-python.pyz` asset and `SHA256SUMS`, verifies the SHA-256, and stages
-the file in `./syncflow-<version>/` (or `--dest`) with printed install
-instructions. It never replaces the running copy. If the release has no
-zipapp or no `SHA256SUMS`, or the checksum mismatches, it refuses and
-discards the download. Offline / API errors are reported plainly with
-exit code 2.
+`update` asks for confirmation (unless `--yes`), downloads the Python
+CLI tarball matching the current platform (e.g.
+`-python-macos-arm64.tar.gz` on macOS arm64) and `SHA256SUMS`,
+verifies the SHA-256, and stages the tarball in
+`./syncflow-<version>/` (or `--dest`) with printed install
+instructions (extract it, run `./syncflow` from the extracted
+directory, point your PATH/symlink at the new launcher). It never
+replaces the running copy. If the release has no asset for this
+platform or no `SHA256SUMS`, or the checksum mismatches, it refuses
+and discards the download. Offline / API errors are reported plainly
+with exit code 2.
 
 **macOS app**
 

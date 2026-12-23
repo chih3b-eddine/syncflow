@@ -16,7 +16,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import platform as _platform
 import re
+import sys
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
@@ -33,10 +35,60 @@ USER_AGENT = f"syncflow/{__version__} (+https://github.com/{GITHUB_REPO})"
 DEFAULT_TIMEOUT = 10.0
 
 # Release asset naming, shared with scripts/package-release.py and
-# .github/workflows/release.yml. The Python zipapp is platform
-# independent, so it is the asset `syncflow update` stages.
-PYTHON_ASSET_SUFFIX = "-python.pyz"
+# .github/workflows/release.yml. The Python CLI wraps the Rust engine's
+# native library (docs/adr/0003-rust-source-of-truth.md), so its
+# tarball is per-platform: `syncflow update` stages the asset matching
+# the platform it is running on (e.g. `-python-macos-arm64.tar.gz`).
+PYTHON_ASSET_SUFFIX_TEMPLATE = "-python-{platform}.tar.gz"
 CHECKSUMS_ASSET = "SHA256SUMS"
+
+
+def current_platform() -> Optional[str]:
+    """Release platform label for this machine, e.g. ``macos-arm64``.
+
+    Must agree with ``scripts/package-release.py``'s ``host_platform``.
+    Returns None on a platform with no release-asset naming, so update
+    staging can refuse plainly instead of guessing an asset.
+    """
+    machine = _platform.machine().lower()
+    arch = {"x86_64": "x86_64", "amd64": "x86_64",
+            "arm64": "arm64", "aarch64": "arm64"}.get(machine)
+    if arch is None:
+        return None
+    if sys.platform == "darwin":
+        return f"macos-{arch}"
+    if sys.platform.startswith("linux"):
+        return f"linux-{arch}"
+    if sys.platform.startswith("win"):
+        return f"windows-{arch}"
+    return None
+
+
+def python_asset_suffix(platform_label: Optional[str] = None) -> str:
+    """Asset-name suffix for ``platform_label`` (default: this machine)."""
+    label = platform_label if platform_label is not None \
+        else current_platform()
+    if label is None:
+        raise UpdateError(
+            "no SyncFlow Python CLI release asset is published for "
+            f"this platform ({sys.platform}/{_platform.machine()}); "
+            "download manually from GitHub or build from source "
+            "(scripts/build-python-cli.py)")
+    return PYTHON_ASSET_SUFFIX_TEMPLATE.format(platform=label)
+
+
+def extracted_dir_name(asset_name: str) -> str:
+    """Top-level directory inside a Python CLI tarball asset.
+
+    ``syncflow-v0.3.0-python-macos-arm64.tar.gz`` extracts to
+    ``syncflow-0.3.0-python-macos-arm64/`` (see package-release.py).
+    """
+    name = Path(asset_name).name
+    if name.endswith(".tar.gz"):
+        name = name[:-len(".tar.gz")]
+    if name.startswith("syncflow-v"):
+        name = "syncflow-" + name[len("syncflow-v"):]
+    return name
 
 Opener = Callable[..., object]  # urllib.request.urlopen-compatible
 
@@ -142,9 +194,17 @@ class Release:
                 return asset
         return None
 
-    def python_asset(self) -> Optional[ReleaseAsset]:
+    def python_asset(
+        self, platform_label: Optional[str] = None,
+    ) -> Optional[ReleaseAsset]:
+        """The Python CLI tarball for ``platform_label`` (default: here).
+
+        Raises UpdateError when this machine has no known platform
+        label and none was given.
+        """
+        suffix = python_asset_suffix(platform_label)
         for asset in self.assets:
-            if asset.name.endswith(PYTHON_ASSET_SUFFIX):
+            if asset.name.endswith(suffix):
                 return asset
         return None
 
@@ -271,19 +331,25 @@ def stage_update(
     dest_dir: Path,
     timeout: float = 60.0,
     opener: Opener = urllib.request.urlopen,
+    platform_label: Optional[str] = None,
 ) -> Path:
-    """Download the Python zipapp asset into ``dest_dir`` and verify it.
+    """Download this platform's Python CLI tarball and verify it.
 
-    The download is verified against the release's ``SHA256SUMS`` asset;
-    on any mismatch the staged file is removed and UpdateError raised.
-    Returns the staged file path. Installing it (replacing the copy you
-    run) is left to the user — see the instructions the CLI prints.
+    The asset matching ``platform_label`` (default: the running
+    machine, e.g. ``macos-arm64``) is downloaded into ``dest_dir`` and
+    verified against the release's ``SHA256SUMS`` asset; on any
+    mismatch the staged file is removed and UpdateError raised.
+    Returns the staged tarball path. Extracting/installing it is left
+    to the user — see the instructions the CLI prints; SyncFlow never
+    replaces the copy that is running.
     """
-    asset = release.python_asset()
+    suffix = python_asset_suffix(platform_label)
+    asset = release.python_asset(platform_label)
     if asset is None:
         raise UpdateError(
-            f"release {release.tag} has no *{PYTHON_ASSET_SUFFIX} asset; "
-            f"download manually from {release.html_url or 'GitHub'}"
+            f"release {release.tag} has no *{suffix} asset for this "
+            f"platform; download manually from "
+            f"{release.html_url or 'GitHub'}"
         )
     sums_asset = release.asset_named(CHECKSUMS_ASSET)
     if sums_asset is None:

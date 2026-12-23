@@ -209,18 +209,40 @@ pub fn load_checkpoint(
 /// Dry-run: scan both sides and classify, without modifying anything.
 /// A destination that does not exist yet plans as empty; sync creates it.
 pub fn plan_directories(source_dir: &Path, dest_dir: &Path, mode: SyncMode) -> Result<SyncPlan> {
+    plan_directories_with_exclusions(source_dir, dest_dir, mode, &[])
+}
+
+/// [`plan_directories`] with exclusion globs, matching the filtering
+/// [`sync_directories_with_control`] applies via
+/// [`SyncOptions::exclusions`]: excluded paths are invisible to
+/// planning on both sides (and in the checkpoint), so a mirror plan
+/// never proposes deleting an excluded destination file. This is the
+/// plan a caller must show for mirror confirmation when the sync that
+/// follows will run with the same exclusions.
+pub fn plan_directories_with_exclusions(
+    source_dir: &Path,
+    dest_dir: &Path,
+    mode: SyncMode,
+    exclusions: &[String],
+) -> Result<SyncPlan> {
     let source = LocalEndpoint::new(source_dir)?;
     let dest = LocalEndpoint::new(dest_dir)?;
     validate_roots(&source, &dest)?;
     let checkpoint = load_checkpoint(&dest.metadata_root()?, &source.root, &dest.root, mode)?;
+    let checkpoint = checkpoint.map(|entries| {
+        entries
+            .into_iter()
+            .filter(|(path, _)| !crate::network::is_excluded(path, exclusions))
+            .collect()
+    });
     let dest_manifest = if dest.root.is_dir() {
         dest.scan()?
     } else {
         Manifest::new(util::path_string(&dest.root))
     };
     Ok(build_plan(
-        &source.scan()?,
-        &dest_manifest,
+        &crate::network::apply_exclusions(&source.scan()?, exclusions),
+        &crate::network::apply_exclusions(&dest_manifest, exclusions),
         mode,
         checkpoint.as_ref(),
     ))

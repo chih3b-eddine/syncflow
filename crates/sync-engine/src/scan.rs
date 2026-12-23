@@ -16,7 +16,14 @@ use crate::model::{FileEntry, Manifest};
 use crate::util;
 
 /// Names that are OS noise wherever they appear (plan §9).
-pub const IGNORED_NAMES: [&str; 4] = [".DS_Store", ".Spotlight-V100", ".Trashes", ".fseventsd"];
+pub const IGNORED_NAMES: [&str; 6] = [
+    ".DS_Store",
+    ".Spotlight-V100",
+    ".Trashes",
+    ".fseventsd",
+    "Thumbs.db",
+    "desktop.ini",
+];
 
 /// Metadata directory names at a scanned root that are never user data:
 /// `SyncFlow` for a portable library (plan §6.2), `.syncflow` for the
@@ -118,6 +125,8 @@ mod tests {
         assert!(is_ignored_name(".Spotlight-V100"));
         assert!(is_ignored_name(".Trashes"));
         assert!(is_ignored_name(".fseventsd"));
+        assert!(is_ignored_name("Thumbs.db"));
+        assert!(is_ignored_name("desktop.ini"));
         assert!(!is_ignored_name("photo.jpg"));
         assert!(!is_ignored_name(".hidden"));
         assert!(!is_ignored_name("SyncFlow"));

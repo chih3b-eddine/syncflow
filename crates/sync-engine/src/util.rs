@@ -83,13 +83,15 @@ struct UtcParts {
     hour: u32,
     minute: u32,
     second: u32,
+    millis: u32,
 }
 
 fn utc_now_parts() -> UtcParts {
-    let secs = SystemTime::now()
+    let since_epoch = SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .unwrap_or(Duration::ZERO)
-        .as_secs() as i64;
+        .unwrap_or(Duration::ZERO);
+    let secs = since_epoch.as_secs() as i64;
+    let millis = since_epoch.subsec_millis();
     let days = secs.div_euclid(86_400);
     let secs_of_day = secs.rem_euclid(86_400);
     // Civil-from-days algorithm (Howard Hinnant's public-domain formulas),
@@ -115,6 +117,7 @@ fn utc_now_parts() -> UtcParts {
         hour: (secs_of_day / 3600) as u32,
         minute: ((secs_of_day % 3600) / 60) as u32,
         second: (secs_of_day % 60) as u32,
+        millis,
     }
 }
 
@@ -137,12 +140,15 @@ pub fn utc_now_iso() -> String {
     )
 }
 
-/// Filesystem-safe UTC timestamp slug, e.g. `20261222T043000Z`.
+/// Filesystem-safe UTC timestamp slug with milliseconds, e.g.
+/// `20261222T043000.123Z`. Millisecond precision keeps stamp-named
+/// journal/history/version directories chronologically sortable even
+/// for runs within the same second.
 pub fn timestamp_slug() -> String {
     let p = utc_now_parts();
     format!(
-        "{:04}{:02}{:02}T{:02}{:02}{:02}Z",
-        p.year, p.month, p.day, p.hour, p.minute, p.second
+        "{:04}{:02}{:02}T{:02}{:02}{:02}.{:03}Z",
+        p.year, p.month, p.day, p.hour, p.minute, p.second, p.millis
     )
 }
 
@@ -284,7 +290,7 @@ mod tests {
         assert_eq!(iso.len(), 25);
         assert!(iso.ends_with("+00:00"));
         let slug = timestamp_slug();
-        assert_eq!(slug.len(), 16);
+        assert_eq!(slug.len(), 20);
         assert!(slug.ends_with('Z'));
     }
 

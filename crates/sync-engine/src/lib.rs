@@ -133,8 +133,9 @@ pub use scan::{is_ignored_name, scan_directory, IGNORED_NAMES, ROOT_METADATA_DIR
 pub use search::{search_directory, search_manifest, SearchFilters};
 pub use storage::{format_bytes, storage_info, StorageInfo};
 pub use sync::{
-    load_checkpoint, load_history, metadata_root_for, plan_directories, recover_destination,
-    sync_directories, sync_directories_with_chunk_size, sync_directories_with_control, SyncOptions,
+    load_checkpoint, load_history, metadata_root_for, plan_directories,
+    plan_directories_with_exclusions, recover_destination, sync_directories,
+    sync_directories_with_chunk_size, sync_directories_with_control, SyncOptions,
     CHECKPOINT_SCHEMA_VERSION, PLAIN_METADATA_DIR_NAME,
 };
 pub use transfer::{

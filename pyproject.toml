@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "syncflow-engine"
 dynamic = ["version"]
-description = "SyncFlow headless prototype: portable library, manifests, and verified resumable sync between directories"
+description = "SyncFlow CLI: thin Python wrapper over the Rust sync engine (UniFFI bindings + native library) for portable-library, verified resumable sync between directories and peers"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = []
@@ -14,7 +14,20 @@ dependencies = []
 syncflow = "syncflow_engine.cli:main"
 
 [tool.setuptools]
-packages = ["syncflow_engine"]
+# _bindings holds the staged UniFFI bindings (syncflow.py, placed by
+# scripts/build-python-cli.py); its checked-in __init__.py keeps the
+# package present before staging so --version-only installs build.
+packages = ["syncflow_engine", "syncflow_engine._bindings"]
+
+# The staged native library ships as package data when present (see
+# scripts/build-python-cli.py); the globs simply match nothing in an
+# unstaged checkout, where engine commands report the missing library.
+[tool.setuptools.package-data]
+syncflow_engine = [
+    "native/libsync_engine.so",
+    "native/libsync_engine.dylib",
+    "native/sync_engine.dll",
+]
 
 # Version comes from the repo-root VERSION file (single source of
 # truth, docs/releasing.md) via setuptools dynamic file version.

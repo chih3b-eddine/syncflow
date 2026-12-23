@@ -1117,7 +1117,7 @@ public func FfiConverterTypeSyncCancelHandle_lift(_ handle: UInt64) throws -> Sy
 
 
 /**
- * The engine facade exposed to Swift/Kotlin. Stateless: each call is one
+ * The engine facade exposed to Swift/Kotlin/Python. Stateless: each call is one
  * scan/plan/sync operation against local directories, mirroring the free
  * functions in this crate.
  */
@@ -1126,6 +1126,15 @@ public protocol SyncEngineProtocol: AnyObject, Sendable {
     func cancelQueueJob(stateDir: String, jobId: String) throws  -> QueueJob
     
     func createRelationship(stateDir: String, name: String, source: String, destination: String, mode: SyncMode, exclusions: [String], schedule: String?) throws  -> Relationship
+    
+    /**
+     * The default device-local state directory: `$SYNCFLOW_HOME`
+     * when set (a leading `~/` is expanded), else `~/.syncflow`.
+     * Created if needed, like Python `state.default_state_dir`.
+     * Callers with an explicit `--state-dir` override pass that
+     * path to the other state-directory calls instead.
+     */
+    func defaultStateDir() throws  -> String
     
     func deleteRelationship(stateDir: String, idOrName: String) throws  -> Relationship
     
@@ -1136,6 +1145,13 @@ public protocol SyncEngineProtocol: AnyObject, Sendable {
     func findExactDuplicates(manifest: Manifest)  -> [DuplicateGroup]
     
     func findNameCollisions(manifest: Manifest)  -> [NameCollision]
+    
+    /**
+     * Look up one relationship by exact id, unique id prefix, or
+     * name — e.g. to read mode/source/destination/exclusions for
+     * mirror confirmation before `run_relationship`.
+     */
+    func getRelationship(stateDir: String, idOrName: String) throws  -> Relationship
     
     func hashFile(path: String) throws  -> String
     
@@ -1148,6 +1164,12 @@ public protocol SyncEngineProtocol: AnyObject, Sendable {
     
     func listConflicts(directory: String) throws  -> [ConflictInfo]
     
+    /**
+     * All registered devices in the state directory's registry.
+     * Token hashes/salts are never exposed (see [`Device`]).
+     */
+    func listDevices(stateDir: String) throws  -> [Device]
+    
     func listQueueJobs(stateDir: String) throws  -> [QueueJob]
     
     func listRelationships(stateDir: String) throws  -> [Relationship]
@@ -1158,9 +1180,29 @@ public protocol SyncEngineProtocol: AnyObject, Sendable {
     func parseSyncMode(value: String) throws  -> SyncMode
     
     /**
-     * Dry-run classification; modifies nothing.
+     * Pause a queue job. Pause/resume are in-process controls: they
+     * act only on a queue running in this same process (library
+     * use), exactly like the Python `TransferQueue.pause`. This
+     * stateless call therefore mirrors the Python CLI: it reports
+     * the job's state unchanged (a queued job stays queued; a job
+     * persisted as `running`/`paused` by a dead process is re-queued
+     * on load) rather than pausing a sync owned by another process.
+     * Use [`SyncCancelHandle::pause`] to pause a sync this process
+     * is running via `sync_directories_with_progress`.
      */
-    func planDirectories(sourceDir: String, destDir: String, mode: SyncMode) throws  -> SyncPlan
+    func pauseQueueJob(stateDir: String, jobId: String) throws  -> QueueJob
+    
+    /**
+     * Dry-run classification; modifies nothing. `exclusions` are
+     * fnmatch globs (path or basename match): matching paths are
+     * invisible to planning on both sides, so a mirror plan never
+     * proposes deleting an excluded destination file. Pass the same
+     * exclusions the following sync will use (mirror confirmation).
+     *
+     * Breaking change: `exclusions` was added after `mode`; bindings
+     * are regenerated and no app consumed the old signature yet.
+     */
+    func planDirectories(sourceDir: String, destDir: String, mode: SyncMode, exclusions: [String]) throws  -> SyncPlan
     
     func prunePreserved(directory: String, maxVersionsPerFile: UInt64?, maxAgeDays: Double?, includeTrash: Bool, dryRun: Bool) throws  -> PruneReport
     
@@ -1175,11 +1217,34 @@ public protocol SyncEngineProtocol: AnyObject, Sendable {
     func recoverDestination(destDir: String) throws  -> RecoveryReport
     
     /**
+     * Register a device; trust starts `pending` until it pairs.
+     */
+    func registerDevice(stateDir: String, name: String, platform: String) throws  -> Device
+    
+    /**
+     * Rename a device looked up by exact id, exact name, or unique
+     * id prefix.
+     */
+    func renameDevice(stateDir: String, target: String, name: String) throws  -> Device
+    
+    /**
      * Resolve one conflict copy (`keep-both` / `keep-source` /
      * `keep-destination`); returns the resulting relative path.
      * Nothing is hard-deleted; the decision is recorded in history.
      */
     func resolveConflict(directory: String, conflictCopy: String, resolution: String) throws  -> String
+    
+    /**
+     * Resume a queue job; see [`SyncEngine::pause_queue_job`] for
+     * the in-process-only semantics this mirrors.
+     */
+    func resumeQueueJob(stateDir: String, jobId: String) throws  -> QueueJob
+    
+    /**
+     * Revoke a device's trust and invalidate its pairing token.
+     * The registry record is kept, marked `revoked`.
+     */
+    func revokeDevice(stateDir: String, target: String) throws  -> Device
     
     /**
      * Run every queued job sequentially on the calling thread
@@ -1197,9 +1262,13 @@ public protocol SyncEngineProtocol: AnyObject, Sendable {
     
     /**
      * Execute a sync; the checkpoint advances only on a fully
-     * successful run.
+     * successful run. `exclusions` behave as in
+     * [`SyncEngine::plan_directories`].
+     *
+     * Breaking change: `exclusions` was added after `mode`; bindings
+     * are regenerated and no app consumed the old signature yet.
      */
-    func syncDirectories(sourceDir: String, destDir: String, mode: SyncMode) throws  -> SyncResult
+    func syncDirectories(sourceDir: String, destDir: String, mode: SyncMode, exclusions: [String]) throws  -> SyncResult
     
     /**
      * Execute a sync with progress callbacks and cooperative
@@ -1207,13 +1276,24 @@ public protocol SyncEngineProtocol: AnyObject, Sendable {
      * returns a result with `cancelled == true` (not an error): the
      * checkpoint does not advance and partial transfers stay resumable
      * in staging. Refused with `LeaseHeld` while another sync holds
-     * the destination lease.
+     * the destination lease. `exclusions` behave as in
+     * [`SyncEngine::plan_directories`].
+     *
+     * Breaking change: `exclusions` was added after `mode`; bindings
+     * are regenerated and no app consumed the old signature yet.
      */
-    func syncDirectoriesWithProgress(sourceDir: String, destDir: String, mode: SyncMode, listener: SyncProgressListener?, cancelHandle: SyncCancelHandle?) throws  -> SyncResult
+    func syncDirectoriesWithProgress(sourceDir: String, destDir: String, mode: SyncMode, exclusions: [String], listener: SyncProgressListener?, cancelHandle: SyncCancelHandle?) throws  -> SyncResult
+    
+    /**
+     * Recorded sync runs for a destination/library, newest first.
+     * Empty when no history exists yet; unreadable or corrupt
+     * records are skipped, as in the Python reference.
+     */
+    func syncHistory(destination: String) throws  -> [HistoryRecord]
     
 }
 /**
- * The engine facade exposed to Swift/Kotlin. Stateless: each call is one
+ * The engine facade exposed to Swift/Kotlin/Python. Stateless: each call is one
  * scan/plan/sync operation against local directories, mirroring the free
  * functions in this crate.
  */
@@ -1305,6 +1385,22 @@ open func createRelationship(stateDir: String, name: String, source: String, des
 })
 }
     
+    /**
+     * The default device-local state directory: `$SYNCFLOW_HOME`
+     * when set (a leading `~/` is expanded), else `~/.syncflow`.
+     * Created if needed, like Python `state.default_state_dir`.
+     * Callers with an explicit `--state-dir` override pass that
+     * path to the other state-directory calls instead.
+     */
+open func defaultStateDir()throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_syncengine_default_state_dir(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
 open func deleteRelationship(stateDir: String, idOrName: String)throws  -> Relationship  {
     return try  FfiConverterTypeRelationship_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
         uniffiCallStatus in
@@ -1363,6 +1459,22 @@ open func findNameCollisions(manifest: Manifest) -> [NameCollision]  {
 })
 }
     
+    /**
+     * Look up one relationship by exact id, unique id prefix, or
+     * name — e.g. to read mode/source/destination/exclusions for
+     * mirror confirmation before `run_relationship`.
+     */
+open func getRelationship(stateDir: String, idOrName: String)throws  -> Relationship  {
+    return try  FfiConverterTypeRelationship_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_syncengine_get_relationship(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(idOrName),uniffiCallStatus
+    )
+})
+}
+    
 open func hashFile(path: String)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
         uniffiCallStatus in
@@ -1407,6 +1519,20 @@ open func listConflicts(directory: String)throws  -> [ConflictInfo]  {
 })
 }
     
+    /**
+     * All registered devices in the state directory's registry.
+     * Token hashes/salts are never exposed (see [`Device`]).
+     */
+open func listDevices(stateDir: String)throws  -> [Device]  {
+    return try  FfiConverterSequenceTypeDevice.lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_syncengine_list_devices(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(stateDir),uniffiCallStatus
+    )
+})
+}
+    
 open func listQueueJobs(stateDir: String)throws  -> [QueueJob]  {
     return try  FfiConverterSequenceTypeQueueJob.lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
         uniffiCallStatus in
@@ -1441,16 +1567,46 @@ open func parseSyncMode(value: String)throws  -> SyncMode  {
 }
     
     /**
-     * Dry-run classification; modifies nothing.
+     * Pause a queue job. Pause/resume are in-process controls: they
+     * act only on a queue running in this same process (library
+     * use), exactly like the Python `TransferQueue.pause`. This
+     * stateless call therefore mirrors the Python CLI: it reports
+     * the job's state unchanged (a queued job stays queued; a job
+     * persisted as `running`/`paused` by a dead process is re-queued
+     * on load) rather than pausing a sync owned by another process.
+     * Use [`SyncCancelHandle::pause`] to pause a sync this process
+     * is running via `sync_directories_with_progress`.
      */
-open func planDirectories(sourceDir: String, destDir: String, mode: SyncMode)throws  -> SyncPlan  {
+open func pauseQueueJob(stateDir: String, jobId: String)throws  -> QueueJob  {
+    return try  FfiConverterTypeQueueJob_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_syncengine_pause_queue_job(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(jobId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Dry-run classification; modifies nothing. `exclusions` are
+     * fnmatch globs (path or basename match): matching paths are
+     * invisible to planning on both sides, so a mirror plan never
+     * proposes deleting an excluded destination file. Pass the same
+     * exclusions the following sync will use (mirror confirmation).
+     *
+     * Breaking change: `exclusions` was added after `mode`; bindings
+     * are regenerated and no app consumed the old signature yet.
+     */
+open func planDirectories(sourceDir: String, destDir: String, mode: SyncMode, exclusions: [String])throws  -> SyncPlan  {
     return try  FfiConverterTypeSyncPlan_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
         uniffiCallStatus in
     uniffi_sync_engine_fn_method_syncengine_plan_directories(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(sourceDir),
         FfiConverterString.lower(destDir),
-        FfiConverterTypeSyncMode_lower(mode),uniffiCallStatus
+        FfiConverterTypeSyncMode_lower(mode),
+        FfiConverterSequenceString.lower(exclusions),uniffiCallStatus
     )
 })
 }
@@ -1496,6 +1652,37 @@ open func recoverDestination(destDir: String)throws  -> RecoveryReport  {
 }
     
     /**
+     * Register a device; trust starts `pending` until it pairs.
+     */
+open func registerDevice(stateDir: String, name: String, platform: String)throws  -> Device  {
+    return try  FfiConverterTypeDevice_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_syncengine_register_device(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(name),
+        FfiConverterString.lower(platform),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Rename a device looked up by exact id, exact name, or unique
+     * id prefix.
+     */
+open func renameDevice(stateDir: String, target: String, name: String)throws  -> Device  {
+    return try  FfiConverterTypeDevice_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_syncengine_rename_device(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(target),
+        FfiConverterString.lower(name),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Resolve one conflict copy (`keep-both` / `keep-source` /
      * `keep-destination`); returns the resulting relative path.
      * Nothing is hard-deleted; the decision is recorded in history.
@@ -1508,6 +1695,36 @@ open func resolveConflict(directory: String, conflictCopy: String, resolution: S
         FfiConverterString.lower(directory),
         FfiConverterString.lower(conflictCopy),
         FfiConverterString.lower(resolution),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Resume a queue job; see [`SyncEngine::pause_queue_job`] for
+     * the in-process-only semantics this mirrors.
+     */
+open func resumeQueueJob(stateDir: String, jobId: String)throws  -> QueueJob  {
+    return try  FfiConverterTypeQueueJob_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_syncengine_resume_queue_job(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(jobId),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Revoke a device's trust and invalidate its pairing token.
+     * The registry record is kept, marked `revoked`.
+     */
+open func revokeDevice(stateDir: String, target: String)throws  -> Device  {
+    return try  FfiConverterTypeDevice_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_syncengine_revoke_device(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(target),uniffiCallStatus
     )
 })
 }
@@ -1573,16 +1790,21 @@ open func storageInfo(path: String)throws  -> StorageInfo  {
     
     /**
      * Execute a sync; the checkpoint advances only on a fully
-     * successful run.
+     * successful run. `exclusions` behave as in
+     * [`SyncEngine::plan_directories`].
+     *
+     * Breaking change: `exclusions` was added after `mode`; bindings
+     * are regenerated and no app consumed the old signature yet.
      */
-open func syncDirectories(sourceDir: String, destDir: String, mode: SyncMode)throws  -> SyncResult  {
+open func syncDirectories(sourceDir: String, destDir: String, mode: SyncMode, exclusions: [String])throws  -> SyncResult  {
     return try  FfiConverterTypeSyncResult_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
         uniffiCallStatus in
     uniffi_sync_engine_fn_method_syncengine_sync_directories(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(sourceDir),
         FfiConverterString.lower(destDir),
-        FfiConverterTypeSyncMode_lower(mode),uniffiCallStatus
+        FfiConverterTypeSyncMode_lower(mode),
+        FfiConverterSequenceString.lower(exclusions),uniffiCallStatus
     )
 })
 }
@@ -1593,9 +1815,13 @@ open func syncDirectories(sourceDir: String, destDir: String, mode: SyncMode)thr
      * returns a result with `cancelled == true` (not an error): the
      * checkpoint does not advance and partial transfers stay resumable
      * in staging. Refused with `LeaseHeld` while another sync holds
-     * the destination lease.
+     * the destination lease. `exclusions` behave as in
+     * [`SyncEngine::plan_directories`].
+     *
+     * Breaking change: `exclusions` was added after `mode`; bindings
+     * are regenerated and no app consumed the old signature yet.
      */
-open func syncDirectoriesWithProgress(sourceDir: String, destDir: String, mode: SyncMode, listener: SyncProgressListener?, cancelHandle: SyncCancelHandle?)throws  -> SyncResult  {
+open func syncDirectoriesWithProgress(sourceDir: String, destDir: String, mode: SyncMode, exclusions: [String], listener: SyncProgressListener?, cancelHandle: SyncCancelHandle?)throws  -> SyncResult  {
     return try  FfiConverterTypeSyncResult_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
         uniffiCallStatus in
     uniffi_sync_engine_fn_method_syncengine_sync_directories_with_progress(
@@ -1603,8 +1829,24 @@ open func syncDirectoriesWithProgress(sourceDir: String, destDir: String, mode: 
         FfiConverterString.lower(sourceDir),
         FfiConverterString.lower(destDir),
         FfiConverterTypeSyncMode_lower(mode),
+        FfiConverterSequenceString.lower(exclusions),
         FfiConverterOptionCallbackInterfaceSyncProgressListener.lower(listener),
         FfiConverterOptionTypeSyncCancelHandle.lower(cancelHandle),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Recorded sync runs for a destination/library, newest first.
+     * Empty when no history exists yet; unreadable or corrupt
+     * records are skipped, as in the Python reference.
+     */
+open func syncHistory(destination: String)throws  -> [HistoryRecord]  {
+    return try  FfiConverterSequenceTypeHistoryRecord.lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_syncengine_sync_history(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(destination),uniffiCallStatus
     )
 })
 }
@@ -1788,6 +2030,82 @@ public func FfiConverterTypeConflictInfo_lift(_ buf: RustBuffer) throws -> Confl
 #endif
 @Sendable public func FfiConverterTypeConflictInfo_lower(_ value: ConflictInfo) -> RustBuffer {
     return FfiConverterTypeConflictInfo.lower(value)
+}
+
+
+/**
+ * A known peer device and its trust status (see `network.rs` device
+ * registry). Token material is never exposed: the registry stores
+ * only a salted hash, and neither it nor the salt crosses the FFI.
+ * `trust` is `"trusted"` / `"pending"` / `"revoked"`.
+ */
+public struct Device: Equatable, Hashable {
+    public var id: String
+    public var name: String
+    public var platform: String
+    public var trust: String
+    public var createdAt: String
+    public var lastSeenAt: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, name: String, platform: String, trust: String, createdAt: String, lastSeenAt: String?) {
+        self.id = id
+        self.name = name
+        self.platform = platform
+        self.trust = trust
+        self.createdAt = createdAt
+        self.lastSeenAt = lastSeenAt
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Device: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDevice: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Device {
+        return
+            try Device(
+                id: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                platform: FfiConverterString.read(from: &buf), 
+                trust: FfiConverterString.read(from: &buf), 
+                createdAt: FfiConverterString.read(from: &buf), 
+                lastSeenAt: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Device, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.platform, into: &buf)
+        FfiConverterString.write(value.trust, into: &buf)
+        FfiConverterString.write(value.createdAt, into: &buf)
+        FfiConverterOptionString.write(value.lastSeenAt, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDevice_lift(_ buf: RustBuffer) throws -> Device {
+    return try FfiConverterTypeDevice.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDevice_lower(_ value: Device) -> RustBuffer {
+    return FfiConverterTypeDevice.lower(value)
 }
 
 
@@ -1985,6 +2303,104 @@ public func FfiConverterTypeFileEntry_lift(_ buf: RustBuffer) throws -> FileEntr
 #endif
 @Sendable public func FfiConverterTypeFileEntry_lower(_ value: FileEntry) -> RustBuffer {
     return FfiConverterTypeFileEntry.lower(value)
+}
+
+
+/**
+ * One recorded sync run from a destination's history (see
+ * `sync.rs::load_history`). `mode` is the CLI name (`backup` /
+ * `mirror` / `two-way`) as stored; `counts` keys are result status
+ * names (`applied`/`unchanged`/`conflict`/`failed`/`cancelled`).
+ * The per-action detail stored in the history file is not exposed;
+ * callers needing it read the file under the metadata root.
+ */
+public struct HistoryRecord: Equatable, Hashable {
+    public var transactionId: String
+    public var mode: String
+    public var source: String
+    public var destination: String
+    public var startedAt: String
+    public var finishedAt: String
+    public var success: Bool
+    public var cancelled: Bool
+    public var counts: [String: UInt64]
+    public var checkpointUpdated: Bool
+    public var recoveredJournals: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(transactionId: String, mode: String, source: String, destination: String, startedAt: String, finishedAt: String, success: Bool, cancelled: Bool, counts: [String: UInt64], checkpointUpdated: Bool, recoveredJournals: [String]) {
+        self.transactionId = transactionId
+        self.mode = mode
+        self.source = source
+        self.destination = destination
+        self.startedAt = startedAt
+        self.finishedAt = finishedAt
+        self.success = success
+        self.cancelled = cancelled
+        self.counts = counts
+        self.checkpointUpdated = checkpointUpdated
+        self.recoveredJournals = recoveredJournals
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension HistoryRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeHistoryRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> HistoryRecord {
+        return
+            try HistoryRecord(
+                transactionId: FfiConverterString.read(from: &buf), 
+                mode: FfiConverterString.read(from: &buf), 
+                source: FfiConverterString.read(from: &buf), 
+                destination: FfiConverterString.read(from: &buf), 
+                startedAt: FfiConverterString.read(from: &buf), 
+                finishedAt: FfiConverterString.read(from: &buf), 
+                success: FfiConverterBool.read(from: &buf), 
+                cancelled: FfiConverterBool.read(from: &buf), 
+                counts: FfiConverterDictionaryStringUInt64.read(from: &buf), 
+                checkpointUpdated: FfiConverterBool.read(from: &buf), 
+                recoveredJournals: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: HistoryRecord, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.transactionId, into: &buf)
+        FfiConverterString.write(value.mode, into: &buf)
+        FfiConverterString.write(value.source, into: &buf)
+        FfiConverterString.write(value.destination, into: &buf)
+        FfiConverterString.write(value.startedAt, into: &buf)
+        FfiConverterString.write(value.finishedAt, into: &buf)
+        FfiConverterBool.write(value.success, into: &buf)
+        FfiConverterBool.write(value.cancelled, into: &buf)
+        FfiConverterDictionaryStringUInt64.write(value.counts, into: &buf)
+        FfiConverterBool.write(value.checkpointUpdated, into: &buf)
+        FfiConverterSequenceString.write(value.recoveredJournals, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeHistoryRecord_lift(_ buf: RustBuffer) throws -> HistoryRecord {
+    return try FfiConverterTypeHistoryRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeHistoryRecord_lower(_ value: HistoryRecord) -> RustBuffer {
+    return FfiConverterTypeHistoryRecord.lower(value)
 }
 
 
@@ -2515,6 +2931,81 @@ public func FfiConverterTypePeerConnectionConfig_lift(_ buf: RustBuffer) throws 
 
 
 /**
+ * Client-side credentials issued at pairing, as persisted in the
+ * state directory's `peers.json` (see [`save_peer_credentials`]).
+ * `server_name` is empty when the server did not report one.
+ */
+public struct PeerCredentials: Equatable, Hashable {
+    public var host: String
+    public var port: UInt16
+    public var deviceId: String
+    public var token: String
+    public var serverName: String
+    public var pairedAt: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(host: String, port: UInt16, deviceId: String, token: String, serverName: String, pairedAt: String) {
+        self.host = host
+        self.port = port
+        self.deviceId = deviceId
+        self.token = token
+        self.serverName = serverName
+        self.pairedAt = pairedAt
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PeerCredentials: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePeerCredentials: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PeerCredentials {
+        return
+            try PeerCredentials(
+                host: FfiConverterString.read(from: &buf), 
+                port: FfiConverterUInt16.read(from: &buf), 
+                deviceId: FfiConverterString.read(from: &buf), 
+                token: FfiConverterString.read(from: &buf), 
+                serverName: FfiConverterString.read(from: &buf), 
+                pairedAt: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PeerCredentials, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.host, into: &buf)
+        FfiConverterUInt16.write(value.port, into: &buf)
+        FfiConverterString.write(value.deviceId, into: &buf)
+        FfiConverterString.write(value.token, into: &buf)
+        FfiConverterString.write(value.serverName, into: &buf)
+        FfiConverterString.write(value.pairedAt, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerCredentials_lift(_ buf: RustBuffer) throws -> PeerCredentials {
+    return try FfiConverterTypePeerCredentials.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePeerCredentials_lower(_ value: PeerCredentials) -> RustBuffer {
+    return FfiConverterTypePeerCredentials.lower(value)
+}
+
+
+/**
  * Completion report of a peer sync. `success` is the server's
  * checkpoint gate: true only when nothing failed and no conflict is
  * unresolved.
@@ -2739,10 +3230,19 @@ public struct QueueJob: Equatable, Hashable {
     public var startedAt: String?
     public var finishedAt: String?
     public var detail: String
+    /**
+     * Result counts per status name once the job has run; `None`
+     * while queued/running/cancelled before execution.
+     */
+    public var counts: [String: UInt64]?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(id: String, label: String, state: String, relationshipId: String?, source: String?, destination: String?, mode: String, exclusions: [String], createdAt: String, startedAt: String?, finishedAt: String?, detail: String) {
+    public init(id: String, label: String, state: String, relationshipId: String?, source: String?, destination: String?, mode: String, exclusions: [String], createdAt: String, startedAt: String?, finishedAt: String?, detail: String, 
+        /**
+         * Result counts per status name once the job has run; `None`
+         * while queued/running/cancelled before execution.
+         */counts: [String: UInt64]?) {
         self.id = id
         self.label = label
         self.state = state
@@ -2755,6 +3255,7 @@ public struct QueueJob: Equatable, Hashable {
         self.startedAt = startedAt
         self.finishedAt = finishedAt
         self.detail = detail
+        self.counts = counts
     }
 
     
@@ -2784,7 +3285,8 @@ public struct FfiConverterTypeQueueJob: FfiConverterRustBuffer {
                 createdAt: FfiConverterString.read(from: &buf), 
                 startedAt: FfiConverterOptionString.read(from: &buf), 
                 finishedAt: FfiConverterOptionString.read(from: &buf), 
-                detail: FfiConverterString.read(from: &buf)
+                detail: FfiConverterString.read(from: &buf), 
+                counts: FfiConverterOptionDictionaryStringUInt64.read(from: &buf)
         )
     }
 
@@ -2801,6 +3303,7 @@ public struct FfiConverterTypeQueueJob: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.startedAt, into: &buf)
         FfiConverterOptionString.write(value.finishedAt, into: &buf)
         FfiConverterString.write(value.detail, into: &buf)
+        FfiConverterOptionDictionaryStringUInt64.write(value.counts, into: &buf)
     }
 }
 
@@ -3134,14 +3637,24 @@ public struct SyncPlan: Equatable, Hashable {
     public var sourceRoot: String
     public var destRoot: String
     public var actions: [PlanAction]
+    /**
+     * Count of actions per kind name (`add`/`update`/`delete`/
+     * `unchanged`/`conflict`); every kind is present, even at 0.
+     */
+    public var counts: [String: UInt64]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(mode: SyncMode, sourceRoot: String, destRoot: String, actions: [PlanAction]) {
+    public init(mode: SyncMode, sourceRoot: String, destRoot: String, actions: [PlanAction], 
+        /**
+         * Count of actions per kind name (`add`/`update`/`delete`/
+         * `unchanged`/`conflict`); every kind is present, even at 0.
+         */counts: [String: UInt64]) {
         self.mode = mode
         self.sourceRoot = sourceRoot
         self.destRoot = destRoot
         self.actions = actions
+        self.counts = counts
     }
 
     
@@ -3163,7 +3676,8 @@ public struct FfiConverterTypeSyncPlan: FfiConverterRustBuffer {
                 mode: FfiConverterTypeSyncMode.read(from: &buf), 
                 sourceRoot: FfiConverterString.read(from: &buf), 
                 destRoot: FfiConverterString.read(from: &buf), 
-                actions: FfiConverterSequenceTypePlanAction.read(from: &buf)
+                actions: FfiConverterSequenceTypePlanAction.read(from: &buf), 
+                counts: FfiConverterDictionaryStringUInt64.read(from: &buf)
         )
     }
 
@@ -3172,6 +3686,7 @@ public struct FfiConverterTypeSyncPlan: FfiConverterRustBuffer {
         FfiConverterString.write(value.sourceRoot, into: &buf)
         FfiConverterString.write(value.destRoot, into: &buf)
         FfiConverterSequenceTypePlanAction.write(value.actions, into: &buf)
+        FfiConverterDictionaryStringUInt64.write(value.counts, into: &buf)
     }
 }
 
@@ -3276,6 +3791,12 @@ public struct SyncResult: Equatable, Hashable {
     public var startedAt: String
     public var finishedAt: String
     public var results: [ActionResult]
+    /**
+     * Count of results per status name (`applied`/`unchanged`/
+     * `conflict`/`failed`/`cancelled`); every status is present,
+     * even at 0.
+     */
+    public var counts: [String: UInt64]
     public var checkpointPath: String?
     public var journalPath: String?
     public var historyPath: String?
@@ -3297,7 +3818,12 @@ public struct SyncResult: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(transactionId: String, mode: SyncMode, sourceRoot: String, destRoot: String, startedAt: String, finishedAt: String, results: [ActionResult], checkpointPath: String?, journalPath: String?, historyPath: String?, 
+    public init(transactionId: String, mode: SyncMode, sourceRoot: String, destRoot: String, startedAt: String, finishedAt: String, results: [ActionResult], 
+        /**
+         * Count of results per status name (`applied`/`unchanged`/
+         * `conflict`/`failed`/`cancelled`); every status is present,
+         * even at 0.
+         */counts: [String: UInt64], checkpointPath: String?, journalPath: String?, historyPath: String?, 
         /**
          * Derived in Rust: true only when nothing failed, no conflict is
          * unresolved and the run was not cancelled — the gate for
@@ -3317,6 +3843,7 @@ public struct SyncResult: Equatable, Hashable {
         self.startedAt = startedAt
         self.finishedAt = finishedAt
         self.results = results
+        self.counts = counts
         self.checkpointPath = checkpointPath
         self.journalPath = journalPath
         self.historyPath = historyPath
@@ -3348,6 +3875,7 @@ public struct FfiConverterTypeSyncResult: FfiConverterRustBuffer {
                 startedAt: FfiConverterString.read(from: &buf), 
                 finishedAt: FfiConverterString.read(from: &buf), 
                 results: FfiConverterSequenceTypeActionResult.read(from: &buf), 
+                counts: FfiConverterDictionaryStringUInt64.read(from: &buf), 
                 checkpointPath: FfiConverterOptionString.read(from: &buf), 
                 journalPath: FfiConverterOptionString.read(from: &buf), 
                 historyPath: FfiConverterOptionString.read(from: &buf), 
@@ -3365,6 +3893,7 @@ public struct FfiConverterTypeSyncResult: FfiConverterRustBuffer {
         FfiConverterString.write(value.startedAt, into: &buf)
         FfiConverterString.write(value.finishedAt, into: &buf)
         FfiConverterSequenceTypeActionResult.write(value.results, into: &buf)
+        FfiConverterDictionaryStringUInt64.write(value.counts, into: &buf)
         FfiConverterOptionString.write(value.checkpointPath, into: &buf)
         FfiConverterOptionString.write(value.journalPath, into: &buf)
         FfiConverterOptionString.write(value.historyPath, into: &buf)
@@ -4350,6 +4879,30 @@ fileprivate struct FfiConverterOptionTypeLibraryInfo: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypePeerCredentials: FfiConverterRustBuffer {
+    typealias SwiftType = PeerCredentials?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypePeerCredentials.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypePeerCredentials.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeRecoveryReport: FfiConverterRustBuffer {
     typealias SwiftType = RecoveryReport?
 
@@ -4414,6 +4967,30 @@ fileprivate struct FfiConverterOptionCallbackInterfaceSyncProgressListener: FfiC
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterCallbackInterfaceSyncProgressListener.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionDictionaryStringUInt64: FfiConverterRustBuffer {
+    typealias SwiftType = [String: UInt64]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterDictionaryStringUInt64.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterDictionaryStringUInt64.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -4497,6 +5074,31 @@ fileprivate struct FfiConverterSequenceTypeConflictInfo: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeDevice: FfiConverterRustBuffer {
+    typealias SwiftType = [Device]
+
+    public static func write(_ value: [Device], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDevice.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [Device] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [Device]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDevice.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeDiscoveredPeer: FfiConverterRustBuffer {
     typealias SwiftType = [DiscoveredPeer]
 
@@ -4564,6 +5166,31 @@ fileprivate struct FfiConverterSequenceTypeFileEntry: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeFileEntry.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeHistoryRecord: FfiConverterRustBuffer {
+    typealias SwiftType = [HistoryRecord]
+
+    public static func write(_ value: [HistoryRecord], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeHistoryRecord.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [HistoryRecord] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [HistoryRecord]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeHistoryRecord.read(from: &buf))
         }
         return seq
     }
@@ -4797,6 +5424,21 @@ public func generatePairingCode()throws  -> String  {
 })
 }
 /**
+ * Load credentials previously saved for `host:port` under
+ * `state_dir`, or `None` when this peer was never paired (or its
+ * entry was removed). Mirrors Python `load_peer_credentials`.
+ */
+public func loadPeerCredentials(stateDir: String, host: String, port: UInt16)throws  -> PeerCredentials?  {
+    return try  FfiConverterOptionTypePeerCredentials.lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_load_peer_credentials(
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(host),
+        FfiConverterUInt16.lower(port),uniffiCallStatus
+    )
+})
+}
+/**
  * Pair with a peer using the short code it shows. Returns the device
  * id + token to store in the platform key store.
  */
@@ -4806,6 +5448,26 @@ public func pairWithPeer(connection: PeerConnectionConfig, code: String)throws  
     uniffi_sync_engine_fn_func_pair_with_peer(
         FfiConverterTypePeerConnectionConfig_lower(connection),
         FfiConverterString.lower(code),uniffiCallStatus
+    )
+})
+}
+/**
+ * Persist credentials issued at pairing under `state_dir`
+ * (`peers.json`, mode `0600` on Unix, keyed by `host:port`; an
+ * existing entry for the same peer is replaced). Returns the file
+ * path. Native apps should prefer the platform key store; this is
+ * the headless/CLI store, mirroring Python `save_peer_credentials`.
+ */
+public func savePeerCredentials(stateDir: String, host: String, port: UInt16, deviceId: String, token: String, serverName: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_save_peer_credentials(
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(host),
+        FfiConverterUInt16.lower(port),
+        FfiConverterString.lower(deviceId),
+        FfiConverterString.lower(token),
+        FfiConverterString.lower(serverName),uniffiCallStatus
     )
 })
 }
@@ -4883,7 +5545,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sync_engine_checksum_func_generate_pairing_code() != 43205) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sync_engine_checksum_func_load_peer_credentials() != 65173) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sync_engine_checksum_func_pair_with_peer() != 14133) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_save_peer_credentials() != 17057) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_start_discovery_responder() != 53111) {
@@ -4931,6 +5599,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sync_engine_checksum_method_syncengine_create_relationship() != 2805) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sync_engine_checksum_method_syncengine_default_state_dir() != 27268) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sync_engine_checksum_method_syncengine_delete_relationship() != 10146) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -4946,6 +5617,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sync_engine_checksum_method_syncengine_find_name_collisions() != 59909) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sync_engine_checksum_method_syncengine_get_relationship() != 62994) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sync_engine_checksum_method_syncengine_hash_file() != 10533) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -4958,6 +5632,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sync_engine_checksum_method_syncengine_list_conflicts() != 5046) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sync_engine_checksum_method_syncengine_list_devices() != 15747) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sync_engine_checksum_method_syncengine_list_queue_jobs() != 29773) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -4967,7 +5644,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sync_engine_checksum_method_syncengine_parse_sync_mode() != 47248) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_method_syncengine_plan_directories() != 46108) {
+    if (uniffi_sync_engine_checksum_method_syncengine_pause_queue_job() != 18530) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_method_syncengine_plan_directories() != 38967) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_method_syncengine_prune_preserved() != 55495) {
@@ -4979,7 +5659,19 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sync_engine_checksum_method_syncengine_recover_destination() != 58366) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sync_engine_checksum_method_syncengine_register_device() != 23835) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_method_syncengine_rename_device() != 14505) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sync_engine_checksum_method_syncengine_resolve_conflict() != 25650) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_method_syncengine_resume_queue_job() != 9237) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_method_syncengine_revoke_device() != 47173) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_method_syncengine_run_queue() != 22735) {
@@ -4997,10 +5689,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sync_engine_checksum_method_syncengine_storage_info() != 37601) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_method_syncengine_sync_directories() != 16409) {
+    if (uniffi_sync_engine_checksum_method_syncengine_sync_directories() != 46772) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_method_syncengine_sync_directories_with_progress() != 42303) {
+    if (uniffi_sync_engine_checksum_method_syncengine_sync_directories_with_progress() != 55949) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_method_syncengine_sync_history() != 6881) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_constructor_synccancelhandle_new() != 4491) {

@@ -2,7 +2,8 @@
 //!
 //! This module is the adapter layer between the engine's internal model
 //! types ([`crate::model`], [`crate::library`], [`crate::duplicates`]) and
-//! the types Swift (macOS) and Kotlin (Android) call. It replaces the
+//! the types Swift (macOS), Kotlin (Android) and Python (the CLI)
+//! call. It replaces the
 //! earlier UDL contract (`uniffi/syncflow.udl`, retired when the bindings
 //! were wired up): UniFFI's proc-macro mode keeps the interface definition
 //! in the Rust source, so the contract cannot drift from the
@@ -102,6 +103,15 @@ impl From<EngineError> for SyncError {
 }
 
 type FfiResult<T> = Result<T, SyncError>;
+
+/// `usize` counts as the `u64` map UniFFI can carry. Every key the
+/// engine produces is present, even at 0.
+fn counts_map(counts: std::collections::BTreeMap<String, usize>) -> HashMap<String, u64> {
+    counts
+        .into_iter()
+        .map(|(name, count)| (name, count as u64))
+        .collect()
+}
 
 /// Synchronization modes from plan §4.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -300,15 +310,20 @@ pub struct SyncPlan {
     pub source_root: String,
     pub dest_root: String,
     pub actions: Vec<PlanAction>,
+    /// Count of actions per kind name (`add`/`update`/`delete`/
+    /// `unchanged`/`conflict`); every kind is present, even at 0.
+    pub counts: HashMap<String, u64>,
 }
 
 impl From<model::SyncPlan> for SyncPlan {
     fn from(plan: model::SyncPlan) -> Self {
+        let counts = counts_map(plan.counts());
         SyncPlan {
             mode: plan.mode.into(),
             source_root: plan.source_root,
             dest_root: plan.dest_root,
             actions: plan.actions.into_iter().map(PlanAction::from).collect(),
+            counts,
         }
     }
 }
@@ -347,6 +362,10 @@ pub struct SyncResult {
     pub started_at: String,
     pub finished_at: String,
     pub results: Vec<ActionResult>,
+    /// Count of results per status name (`applied`/`unchanged`/
+    /// `conflict`/`failed`/`cancelled`); every status is present,
+    /// even at 0.
+    pub counts: HashMap<String, u64>,
     pub checkpoint_path: Option<String>,
     pub journal_path: Option<String>,
     pub history_path: Option<String>,
@@ -364,6 +383,7 @@ pub struct SyncResult {
 impl From<model::SyncResult> for SyncResult {
     fn from(result: model::SyncResult) -> Self {
         let success = result.success();
+        let counts = counts_map(result.counts());
         SyncResult {
             transaction_id: result.transaction_id,
             mode: result.mode.into(),
@@ -372,6 +392,7 @@ impl From<model::SyncResult> for SyncResult {
             started_at: result.started_at,
             finished_at: result.finished_at,
             results: result.results.into_iter().map(ActionResult::from).collect(),
+            counts,
             checkpoint_path: result.checkpoint_path,
             journal_path: result.journal_path,
             history_path: result.history_path,
@@ -608,7 +629,7 @@ impl From<library::LibraryStatus> for LibraryStatus {
     }
 }
 
-/// The engine facade exposed to Swift/Kotlin. Stateless: each call is one
+/// The engine facade exposed to Swift/Kotlin/Python. Stateless: each call is one
 /// scan/plan/sync operation against local directories, mirroring the free
 /// functions in this crate.
 #[derive(Debug, Default, uniffi::Object)]
@@ -621,33 +642,54 @@ impl SyncEngine {
         Arc::new(SyncEngine)
     }
 
-    /// Dry-run classification; modifies nothing.
+    /// Dry-run classification; modifies nothing. `exclusions` are
+    /// fnmatch globs (path or basename match): matching paths are
+    /// invisible to planning on both sides, so a mirror plan never
+    /// proposes deleting an excluded destination file. Pass the same
+    /// exclusions the following sync will use (mirror confirmation).
+    ///
+    /// Breaking change: `exclusions` was added after `mode`; bindings
+    /// are regenerated and no app consumed the old signature yet.
     pub fn plan_directories(
         &self,
         source_dir: String,
         dest_dir: String,
         mode: SyncMode,
+        exclusions: Vec<String>,
     ) -> FfiResult<SyncPlan> {
-        let plan = crate::sync::plan_directories(
+        let plan = crate::sync::plan_directories_with_exclusions(
             &PathBuf::from(source_dir),
             &PathBuf::from(dest_dir),
             mode.into(),
+            &exclusions,
         )?;
         Ok(plan.into())
     }
 
     /// Execute a sync; the checkpoint advances only on a fully
-    /// successful run.
+    /// successful run. `exclusions` behave as in
+    /// [`SyncEngine::plan_directories`].
+    ///
+    /// Breaking change: `exclusions` was added after `mode`; bindings
+    /// are regenerated and no app consumed the old signature yet.
     pub fn sync_directories(
         &self,
         source_dir: String,
         dest_dir: String,
         mode: SyncMode,
+        exclusions: Vec<String>,
     ) -> FfiResult<SyncResult> {
-        let result = crate::sync::sync_directories(
+        let options = crate::sync::SyncOptions {
+            exclusions,
+            ..crate::sync::SyncOptions::default()
+        };
+        let result = crate::sync::sync_directories_with_control(
             &PathBuf::from(source_dir),
             &PathBuf::from(dest_dir),
             mode.into(),
+            &options,
+            None,
+            &CancellationToken::new(),
         )?;
         Ok(result.into())
     }
@@ -657,12 +699,17 @@ impl SyncEngine {
     /// returns a result with `cancelled == true` (not an error): the
     /// checkpoint does not advance and partial transfers stay resumable
     /// in staging. Refused with `LeaseHeld` while another sync holds
-    /// the destination lease.
+    /// the destination lease. `exclusions` behave as in
+    /// [`SyncEngine::plan_directories`].
+    ///
+    /// Breaking change: `exclusions` was added after `mode`; bindings
+    /// are regenerated and no app consumed the old signature yet.
     pub fn sync_directories_with_progress(
         &self,
         source_dir: String,
         dest_dir: String,
         mode: SyncMode,
+        exclusions: Vec<String>,
         listener: Option<Box<dyn SyncProgressListener>>,
         cancel_handle: Option<Arc<SyncCancelHandle>>,
     ) -> FfiResult<SyncResult> {
@@ -675,11 +722,15 @@ impl SyncEngine {
                 listener.on_progress(SyncProgress::from(progress.clone()));
             }
         });
+        let options = crate::sync::SyncOptions {
+            exclusions,
+            ..crate::sync::SyncOptions::default()
+        };
         let result = crate::sync::sync_directories_with_control(
             &PathBuf::from(source_dir),
             &PathBuf::from(dest_dir),
             mode.into(),
-            &crate::sync::SyncOptions::default(),
+            &options,
             callback
                 .as_ref()
                 .map(|callback| callback as &dyn Fn(&EngineProgress)),
@@ -938,6 +989,70 @@ impl From<network::PeerSyncReport> for PeerSyncReport {
             server_name: report.server_name,
         }
     }
+}
+
+/// Client-side credentials issued at pairing, as persisted in the
+/// state directory's `peers.json` (see [`save_peer_credentials`]).
+/// `server_name` is empty when the server did not report one.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PeerCredentials {
+    pub host: String,
+    pub port: u16,
+    pub device_id: String,
+    pub token: String,
+    pub server_name: String,
+    pub paired_at: String,
+}
+
+impl From<network::PeerCredentials> for PeerCredentials {
+    fn from(credentials: network::PeerCredentials) -> Self {
+        PeerCredentials {
+            host: credentials.host,
+            port: credentials.port,
+            device_id: credentials.device_id,
+            token: credentials.token,
+            server_name: credentials.server_name,
+            paired_at: credentials.paired_at,
+        }
+    }
+}
+
+/// Persist credentials issued at pairing under `state_dir`
+/// (`peers.json`, mode `0600` on Unix, keyed by `host:port`; an
+/// existing entry for the same peer is replaced). Returns the file
+/// path. Native apps should prefer the platform key store; this is
+/// the headless/CLI store, mirroring Python `save_peer_credentials`.
+#[uniffi::export]
+pub fn save_peer_credentials(
+    state_dir: String,
+    host: String,
+    port: u16,
+    device_id: String,
+    token: String,
+    server_name: String,
+) -> PeerFfiResult<String> {
+    let path = network::save_peer_credentials(
+        &host,
+        port,
+        &device_id,
+        &token,
+        &server_name,
+        Some(Path::new(&state_dir)),
+    )?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// Load credentials previously saved for `host:port` under
+/// `state_dir`, or `None` when this peer was never paired (or its
+/// entry was removed). Mirrors Python `load_peer_credentials`.
+#[uniffi::export]
+pub fn load_peer_credentials(
+    state_dir: String,
+    host: String,
+    port: u16,
+) -> PeerFfiResult<Option<PeerCredentials>> {
+    let credentials = network::load_peer_credentials(&host, port, Some(Path::new(&state_dir)))?;
+    Ok(credentials.map(PeerCredentials::from))
 }
 
 fn peer_tls(use_tls: bool) -> Option<network::PeerTlsConfig> {
@@ -1203,6 +1318,9 @@ pub struct QueueJob {
     pub started_at: Option<String>,
     pub finished_at: Option<String>,
     pub detail: String,
+    /// Result counts per status name once the job has run; `None`
+    /// while queued/running/cancelled before execution.
+    pub counts: Option<HashMap<String, u64>>,
 }
 
 impl From<queue::QueueJob> for QueueJob {
@@ -1220,6 +1338,7 @@ impl From<queue::QueueJob> for QueueJob {
             started_at: job.started_at,
             finished_at: job.finished_at,
             detail: job.detail,
+            counts: job.counts.map(counts_map),
         }
     }
 }
@@ -1250,6 +1369,128 @@ pub struct StorageInfo {
     pub free_bytes: u64,
     pub free_percent: f64,
     pub low_space: bool,
+}
+
+/// A known peer device and its trust status (see `network.rs` device
+/// registry). Token material is never exposed: the registry stores
+/// only a salted hash, and neither it nor the salt crosses the FFI.
+/// `trust` is `"trusted"` / `"pending"` / `"revoked"`.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Device {
+    pub id: String,
+    pub name: String,
+    pub platform: String,
+    pub trust: String,
+    pub created_at: String,
+    pub last_seen_at: Option<String>,
+}
+
+impl From<network::Device> for Device {
+    fn from(device: network::Device) -> Self {
+        Device {
+            id: device.id,
+            name: device.name,
+            platform: device.platform,
+            trust: device.trust,
+            created_at: device.created_at,
+            last_seen_at: device.last_seen_at,
+            // token_salt / token_hash deliberately dropped.
+        }
+    }
+}
+
+/// One recorded sync run from a destination's history (see
+/// `sync.rs::load_history`). `mode` is the CLI name (`backup` /
+/// `mirror` / `two-way`) as stored; `counts` keys are result status
+/// names (`applied`/`unchanged`/`conflict`/`failed`/`cancelled`).
+/// The per-action detail stored in the history file is not exposed;
+/// callers needing it read the file under the metadata root.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct HistoryRecord {
+    pub transaction_id: String,
+    pub mode: String,
+    pub source: String,
+    pub destination: String,
+    pub started_at: String,
+    pub finished_at: String,
+    pub success: bool,
+    pub cancelled: bool,
+    pub counts: HashMap<String, u64>,
+    pub checkpoint_updated: bool,
+    pub recovered_journals: Vec<String>,
+}
+
+impl From<serde_json::Value> for HistoryRecord {
+    fn from(record: serde_json::Value) -> Self {
+        let text = |key: &str| {
+            record
+                .get(key)
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default()
+                .to_string()
+        };
+        let flag = |key: &str| {
+            record
+                .get(key)
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false)
+        };
+        let counts = record
+            .get("counts")
+            .and_then(serde_json::Value::as_object)
+            .map(|counts| {
+                counts
+                    .iter()
+                    .map(|(name, count)| (name.clone(), count.as_u64().unwrap_or(0)))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let recovered_journals = record
+            .get("recovered_journals")
+            .and_then(serde_json::Value::as_array)
+            .map(|journals| {
+                journals
+                    .iter()
+                    .filter_map(|journal| journal.as_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default();
+        HistoryRecord {
+            transaction_id: text("transaction_id"),
+            mode: text("mode"),
+            source: text("source"),
+            destination: text("destination"),
+            started_at: text("started_at"),
+            finished_at: text("finished_at"),
+            success: flag("success"),
+            cancelled: flag("cancelled"),
+            counts,
+            checkpoint_updated: flag("checkpoint_updated"),
+            recovered_journals,
+        }
+    }
+}
+
+/// Map a peer-registry/state error onto [`SyncError`] for the
+/// state-directory calls below, which share the local-sync error
+/// type. The peer-only kinds cannot arise from registry or
+/// state-directory operations; they fold into `InvalidInput` with
+/// the message preserved rather than being dropped.
+fn sync_error_from_peer(error: network::PeerError) -> SyncError {
+    match error {
+        network::PeerError::Io(err) => SyncError::Io {
+            message: err.to_string(),
+        },
+        network::PeerError::Json(err) => SyncError::Json {
+            message: err.to_string(),
+        },
+        network::PeerError::Integrity(message) => SyncError::Integrity { message },
+        network::PeerError::Cancelled(message) => SyncError::Cancelled { message },
+        network::PeerError::LeaseHeld(message) => SyncError::LeaseHeld { message },
+        other => SyncError::InvalidInput {
+            message: other.to_string(),
+        },
+    }
 }
 
 #[uniffi::export]
@@ -1284,6 +1525,17 @@ impl SyncEngine {
             .into_iter()
             .map(Relationship::from)
             .collect())
+    }
+
+    /// Look up one relationship by exact id, unique id prefix, or
+    /// name — e.g. to read mode/source/destination/exclusions for
+    /// mirror confirmation before `run_relationship`.
+    pub fn get_relationship(
+        &self,
+        state_dir: String,
+        id_or_name: String,
+    ) -> FfiResult<Relationship> {
+        Ok(RelationshipStore::new(state_dir).get(&id_or_name)?.into())
     }
 
     pub fn delete_relationship(
@@ -1356,6 +1608,25 @@ impl SyncEngine {
 
     pub fn cancel_queue_job(&self, state_dir: String, job_id: String) -> FfiResult<QueueJob> {
         Ok(TransferQueue::new(state_dir)?.cancel(&job_id)?.into())
+    }
+
+    /// Pause a queue job. Pause/resume are in-process controls: they
+    /// act only on a queue running in this same process (library
+    /// use), exactly like the Python `TransferQueue.pause`. This
+    /// stateless call therefore mirrors the Python CLI: it reports
+    /// the job's state unchanged (a queued job stays queued; a job
+    /// persisted as `running`/`paused` by a dead process is re-queued
+    /// on load) rather than pausing a sync owned by another process.
+    /// Use [`SyncCancelHandle::pause`] to pause a sync this process
+    /// is running via `sync_directories_with_progress`.
+    pub fn pause_queue_job(&self, state_dir: String, job_id: String) -> FfiResult<QueueJob> {
+        Ok(TransferQueue::new(state_dir)?.pause(&job_id)?.into())
+    }
+
+    /// Resume a queue job; see [`SyncEngine::pause_queue_job`] for
+    /// the in-process-only semantics this mirrors.
+    pub fn resume_queue_job(&self, state_dir: String, job_id: String) -> FfiResult<QueueJob> {
+        Ok(TransferQueue::new(state_dir)?.resume(&job_id)?.into())
     }
 
     pub fn list_conflicts(&self, directory: String) -> FfiResult<Vec<ConflictInfo>> {
@@ -1441,5 +1712,68 @@ impl SyncEngine {
             used_bytes: info.used_bytes,
             free_bytes: info.free_bytes,
         })
+    }
+
+    /// The default device-local state directory: `$SYNCFLOW_HOME`
+    /// when set (a leading `~/` is expanded), else `~/.syncflow`.
+    /// Created if needed, like Python `state.default_state_dir`.
+    /// Callers with an explicit `--state-dir` override pass that
+    /// path to the other state-directory calls instead.
+    pub fn default_state_dir(&self) -> FfiResult<String> {
+        let path = network::default_state_dir(None).map_err(sync_error_from_peer)?;
+        Ok(path.to_string_lossy().into_owned())
+    }
+
+    /// All registered devices in the state directory's registry.
+    /// Token hashes/salts are never exposed (see [`Device`]).
+    pub fn list_devices(&self, state_dir: String) -> FfiResult<Vec<Device>> {
+        let devices = network::DeviceRegistry::new(state_dir)
+            .list()
+            .map_err(sync_error_from_peer)?;
+        Ok(devices.into_iter().map(Device::from).collect())
+    }
+
+    /// Register a device; trust starts `pending` until it pairs.
+    pub fn register_device(
+        &self,
+        state_dir: String,
+        name: String,
+        platform: String,
+    ) -> FfiResult<Device> {
+        let device = network::DeviceRegistry::new(state_dir)
+            .register(&name, &platform)
+            .map_err(sync_error_from_peer)?;
+        Ok(device.into())
+    }
+
+    /// Rename a device looked up by exact id, exact name, or unique
+    /// id prefix.
+    pub fn rename_device(
+        &self,
+        state_dir: String,
+        target: String,
+        name: String,
+    ) -> FfiResult<Device> {
+        let device = network::DeviceRegistry::new(state_dir)
+            .rename(&target, &name)
+            .map_err(sync_error_from_peer)?;
+        Ok(device.into())
+    }
+
+    /// Revoke a device's trust and invalidate its pairing token.
+    /// The registry record is kept, marked `revoked`.
+    pub fn revoke_device(&self, state_dir: String, target: String) -> FfiResult<Device> {
+        let device = network::DeviceRegistry::new(state_dir)
+            .revoke(&target)
+            .map_err(sync_error_from_peer)?;
+        Ok(device.into())
+    }
+
+    /// Recorded sync runs for a destination/library, newest first.
+    /// Empty when no history exists yet; unreadable or corrupt
+    /// records are skipped, as in the Python reference.
+    pub fn sync_history(&self, destination: String) -> FfiResult<Vec<HistoryRecord>> {
+        let records = crate::sync::load_history(Path::new(&destination))?;
+        Ok(records.into_iter().map(HistoryRecord::from).collect())
     }
 }
