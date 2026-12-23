@@ -76,7 +76,7 @@ Asset names embed the version; `SHA256SUMS` covers every asset.
 | Asset | Contents |
 |---|---|
 | `syncflow-vX.Y.Z-python-macos-arm64.tar.gz` | Python CLI for macOS arm64: a thin wrapper over the Rust engine ([ADR 0003](adr/0003-rust-source-of-truth.md)), bundling the compiled native library (`syncflow_engine/native/libsync_engine.dylib`) and its UniFFI bindings, plus `VERSION`, `README.md`/`README.txt`, and an executable `syncflow` launcher. Extract and run `./syncflow …` from the extracted `syncflow-X.Y.Z-python-macos-arm64/` directory (needs `python3` ≥ 3.11; symlink the launcher onto PATH if you like, keep the directory together). This is the asset `syncflow update` stages on macOS arm64. |
-| `syncflow-vX.Y.Z-macos-arm64-unsigned.tar.gz` | macOS app executable (arm64), **unsigned** — see below. |
+| `syncflow-vX.Y.Z-macos-arm64-unsigned.tar.gz` | macOS app executable (arm64) with the Rust engine statically linked, **unsigned** — see below. |
 | `SHA256SUMS` | SHA-256 of every asset above. |
 
 That is the whole release: artifacts are trimmed to what is actually

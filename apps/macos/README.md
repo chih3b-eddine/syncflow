@@ -2,19 +2,20 @@
 
 Native Swift + SwiftUI client for the SyncFlow personal file-sync ecosystem
 (Android phone + Mac + portable external SSD library), implementing the macOS
-client from the product plan (`docs/product-plan.md` §5.2, §12.2, §13) on top
-of the sync semantics proven by the tested Python reference engine in
-`syncflow_engine/`.
+client from the product plan (`docs/product-plan.md` §5.2, §12.2, §13). The
+sync engine is Rust (`crates/sync-engine`, single source of truth, ADR 0003),
+statically linked into the app and called through UniFFI Swift bindings —
+there is no Swift sync logic.
 
 ## Verification status
 
-**CI-verified 2026-12-22; device verification pending.**
-
-`swift build` + `swift test` passed on a macOS GitHub Actions runner on
-2026-12-22. It has not yet been run on the target MacBook Air 13" M4 or
-against the real SSD — that manual run is the next check. It targets
-macOS 13+ with conservative Swift 5.9 / SwiftUI / AppKit / CryptoKit APIs
-only.
+**Rust-engine swap landed 2026-12-24; CI compile + device verification
+pending.** The previous Swift-engine app was CI-verified 2026-12-22. The
+Rust-backed build's first compile is the macOS CI job (it builds the
+engine XCFramework, then `swift build` + `swift test`); it has not yet
+been run on the target MacBook Air 13" M4 or against the real SSD — that
+manual run is the next check after CI. Targets macOS 13+, arm64 only,
+conservative Swift 5.9 / SwiftUI / AppKit APIs.
 
 ## Implemented scope
 
@@ -42,73 +43,70 @@ soft cyan, rounded cards):
 - **Menu bar extra** — status (idle/syncing %/conflicts), run a relationship,
   cancel, open window, quit.
 
-Engine (`Sources/SyncFlow/Engine/`, behind the `SyncEngine` protocol — the
-documented UniFFI boundary for the future shared Rust engine, plan §5.2):
+Engine (`Sources/SyncFlow/Engine/`, behind the `SyncEngine` protocol):
 
-- `LocalSyncEngine`: Swift port of the Python reference engine for local
-  folders and directly attached volumes.
+- `RustSyncEngine`: the sole conformance — a thin mapping layer over the
+  UniFFI bindings (`SyncFlowEngine` SwiftPM target, generated code) and
+  the Rust static library (XCFramework binaryTarget). Planning, hashing
+  (BLAKE3), chunked resumable transfer, journal/checkpoint, duplicates,
+  library recognition and conflict resolution all run in Rust,
+  identically to the Python CLI.
 - Modes (plan §4): **backup** send-only, deletions never propagate;
   **mirror** destination reflects source, destination-only files to trash;
   **two-way** both directions, deletions propagate, both-changed since the
-  last verified checkpoint (or delete-vs-modify) is a conflict with both
-  versions preserved as a `.syncflow-conflict-…` copy.
-- Scan ignores OS noise (`.DS_Store`, `._*`, `.Spotlight-V100`, `.Trashes`,
-  `.fseventsd`) and the metadata root; SHA-256 via CryptoKit
-  (`hash_algorithm: "sha256"` recorded in manifests — the Python prototype
-  records `blake2b-256`, so hashes are never compared across algorithms).
-- Chunked copy into staging `.part` + JSON sidecar (resumable after crash or
-  SSD unplug), hash-verify before marking synced, then move into place;
-  overwrites preserved in `versions/`, deletions in `trash/` — nothing is
-  silently discarded.
-- Journal (starts `in_progress` as a crash/unplug recovery marker), history,
-  and checkpoint JSON in the destination metadata root: `SyncFlow/` for a
-  portable library, `.syncflow/` for a plain folder. The checkpoint advances
-  only on a fully successful run. Progress callback + cooperative
-  cancellation throughout.
+  last verified checkpoint is a conflict with both versions preserved.
+  Overwrites go to `versions/`, deletions to `trash/` — nothing is
+  silently discarded. Progress callbacks + cooperative cancellation are
+  wired through the Rust progress listener / cancel handle.
 - Volume monitoring via `FileManager.mountedVolumeURLs` + `NSWorkspace`
   mount/unmount/rename notifications; sleep prevention during a sync via a
   `ProcessInfo` activity assertion, released promptly after (plan §12.2).
 - App state (relationships, devices, bookmarks, history) persisted as JSON in
   `~/Library/Application Support/SyncFlow/appstate.json`, written atomically.
 
-Tests (`Tests/SyncFlowTests/`, XCTest, pure logic): plan classification for
-all three modes incl. checkpoint/conflict/delete-vs-modify cases, checkpoint
-entries, duplicate/name-collision detection, ignored-name rules, conflict-copy
-naming, SHA-256 known vector.
+Tests (`Tests/SyncFlowTests/`, XCTest): UniFFI mapping-layer unit tests,
+engine-backed plan/sync/duplicates/library tests through the real Rust
+engine, and update-checker logic tests.
 
 ## How CI builds it
 
-GitHub Actions on a macOS runner (the SwiftPM executable is the
-CI-verifiable form of the app):
+GitHub Actions on a macOS runner. The Rust engine XCFramework must be
+assembled before `swift build` (SwiftPM binaryTarget):
 
 ```yaml
-runs-on: macos-14   # or newer; deployment floor is macOS 13
+runs-on: macos-latest
 steps:
   - uses: actions/checkout@v4
-  - name: Build
+  - uses: dtolnay/rust-toolchain@stable
+    with: { targets: aarch64-apple-darwin }
+  - run: sh scripts/build-macos-engine.sh
+  - run: swift build
     working-directory: apps/macos
-    run: swift build
-  - name: Test
+  - run: swift test
     working-directory: apps/macos
-    run: swift test
 ```
 
-`Package.swift` uses swift-tools-version 5.9, one executable product/target
-(`SyncFlow`, `Sources/SyncFlow/`) and one test target
-(`Tests/SyncFlowTests/`). No third-party dependencies: SwiftUI, AppKit,
-Foundation, CryptoKit only.
+`Package.swift` uses swift-tools-version 5.9: binaryTarget
+`SyncFlowEngineFFI` (XCFramework, gitignored build product), target
+`SyncFlowEngine` (checked-in generated UniFFI Swift bindings, copied by
+`crates/generate-bindings.sh` — never edit by hand), executable `SyncFlow`,
+and the test target. No third-party Swift dependencies.
 
 ## How to run locally on a Mac
 
-Requires macOS 13+ and Xcode 15+ (or the standalone Swift toolchain):
+Requires macOS 13+, Xcode 15+ (or standalone Swift toolchain), and Rust
+with the arm64 target:
 
 ```sh
+rustup target add aarch64-apple-darwin
+sh scripts/build-macos-engine.sh   # builds Frameworks/SyncFlowEngineFFI.xcframework
 cd apps/macos
 swift build
 swift run SyncFlow        # launches the app window + menu-bar extra
-swift test                # pure-logic engine tests
+swift test
 ```
 
+Re-run `scripts/build-macos-engine.sh` after changing the Rust engine.
 `swift run` produces an unsandboxed executable; behavior matches the future
 signed app because folder access already goes through `NSOpenPanel` +
 security-scoped bookmarks.
@@ -126,23 +124,17 @@ Phase 6; the SwiftPM executable above is what CI verifies until then.
 
 ## Known limitations
 
-- **Not yet device-verified** on the MacBook Air M4 / real SSD (CI build and tests are green; see verification status above).
+- **Not yet device-verified** on the MacBook Air M4 / real SSD, and the
+  Rust-backed build's first compile is macOS CI (see verification status).
 - **No network/USB transport yet.** Pairing records local trust only; a paired
   phone is not reachable until the connection adapters land (plan §8). Sync
   today is Mac ↔ local folder / directly attached SSD library. The UI says so
   rather than faking a connection.
-- **Rust/UniFFI engine not consumed yet.** Generated Swift bindings exist
-  (`crates/sync-engine/bindings/swift/`), but `LocalSyncEngine` still
-  implements the same semantics behind the `SyncEngine` protocol until
-  the Rust library is packaged (XCFramework) and the UniFFI conformance
-  replaces it without UI changes.
-- **Hash algorithm differs from the Python prototype** (SHA-256 here,
-  BLAKE2b-256 there). Manifests record the algorithm; checkpoints written by
-  one client are not reused by the other, so a first cross-client run simply
-  re-plans from scratch (identical files still compare by their own scan).
+- **Conflict resolution is destination-side** (Rust engine semantics):
+  resolving inside the destination tree, source reconciles next sync.
+  Peer pairing from the old Swift/Python era must be redone (ADR 0003).
 - Symlinks are not followed or indexed; empty directories are not tracked
-  (same as the reference engine; the Rust engine must decide symlink
-  semantics explicitly).
+  (Rust engine semantics; symlink handling must be decided explicitly).
 - No FSEvents watcher yet: scans are the reconciliation source of truth
   (plan §9), runs are user-triggered. Scheduling, exclusions, retention
   limits for versions/trash, and encryption at rest are later phases.

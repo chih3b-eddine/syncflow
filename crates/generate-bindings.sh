@@ -30,4 +30,11 @@ for language in swift kotlin python; do
     "$LIB"
 done
 
+# The macOS app compiles the generated Swift bindings as its own
+# SwiftPM target (module SyncFlowEngine); keep that checked-in copy in
+# sync here so there is exactly one generation path. CI's bindings
+# drift check covers this path too.
+cp sync-engine/bindings/swift/SyncFlowEngine.swift \
+  ../apps/macos/Sources/SyncFlowEngine/SyncFlowEngine.swift
+
 echo "Bindings written to sync-engine/bindings/{swift,kotlin,python}"

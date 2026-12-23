@@ -33,7 +33,7 @@ final class AppState: ObservableObject {
     @Published var pairingCode: String?
     @Published var pairingCodeExpiresAt: Date?
 
-    private let engine: SyncEngine = LocalSyncEngine()
+    private let engine: SyncEngine = RustSyncEngine()
     private var volumeMonitor: VolumeMonitor?
     private var cancellation: CancellationToken?
     private var sleepAssertion: NSObjectProtocol?
@@ -147,8 +147,8 @@ final class AppState: ObservableObject {
         if source.path == destination.path {
             return "Source and destination are the same folder."
         }
-        if LocalSyncEngine.isPath(destination.path, inside: source.path)
-            || LocalSyncEngine.isPath(source.path, inside: destination.path) {
+        if Self.isPath(destination.path, inside: source.path)
+            || Self.isPath(source.path, inside: destination.path) {
             return "Source and destination must not be nested inside "
                 + "each other."
         }
@@ -366,13 +366,11 @@ final class AppState: ObservableObject {
                                  duplicates: [DuplicateGroup],
                                  collisions: [NameCollision]), Error>
             do {
-                let manifest = try Scanner.scan(root: folder)
+                let scan = try RustSyncEngine().scanDuplicates(folder: folder)
                 outcome = .success((
-                    fileCount: manifest.entries.count,
-                    duplicates: Duplicates.findExactDuplicates(
-                        manifest: manifest),
-                    collisions: Duplicates.findNameCollisions(
-                        manifest: manifest)))
+                    fileCount: scan.fileCount,
+                    duplicates: scan.duplicates,
+                    collisions: scan.collisions))
             } catch {
                 outcome = .failure(error)
             }
@@ -420,79 +418,30 @@ final class AppState: ObservableObject {
 
     private func applyResolution(conflict: ConflictRecord,
                                  choice: ConflictChoice) throws {
-        if choice == .keepBoth {
-            // Both versions already exist side by side; nothing moves.
-            return
+        // Resolution happens in the Rust engine, inside the
+        // destination tree where the conflict copy lives; the losing
+        // version is preserved (versions/trash), never hard-deleted,
+        // and the decision is recorded in destination history. The
+        // source side reconciles on the next sync.
+        guard let copyPath = conflict.conflictCopyPath else {
+            if choice == .keepBoth {
+                return
+            }
+            throw SyncEngineError.notDirectory(
+                "conflict copy path missing for \(conflict.path)")
         }
-        let fm = FileManager.default
-        let engine = LocalSyncEngine()
-        let sourceRoot = URL(fileURLWithPath: conflict.sourceRoot)
-        let destRoot = URL(fileURLWithPath: conflict.destinationRoot)
-        let metadata = LocalSyncEngine.metadataRoot(for: destRoot)
-        let stamp = "resolved-\(TimeFormat.slug(Date()))"
-        let versionsRoot = metadata.appendingPathComponent("versions")
-            .appendingPathComponent(stamp)
-        let trashRoot = metadata.appendingPathComponent("trash")
-            .appendingPathComponent(stamp)
-        let sourceFile = sourceRoot.appendingPathComponent(conflict.path)
-        let destFile = destRoot.appendingPathComponent(conflict.path)
-        let conflictCopy = conflict.conflictCopyPath.map {
-            URL(fileURLWithPath: $0)
-        }
+        try engine.resolveConflict(
+            destinationRoot: URL(fileURLWithPath: conflict.destinationRoot),
+            conflictCopyPath: copyPath,
+            choice: choice)
+    }
 
-        switch choice {
-        case .keepBoth:
-            break
-        case .keepSource:
-            if fm.fileExists(atPath: sourceFile.path) {
-                if fm.fileExists(atPath: destFile.path) {
-                    try engine.preserveFile(existingPath: destFile,
-                                            preserveRoot: versionsRoot,
-                                            relativePath: conflict.path)
-                }
-                try fm.createDirectory(
-                    at: destFile.deletingLastPathComponent(),
-                    withIntermediateDirectories: true)
-                try fm.copyItem(at: sourceFile, to: destFile)
-                // The conflict copy duplicates the winning source
-                // version; preserve it in versions/ so it is not
-                // re-synced as a new file, but never hard-delete it.
-                if let copy = conflictCopy,
-                   fm.fileExists(atPath: copy.path) {
-                    try engine.preserveFile(
-                        existingPath: copy, preserveRoot: versionsRoot,
-                        relativePath: copy.lastPathComponent)
-                }
-            } else if fm.fileExists(atPath: destFile.path) {
-                // Source deletion wins: destination copy goes to trash.
-                try engine.preserveFile(existingPath: destFile,
-                                        preserveRoot: trashRoot,
-                                        relativePath: conflict.path)
-            }
-        case .keepDestination:
-            if fm.fileExists(atPath: destFile.path) {
-                if fm.fileExists(atPath: sourceFile.path) {
-                    try engine.preserveFile(existingPath: sourceFile,
-                                            preserveRoot: versionsRoot,
-                                            relativePath: conflict.path)
-                }
-                try fm.createDirectory(
-                    at: sourceFile.deletingLastPathComponent(),
-                    withIntermediateDirectories: true)
-                try fm.copyItem(at: destFile, to: sourceFile)
-                if let copy = conflictCopy,
-                   fm.fileExists(atPath: copy.path) {
-                    try engine.preserveFile(
-                        existingPath: copy, preserveRoot: versionsRoot,
-                        relativePath: copy.lastPathComponent)
-                }
-            } else if fm.fileExists(atPath: sourceFile.path) {
-                // Destination deletion wins: source copy goes to trash.
-                try engine.preserveFile(existingPath: sourceFile,
-                                        preserveRoot: trashRoot,
-                                        relativePath: conflict.path)
-            }
-        }
+    /// True if `path` is strictly inside directory `parent`.
+    /// Presentational validation for the create form; the Rust
+    /// engine enforces the same rule at sync time.
+    static func isPath(_ path: String, inside parent: String) -> Bool {
+        let prefix = parent.hasSuffix("/") ? parent : parent + "/"
+        return path.hasPrefix(prefix)
     }
 
     func clearHistory() {

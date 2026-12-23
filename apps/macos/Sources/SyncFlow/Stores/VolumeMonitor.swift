@@ -73,7 +73,7 @@ final class VolumeMonitor {
                 isEjectable: values?.volumeIsEjectable ?? false,
                 totalBytes: total,
                 freeBytes: free,
-                library: LocalSyncEngine.libraryInfo(at: url))
+                library: RustSyncEngine().recognizeLibrary(at: url))
         }
         return volumes.sorted { lhs, rhs in
             if lhs.isLibrary != rhs.isLibrary { return lhs.isLibrary }

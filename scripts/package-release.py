@@ -298,6 +298,10 @@ def package_python(out: Path, ver: str) -> list[Path]:
 def package_macos_app(out: Path, ver: str, arch: str) -> list[Path]:
     if platform.system() != "Darwin":
         raise SystemExit("--only macos-app requires a macOS host")
+    # The app links the Rust engine through a SwiftPM binaryTarget
+    # XCFramework; assemble it first (static library, so the shipped
+    # executable is self-contained — no separate engine file).
+    run(["sh", str(ROOT / "scripts" / "build-macos-engine.sh")])
     # SwiftPM release build for the requested architecture. This is an
     # UNSIGNED bare executable: no .app bundle, code signing, or
     # notarization yet (needs Apple Developer certs — docs/releasing.md).
@@ -321,7 +325,8 @@ def package_macos_app(out: Path, ver: str, arch: str) -> list[Path]:
         _add_tree(tar, ROOT / "VERSION", f"{prefix}/VERSION")
         _add_bytes(tar, (
             f"SyncFlow {ver} for macOS ({arch}) — UNSIGNED BUILD.\n\n"
-            "This is a bare SwiftPM-built executable. It is not code-signed\n"
+            "This is a bare SwiftPM-built executable with the Rust sync\n"
+            "engine statically linked. It is not code-signed\n"
             "or notarized, so Gatekeeper will refuse to open it by default\n"
             "(right-click > Open, or `xattr -d com.apple.quarantine`, at\n"
             "your own risk). Signing + notarization are TODO pending Apple\n"

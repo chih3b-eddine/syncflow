@@ -2,16 +2,12 @@ import Foundation
 
 // Core engine value types.
 //
-// These mirror the tested Python reference engine in `syncflow_engine/`
-// (models.py / planning.py / sync.py) and the shared schemas the product
-// plan puts in `shared/schemas/` (§18). Manifests, checkpoints, journals
-// and history records are plain versioned JSON with snake_case keys so any
-// SyncFlow client can read them. The one deliberate difference from the
-// Python prototype is the content hash: this client uses SHA-256 via
-// CryptoKit and records `hash_algorithm: "sha256"` in every manifest, so a
-// future Rust/UniFFI engine can detect and migrate hashes instead of
-// silently comparing across algorithms (the prototype records
-// "blake2b-256").
+// App-side mirrors of the Rust engine's UniFFI value types
+// (crates/sync-engine/src/ffi.rs). The Rust engine owns the on-disk
+// formats (manifests, checkpoints, journals, history: versioned JSON,
+// BLAKE3 content hashes); these types exist only so the UI does not
+// depend on generated binding types directly. RustSyncEngine maps
+// between the two.
 
 /// Synchronization modes from plan §4, configured per relationship.
 enum SyncMode: String, Codable, CaseIterable, Identifiable {
@@ -80,33 +76,10 @@ enum SyncMode: String, Codable, CaseIterable, Identifiable {
 struct FileEntry: Codable, Equatable {
     var path: String
     var size: Int64
-    /// Modification time, seconds since 1970 (matches the Python engine).
+    /// Modification time, seconds since 1970.
     var mtime: Double
-    /// Hex content hash (SHA-256 in this client).
+    /// Hex content hash (BLAKE3, from the Rust engine).
     var hash: String
-}
-
-/// A snapshot of a directory tree: relative path -> FileEntry.
-struct Manifest: Codable {
-    static let schemaVersion = 1
-
-    var schemaVersion: Int = Manifest.schemaVersion
-    var hashAlgorithm: String = Hasher.algorithm
-    var root: String
-    var scannedAt: String
-    var entries: [String: FileEntry] = [:]
-
-    enum CodingKeys: String, CodingKey {
-        case schemaVersion = "schema_version"
-        case hashAlgorithm = "hash_algorithm"
-        case root
-        case scannedAt = "scanned_at"
-        case entries
-    }
-
-    var totalBytes: Int64 {
-        entries.values.reduce(0) { $0 + $1.size }
-    }
 }
 
 /// Action kinds produced by planning.
@@ -126,7 +99,7 @@ enum PlanDirection: String, Codable {
     case deleteSource = "source"
 }
 
-/// One classified path in a sync plan (see Planning.swift).
+/// One classified path in a sync plan.
 struct PlanAction: Codable, Equatable, Identifiable {
     var kind: PlanActionKind
     var path: String
@@ -176,6 +149,7 @@ enum ActionStatus: String, Codable {
     case unchanged
     case conflict
     case failed
+    case cancelled
 }
 
 /// Outcome of executing one PlanAction.
@@ -260,6 +234,33 @@ struct LibraryInfo: Codable, Equatable, Identifiable {
         case createdAt = "created_at"
         // rootPath is deliberately not a coding key: it is not persisted.
     }
+}
+
+/// Files with identical content (same hash and size).
+struct DuplicateGroup: Equatable, Identifiable {
+    var hash: String
+    var size: Int64
+    var paths: [String]
+
+    var id: String { hash }
+    /// Bytes that would be freed by keeping a single copy.
+    var reclaimableBytes: Int64 { size * Int64(max(0, paths.count - 1)) }
+}
+
+/// Files sharing a filename but holding different content.
+struct NameCollision: Equatable, Identifiable {
+    var name: String
+    var paths: [String]
+    var hashes: [String]
+
+    var id: String { name }
+}
+
+/// Result of scanning one folder for duplicates/collisions.
+struct DuplicateScan {
+    var fileCount: Int
+    var duplicates: [DuplicateGroup]
+    var collisions: [NameCollision]
 }
 
 /// Shared timestamp formatting (ISO-8601 UTC, filesystem-safe slugs).

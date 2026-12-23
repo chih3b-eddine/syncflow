@@ -2,16 +2,15 @@ import Foundation
 
 // The sync-engine boundary.
 //
-// Plan §5.2 puts the shared synchronization engine in Rust, exposed to
-// Swift and Kotlin through UniFFI. This protocol is that boundary in
-// Swift: the UI and stores depend only on `SyncEngine` and the value
-// types in EngineModels.swift, never on an implementation. Today the
-// sole implementation is `LocalSyncEngine`, a Swift port of the tested
-// Python reference engine (`syncflow_engine/`) covering local folders
-// and directly attached volumes (the portable SSD library). When the
-// Rust engine lands, a UniFFI-backed conformance replaces it without UI
-// changes; network/USB connection adapters (§5.2, §8) plug in behind the
-// same surface and must not invent separate sync semantics.
+// The shared synchronization engine is Rust (crates/sync-engine, the
+// single source of truth, ADR 0003), exposed to Swift and Kotlin
+// through UniFFI. This protocol is that boundary in Swift: the UI and
+// stores depend only on `SyncEngine` and the value types in
+// EngineModels.swift, never on an implementation. The sole
+// implementation is `RustSyncEngine`, a thin mapping layer over the
+// UniFFI bindings; there is no Swift sync logic. Network/USB
+// connection adapters (§5.2, §8) plug in behind the same surface and
+// must not invent separate sync semantics.
 //
 // Contract every implementation must keep (plan §3.4, §4, §9):
 // - A file is recorded as synced only after hash verification.
@@ -28,10 +27,17 @@ final class CancellationToken {
     private let lock = NSLock()
     private var cancelled = false
 
+    /// Set by the engine for the duration of a run so UI cancellation
+    /// forwards into the Rust cancel handle immediately, not only at
+    /// the next progress callback.
+    var onCancel: (() -> Void)?
+
     func cancel() {
         lock.lock()
         cancelled = true
+        let handler = onCancel
         lock.unlock()
+        handler?()
     }
 
     var isCancelled: Bool {
@@ -112,6 +118,19 @@ protocol SyncEngine {
               mode: SyncMode,
               progress: @escaping (SyncProgress) -> Void,
               cancellation: CancellationToken) throws -> SyncRunResult
+
+    /// Scan a folder for exact duplicates and name collisions.
+    func scanDuplicates(folder: URL) throws -> DuplicateScan
+
+    /// Recognize a portable SyncFlow library at a volume/folder root,
+    /// or nil if it is not one (or cannot be read).
+    func recognizeLibrary(at url: URL) -> LibraryInfo?
+
+    /// Resolve a conflict copy inside the destination tree. Nothing
+    /// is hard-deleted; the decision is recorded in history.
+    func resolveConflict(destinationRoot: URL,
+                         conflictCopyPath: String,
+                         choice: ConflictChoice) throws
 }
 
 extension SyncEngine {

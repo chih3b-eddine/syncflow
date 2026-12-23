@@ -7,6 +7,14 @@ matching section below as the GitHub release notes.
 
 ## [Unreleased]
 
+- macOS app now bundles and uses the Rust engine (target architecture):
+  the Swift `LocalSyncEngine` and all Swift sync logic are deleted;
+  `RustSyncEngine` maps the app protocol onto the UniFFI Swift bindings,
+  statically linked via an XCFramework built by
+  `scripts/build-macos-engine.sh` (arm64 only). Conflict resolution is
+  now destination-side Rust semantics. First compile is macOS CI;
+  device testing on the M4/SSD is still pending.
+
 - Rust is now the single source of truth for the sync engine
   (`docs/adr/0003-rust-source-of-truth.md`): the Python CLI is a thin
   wrapper over the Rust engine's UniFFI bindings, and the duplicated
