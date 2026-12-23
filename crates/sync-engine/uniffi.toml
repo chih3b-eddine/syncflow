@@ -1,0 +1,10 @@
+# UniFFI binding generation config (see ../generate-bindings.sh).
+# The namespace is "syncflow" (set in src/lib.rs via setup_scaffolding!).
+
+[bindings.kotlin]
+package_name = "com.syncflow.engine"
+
+[bindings.swift]
+# Generated Swift is imported as this module once packaged; the macOS app
+# still uses its Swift LocalSyncEngine until it swaps conformances.
+module_name = "SyncFlowEngine"
