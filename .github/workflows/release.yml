@@ -1,0 +1,169 @@
+# Release packaging (docs/releasing.md).
+#
+# Triggered by pushing a vX.Y.Z tag (which must match the VERSION file)
+# or manually via workflow_dispatch. Manual runs default to dry-run:
+# every artifact is built and uploaded as a workflow artifact, but no
+# GitHub release is published.
+#
+# NOTE: the GitHub App used by automation has no `workflows` permission,
+# so this file must be pushed by the repository owner personally.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build artifacts only; do not publish a release"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify version + tests
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tag must match VERSION; version copies must not drift
+        id: version
+        run: |
+          version="$(cat VERSION)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.ref_type }}" = "tag" ] && \
+             [ "${{ github.ref_name }}" != "v$version" ]; then
+            echo "::error::tag ${{ github.ref_name }} != v$version (VERSION file)"
+            exit 1
+          fi
+          python3 scripts/sync-version.py --check
+      - name: Python tests
+        run: python -m unittest discover -s tests
+
+  python:
+    name: Python zipapp + tarball
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 scripts/package-release.py --only python
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python
+          path: dist/syncflow-*-python.*
+          if-no-files-found: error
+
+  rust:
+    name: Rust ${{ matrix.target }}
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            runner: macos-14
+          - target: x86_64-apple-darwin
+            runner: macos-14
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-latest
+          - target: x86_64-pc-windows-msvc
+            runner: windows-latest
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates
+      - name: Test (host target only; cross builds are build-only)
+        if: matrix.target == 'x86_64-unknown-linux-gnu' || matrix.target == 'aarch64-apple-darwin' || matrix.target == 'x86_64-pc-windows-msvc'
+        working-directory: crates
+        run: cargo test --all
+      - run: >-
+          python3 scripts/package-release.py --only rust
+          --rust-target ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rust-${{ matrix.target }}
+          path: dist/syncflow-*-rust-*.tar.gz
+          if-no-files-found: error
+
+  macos-app:
+    name: macOS app ${{ matrix.arch }} (unsigned)
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x86_64]
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # Unsigned SwiftPM executable tarball, clearly labeled. Signing +
+      # notarization hooks are TODO pending Apple Developer certs;
+      # see docs/releasing.md.
+      - run: >-
+          python3 scripts/package-release.py --only macos-app
+          --macos-arch ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-app-${{ matrix.arch }}
+          path: dist/syncflow-*-macos-*-unsigned.tar.gz
+          if-no-files-found: error
+
+  publish:
+    name: Publish release
+    needs: [verify, python, rust, macos-app]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # tags + history for release notes fallback
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums + release notes
+        run: |
+          python3 scripts/package-release.py --checksums-only
+          python3 scripts/release-notes.py "${{ needs.verify.outputs.version }}" > release-notes.md
+          ls -la dist && cat dist/SHA256SUMS && cat release-notes.md
+      - name: Dry run — artifacts only, nothing published
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run
+        run: echo "Dry run complete; download artifacts from this run to inspect."
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run
+        with:
+          name: release-dry-run
+          path: dist/
+      - name: Publish GitHub release
+        if: github.event_name == 'push' || !inputs.dry_run
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.verify.outputs.version }}
+          name: SyncFlow ${{ needs.verify.outputs.version }}
+          body_path: release-notes.md
+          files: dist/*
+          fail_on_unmatched_files: true
