@@ -44,57 +44,38 @@ jobs:
             exit 1
           fi
           python3 scripts/sync-version.py --check
-      - name: Python tests
+      # The Python CLI wraps the Rust engine, so its tests need the
+      # native library staged (debug build: faster to compile).
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates
+      - name: Build + stage Rust engine for the Python CLI
+        run: python3 scripts/build-python-cli.py --debug
+      - name: Python CLI tests
         run: python -m unittest discover -s tests
 
   python:
-    name: Python zipapp + tarball
+    # The CLI tarball bundles the Rust cdylib, so it is built on the
+    # platform it ships for: macOS arm64 (macos-15 runners are arm64).
+    name: Python CLI tarball (macos-arm64)
     needs: verify
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - run: python3 scripts/package-release.py --only python
-      - uses: actions/upload-artifact@v4
-        with:
-          name: python
-          path: dist/syncflow-*-python.*
-          if-no-files-found: error
-
-  rust:
-    name: Rust ${{ matrix.target }}
-    needs: verify
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: aarch64-apple-darwin
-            runner: macos-15
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: crates
-      - name: Test (host target only; cross builds are build-only)
-        if: matrix.target == 'aarch64-apple-darwin'
-        working-directory: crates
-        run: cargo test --all
-      - run: >-
-          python3 scripts/package-release.py --only rust
-          --rust-target ${{ matrix.target }}
+      - name: Package Python CLI (builds the Rust engine, release)
+        run: python3 scripts/package-release.py --only python
       - uses: actions/upload-artifact@v4
         with:
-          name: rust-${{ matrix.target }}
-          path: dist/syncflow-*-rust-*.tar.gz
+          name: python-macos-arm64
+          path: dist/syncflow-*-python-macos-arm64.tar.gz
           if-no-files-found: error
 
   macos-app:
@@ -124,7 +105,7 @@ jobs:
 
   publish:
     name: Publish release
-    needs: [verify, python, rust, macos-app]
+    needs: [verify, python, macos-app]
     runs-on: ubuntu-latest
     permissions:
       contents: write
