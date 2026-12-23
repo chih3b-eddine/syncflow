@@ -1,3 +1,4 @@
+import Foundation
 import SyncFlowEngine
 import XCTest
 
@@ -77,14 +78,14 @@ final class RustSyncEngineTests: XCTestCase {
             source: source, destination: destination, mode: .backup)
         XCTAssertEqual(plan.count(of: .add), 1)
 
-        var progressEvents = 0
+        let progressCounter = ProgressCounter()
         let result = try engine.sync(
             source: source, destination: destination, mode: .backup,
-            progress: { _ in progressEvents += 1 },
+            progress: { _ in progressCounter.increment() },
             cancellation: CancellationToken())
         XCTAssertTrue(result.success)
         XCTAssertFalse(result.cancelled)
-        XCTAssertGreaterThan(progressEvents, 0)
+        XCTAssertGreaterThan(progressCounter.value, 0)
         XCTAssertEqual(
             try String(
                 contentsOf: destination.appendingPathComponent("note.txt"),
@@ -118,5 +119,22 @@ final class RustSyncEngineTests: XCTestCase {
     func testRecognizeLibraryNilForPlainFolder() throws {
         let folder = try makeTempDir()
         XCTAssertNil(RustSyncEngine().recognizeLibrary(at: folder))
+    }
+}
+
+
+/// Thread-safe counter for progress callbacks in tests.
+final class ProgressCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    func increment() {
+        lock.lock()
+        count += 1
+        lock.unlock()
+    }
+    var value: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return count
     }
 }

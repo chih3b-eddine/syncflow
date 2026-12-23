@@ -20,9 +20,9 @@ import SyncFlowEngine
 /// Called on the thread running the sync; the app closure hops to the
 /// main queue itself (see AppState).
 private final class ProgressListener: SyncFlowEngine.SyncProgressListener {
-    private let handler: (SyncProgress) -> Void
+    private let handler: @Sendable (SyncProgress) -> Void
 
-    init(handler: @escaping (SyncProgress) -> Void) {
+    init(handler: @escaping @Sendable (SyncProgress) -> Void) {
         self.handler = handler
     }
 
@@ -49,7 +49,7 @@ final class RustSyncEngine: SyncEngine {
     func sync(source: URL,
               destination: URL,
               mode: SyncMode,
-              progress: @escaping (SyncProgress) -> Void,
+              progress: @escaping @Sendable (SyncProgress) -> Void,
               cancellation: CancellationToken) throws -> SyncRunResult {
         let handle = SyncFlowEngine.SyncCancelHandle()
         if cancellation.isCancelled {
@@ -97,7 +97,7 @@ final class RustSyncEngine: SyncEngine {
         guard let info = try? engine.recognizeLibrary(root: url.path) else {
             return nil
         }
-        return info.map(Self.mapLibrary)
+        return Self.mapLibrary(info)
     }
 
     func resolveConflict(destinationRoot: URL,

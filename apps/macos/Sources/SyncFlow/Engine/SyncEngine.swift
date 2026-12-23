@@ -49,7 +49,7 @@ final class CancellationToken {
 
 /// Progress snapshot emitted during a sync run. Delivered on the engine's
 /// background queue; the UI layer is responsible for hopping to main.
-struct SyncProgress: Equatable {
+struct SyncProgress: Equatable, Sendable {
     var phase: String
     var currentPath: String?
     var completedActions: Int
@@ -116,7 +116,7 @@ protocol SyncEngine {
     func sync(source: URL,
               destination: URL,
               mode: SyncMode,
-              progress: @escaping (SyncProgress) -> Void,
+              progress: @escaping @Sendable (SyncProgress) -> Void,
               cancellation: CancellationToken) throws -> SyncRunResult
 
     /// Scan a folder for exact duplicates and name collisions.
