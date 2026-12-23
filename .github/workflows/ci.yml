@@ -5,8 +5,11 @@ on:
   pull_request:
 
 jobs:
-  python-engine:
-    name: Python engine tests (py${{ matrix.python-version }})
+  python-cli:
+    # The Python CLI is a thin wrapper over the Rust engine
+    # (docs/adr/0003-rust-source-of-truth.md), so these tests need the
+    # native library built and staged first (debug: faster to compile).
+    name: Python CLI tests (py${{ matrix.python-version }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -17,8 +20,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates
       - name: Compile check
         run: python -m compileall -q syncflow_engine tests
+      - name: Build + stage Rust engine for the Python CLI
+        run: python3 scripts/build-python-cli.py --debug
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
 
@@ -43,9 +52,17 @@ jobs:
       - name: Tests
         run: cargo test --all
       - name: UniFFI bindings generate and match checked-in copies
+        # Porcelain status (not just `git diff`) so newly generated,
+        # untracked binding files fail CI too, not only modified ones.
         run: |
           sh ./generate-bindings.sh
-          git -C .. diff --exit-code -- crates/sync-engine/bindings
+          status="$(git -C .. status --porcelain -- crates/sync-engine/bindings)"
+          if [ -n "$status" ]; then
+            echo "::error::checked-in UniFFI bindings are stale; run crates/generate-bindings.sh and commit the result"
+            echo "$status"
+            git -C .. diff -- crates/sync-engine/bindings
+            exit 1
+          fi
 
   # Android job returns once apps/android has a Gradle project.
 
