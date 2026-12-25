@@ -1,29 +1,32 @@
-# SyncFlow for Android (planned)
+# SyncFlow for Android
 
-No code here yet — this directory is reserved for the native Android client
-described in the product plan (`docs/product-plan.md` §5.2, §12.1, §17
-Phase 3+). The headless prototype in `syncflow_engine/` proves the sync
-semantics this app will drive through the shared Rust engine.
+**Not yet built with the Android SDK or run on a device.** Test with copies of
+your files. How to use it: [user guide](../../docs/user-guide.md).
 
-Planned scope:
+The app needs "All files access", so it is for sideloading only.
 
-- Kotlin + Jetpack Compose, dark-first UI (plan §13): Home, Files, Sync,
-  Activity, Devices.
-- Target device for development/testing: Samsung Galaxy S25.
-- Direct USB-C SSD access (core use case, plan Scenario A): detect and
-  recognize the portable library, browse phone + SSD files, run
-  backup/two-way/mirror relationships.
-- Android storage integrations: Storage Access Framework for user-selected
-  folders, MediaStore for media collections; avoid relying on
-  `MANAGE_EXTERNAL_STORAGE`.
-- Background work via WorkManager / foreground service within Android 14+
-  data-sync limits; validate real behavior under Samsung One UI battery
-  management on the actual S25 before promising background backup.
-- Connection adapters: local Wi-Fi and remote peer sync to the Mac,
-  QR-code pairing, device keys in Android Keystore.
-- Local SQLite metadata/cache; portable state stays in the SSD library
-  manifests/journal.
+## Code
 
-Open validations before building (plan §19–§20): S25 direct-SSD mount/write
-test, shared SSD filesystem choice, encryption-at-rest model, background
-backup reliability.
+All in `app/src/main/java/com/syncflow/app/`:
+
+| File | Holds |
+|---|---|
+| `MainActivity.kt`, `*Screen.kt`, `Common.kt`, `FolderPicker.kt` | Compose UI |
+| `AppViewModel.kt` | UI state and actions |
+| `SyncWorker.kt`, `SyncJob.kt` | Foreground sync jobs, queue and daily backup |
+| `TokenStore.kt` | Pairing tokens, encrypted with the Android Keystore |
+| `ActivityLog.kt` | History file |
+
+Sync behaviour lives in the Rust engine, called through the generated bindings
+in `crates/sync-engine/bindings/kotlin`.
+
+## Build
+
+Needs the Android SDK and NDK, Gradle 8.9+ and
+[`cargo-ndk`](https://github.com/bbqsrc/cargo-ndk).
+
+```sh
+rustup target add aarch64-linux-android
+(cd crates && cargo ndk -t arm64-v8a -o ../apps/android/app/src/main/jniLibs build --release -p sync-engine)
+(cd apps/android && gradle assembleDebug)
+```

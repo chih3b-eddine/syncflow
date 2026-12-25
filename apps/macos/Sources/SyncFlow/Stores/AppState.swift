@@ -174,6 +174,33 @@ final class AppState: ObservableObject {
     // MARK: - Running sync
 
     func runSync(relationship: Relationship) {
+        run(relationship, selection: [])
+    }
+
+    /// Copy the chosen items of `folder` into `destination`, without
+    /// saving a relationship. Backup mode: nothing is removed.
+    /// Returns an error message, or nil once the run has started.
+    func copySelection(_ names: [String], from folder: URL,
+                       to destination: URL) -> String? {
+        let source = folder.standardizedFileURL
+        let target = destination.standardizedFileURL
+        if source.path == target.path
+            || Self.isPath(target.path, inside: source.path)
+            || Self.isPath(source.path, inside: target.path) {
+            return "Choose a destination outside the source folder."
+        }
+        run(Relationship(
+            name: "\(names.count) item(s) → \(target.lastPathComponent)",
+            sourcePath: source.path,
+            destinationPath: target.path,
+            mode: .backup,
+            sourceBookmark: Bookmarks.make(for: source),
+            destinationBookmark: Bookmarks.make(for: target)),
+            selection: names)
+        return nil
+    }
+
+    private func run(_ relationship: Relationship, selection: [String]) {
         guard activeJob == nil else {
             lastError = "A sync is already running. Wait for it to finish "
                 + "or cancel it first."
@@ -210,6 +237,7 @@ final class AppState: ObservableObject {
             do {
                 result = try engine.sync(
                     source: source, destination: destination, mode: mode,
+                    selection: selection,
                     progress: { progress in
                         DispatchQueue.main.async {
                             self?.activeJob?.progress = progress

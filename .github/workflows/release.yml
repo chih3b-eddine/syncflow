@@ -110,9 +110,60 @@ jobs:
           path: dist/syncflow-*-macos-*-unsigned.tar.gz
           if-no-files-found: error
 
+  android:
+    # Signed with your key when the ANDROID_KEYSTORE_* secrets exist
+    # (docs/releasing.md); otherwise a clearly named debug-signed APK.
+    name: Android APK (arm64)
+    needs: verify
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - name: Build Rust engine for arm64
+        working-directory: crates
+        run: |
+          cargo install cargo-ndk --locked
+          cargo ndk -t arm64-v8a -o ../apps/android/app/src/main/jniLibs build --release -p sync-engine
+      - name: Build and name the APK
+        env:
+          SYNCFLOW_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SYNCFLOW_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          SYNCFLOW_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          mkdir -p dist
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            export SYNCFLOW_KEYSTORE="$RUNNER_TEMP/release.keystore"
+            echo "$KEYSTORE_BASE64" | base64 -d > "$SYNCFLOW_KEYSTORE"
+            (cd apps/android && gradle assembleRelease)
+            cp apps/android/app/build/outputs/apk/release/app-release.apk \
+              "dist/syncflow-v$VERSION-android-arm64.apk"
+          else
+            echo "::warning::no signing key; publishing a debug-signed APK"
+            (cd apps/android && gradle assembleDebug)
+            cp apps/android/app/build/outputs/apk/debug/app-debug.apk \
+              "dist/syncflow-v$VERSION-android-arm64-debug.apk"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-arm64
+          path: dist/*.apk
+          if-no-files-found: error
+
   publish:
     name: Publish release
-    needs: [verify, python, macos-app]
+    needs: [verify, python, macos-app, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write

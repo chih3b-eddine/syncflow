@@ -259,6 +259,10 @@ struct FilesView: View {
                 .font(.caption)
                 .foregroundColor(Theme.textSecondary)
             Spacer()
+            Button("Copy Selected To…") {
+                copySelected()
+            }
+            .disabled(selection.isEmpty || appState.activeJob != nil)
             Button("Use Folder as Source") {
                 appState.pendingSourcePath = currentPath
                 appState.selectedTab = .sync
@@ -352,6 +356,24 @@ struct FilesView: View {
             selection.remove(path)
         } else {
             selection.insert(path)
+        }
+    }
+
+    private func copySelected() {
+        guard let destination = pickFolder(
+            message: "Copy the selected items into this folder.")
+        else { return }
+        // The selection is cleared on navigation, so every selected item
+        // is a direct child of the current folder.
+        let names = selection
+            .map { URL(fileURLWithPath: $0).lastPathComponent }
+            .sorted()
+        if let error = appState.copySelection(
+            names, from: URL(fileURLWithPath: currentPath), to: destination) {
+            loadError = error
+        } else {
+            loadError = nil
+            selection.removeAll()
         }
     }
 

@@ -28,7 +28,7 @@ Rust engine (`crates/sync-engine/src/`, see also
 | `hash.rs` | BLAKE3 content hashing (the one engine's algorithm). |
 | `relationships.rs` / `devices.rs` / `queue.rs` | Persistent relationships, device registry, transfer queue (see "Engine expansion" below). |
 | `retention.rs` / `conflicts.rs` / `search.rs` / `storage.rs` | Version/trash pruning, conflict resolution, manifest search, capacity reporting. |
-| `network.rs` | Peer sync: UDP discovery, short-code pairing, authenticated TCP. TLS deferred — requesting it errors clearly, never plaintext fallback (see below). |
+| `network.rs` | Peer sync: UDP discovery, short-code pairing, authenticated TCP. Optional TLS, no fallback when requested. |
 | `lease.rs` / `recovery.rs` / `control.rs` | Destination lease, crash recovery, progress/pause/cancel (see below). |
 | `ffi.rs` | UniFFI adapter: the `SyncEngine` facade exposed to Swift/Kotlin/Python. |
 | `util.rs` | Atomic JSON writes (tmp + fsync + rename + dir fsync). |
@@ -171,14 +171,8 @@ Consequences worth knowing:
   checkpoints/staging partials are simply never found (different key
   derivation), identical files still plan `unchanged`, and peers must
   re-pair — the full compatibility analysis is in ADR 0003.
-- **TLS gap.** Deleting the Python engine deleted the only working TLS
-  peer transport. Until Rust TLS lands (rustls + certificate
-  generation/pinning, ADR 0002), peer sync is **unencrypted** —
-  pairing code, token, and file contents in plaintext — and must be
-  treated as trusted-LAN or private-network-only (Tailscale/WireGuard).
-  Requesting TLS (`--cert`/`--key`/`--cafile`/`--insecure` in the CLI)
-  fails with a clear error; there is no silent plaintext fallback, but
-  also no encrypted option yet.
+- **TLS is optional.** Peer sync is plaintext unless the certificate
+  options are given (`src/tls.rs`); there is no fallback when they are.
 - **The Python CLI is per-platform.** Wrapping a native library means
   the release CLI tarball bundles the cdylib for one platform
   (`python-macos-arm64` is what is published; see
@@ -221,7 +215,7 @@ Beyond the core sync semantics above, the Rust engine implements:
 - **Peer sync** (`network.rs`): UDP broadcast discovery (never
   authentication), short-code pairing issuing a token once, authenticated
   TCP protocol exchanging manifests and streaming chunked, resumable,
-  hash-verified files in either direction. TLS is deferred (above). The server holds
+  hash-verified files in either direction. TLS is optional. The server holds
   the per-device checkpoint and journal/history; semantics are identical to
   local sync because planning is shared. Remote transport reuses the
   protocol over Tailscale/WireGuard or a relay — see
@@ -235,11 +229,13 @@ The engine is exposed to clients through UniFFI
 (`crates/sync-engine/src/ffi.rs`, proc-macro mode; generated
 Swift/Kotlin/Python bindings checked in under
 `crates/sync-engine/bindings/`). The Python CLI consumes the Python
-bindings. The Python CLI consumes the Python bindings and the macOS
-app consumes the Swift bindings (Rust static library in an XCFramework
-built by `scripts/build-macos-engine.sh`, arm64 only; the Swift
-`LocalSyncEngine` was deleted 2026-12-24). The planned Android app
-will consume the Kotlin bindings the same way.
+bindings, the macOS app consumes the Swift bindings (Rust static library in
+an XCFramework built by `scripts/build-macos-engine.sh`, arm64 only) and the
+Android app consumes the Kotlin bindings (shared library loaded through JNA).
+
+A sync may be limited to a selection of relative paths (`sync_selection`);
+the checkpoint keeps the previous entries for everything outside it. Local and
+peer syncs check the receiving drive's free space before writing.
 
 ## Lease and crash recovery
 

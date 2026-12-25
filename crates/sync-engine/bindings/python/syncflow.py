@@ -637,6 +637,9 @@ _UniffiLib.uniffi_sync_engine_checksum_func_load_peer_credentials.restype = ctyp
 _UniffiLib.uniffi_sync_engine_checksum_func_pair_with_peer.argtypes = (
 )
 _UniffiLib.uniffi_sync_engine_checksum_func_pair_with_peer.restype = ctypes.c_uint16
+_UniffiLib.uniffi_sync_engine_checksum_func_render_pairing_qr.argtypes = (
+)
+_UniffiLib.uniffi_sync_engine_checksum_func_render_pairing_qr.restype = ctypes.c_uint16
 _UniffiLib.uniffi_sync_engine_checksum_func_save_peer_credentials.argtypes = (
 )
 _UniffiLib.uniffi_sync_engine_checksum_func_save_peer_credentials.restype = ctypes.c_uint16
@@ -787,6 +790,9 @@ _UniffiLib.uniffi_sync_engine_checksum_method_syncengine_sync_directories_with_p
 _UniffiLib.uniffi_sync_engine_checksum_method_syncengine_sync_history.argtypes = (
 )
 _UniffiLib.uniffi_sync_engine_checksum_method_syncengine_sync_history.restype = ctypes.c_uint16
+_UniffiLib.uniffi_sync_engine_checksum_method_syncengine_sync_selection.argtypes = (
+)
+_UniffiLib.uniffi_sync_engine_checksum_method_syncengine_sync_selection.restype = ctypes.c_uint16
 _UniffiLib.uniffi_sync_engine_checksum_constructor_syncengine_new.argtypes = (
 )
 _UniffiLib.uniffi_sync_engine_checksum_constructor_syncengine_new.restype = ctypes.c_uint16
@@ -814,6 +820,11 @@ _UniffiLib.uniffi_sync_engine_fn_func_pair_with_peer.argtypes = (
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_sync_engine_fn_func_pair_with_peer.restype = _UniffiRustBuffer
+_UniffiLib.uniffi_sync_engine_fn_func_render_pairing_qr.argtypes = (
+    _UniffiRustBuffer,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_sync_engine_fn_func_render_pairing_qr.restype = _UniffiRustBuffer
 _UniffiLib.uniffi_sync_engine_fn_func_save_peer_credentials.argtypes = (
     _UniffiRustBuffer,
     _UniffiRustBuffer,
@@ -839,7 +850,7 @@ _UniffiLib.uniffi_sync_engine_fn_func_start_peer_server.argtypes = (
     ctypes.c_uint16,
     _UniffiRustBuffer,
     _UniffiRustBuffer,
-    ctypes.c_int8,
+    _UniffiRustBuffer,
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_sync_engine_fn_func_start_peer_server.restype = ctypes.c_uint64
@@ -1048,6 +1059,7 @@ _UniffiLib.uniffi_sync_engine_fn_method_syncengine_prune_preserved.argtypes = (
     _UniffiRustBuffer,
     _UniffiRustBuffer,
     ctypes.c_int8,
+    _UniffiRustBuffer,
     ctypes.c_int8,
     ctypes.POINTER(_UniffiRustCallStatus),
 )
@@ -1163,6 +1175,18 @@ _UniffiLib.uniffi_sync_engine_fn_method_syncengine_sync_history.argtypes = (
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_sync_engine_fn_method_syncengine_sync_history.restype = _UniffiRustBuffer
+_UniffiLib.uniffi_sync_engine_fn_method_syncengine_sync_selection.argtypes = (
+    ctypes.c_uint64,
+    _UniffiRustBuffer,
+    _UniffiRustBuffer,
+    _UniffiRustBuffer,
+    _UniffiRustBuffer,
+    _UniffiRustBuffer,
+    _UniffiRustBuffer,
+    _UniffiRustBuffer,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_sync_engine_fn_method_syncengine_sync_selection.restype = _UniffiRustBuffer
 _UniffiLib.uniffi_sync_engine_fn_constructor_syncengine_new.argtypes = (
     ctypes.POINTER(_UniffiRustCallStatus),
 )
@@ -1243,11 +1267,13 @@ def _uniffi_check_api_checksums(lib):
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_pair_with_peer() != 14133:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_sync_engine_checksum_func_render_pairing_qr() != 5920:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_save_peer_credentials() != 17057:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_start_discovery_responder() != 53111:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_start_peer_server() != 35921:
+    if lib.uniffi_sync_engine_checksum_func_start_peer_server() != 21957:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_sync_with_peer() != 38415:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
@@ -1311,7 +1337,7 @@ def _uniffi_check_api_checksums(lib):
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_method_syncengine_plan_directories() != 38967:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_syncengine_prune_preserved() != 55495:
+    if lib.uniffi_sync_engine_checksum_method_syncengine_prune_preserved() != 44852:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_method_syncengine_recognize_library() != 47292:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
@@ -1342,6 +1368,8 @@ def _uniffi_check_api_checksums(lib):
     if lib.uniffi_sync_engine_checksum_method_syncengine_sync_directories_with_progress() != 55949:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_method_syncengine_sync_history() != 6881:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_sync_engine_checksum_method_syncengine_sync_selection() != 3981:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_constructor_syncengine_new() != 37348:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
@@ -2710,22 +2738,99 @@ class _UniffiFfiConverterTypePeerActionResult(_UniffiConverterRustBuffer):
         _UniffiFfiConverterOptionalString.write(value.conflict_copy, buf)
 
 @dataclass
-class PeerConnectionConfig:
+class PeerTlsFiles:
     """
-    How to reach and identify to a peer, shared by the client calls.
+    PEM file paths and options for a TLS peer connection. A server needs
+    `cert_file` + `key_file`; a client verifies against `ca_file`.
 """
-    def __init__(self, *, host:str, port:int, device_name:str, platform:str, use_tls:bool):
-        self.host = host
-        self.port = port
-        self.device_name = device_name
-        self.platform = platform
-        self.use_tls = use_tls
+    def __init__(self, *, cert_file:typing.Optional[str], key_file:typing.Optional[str], ca_file:typing.Optional[str], insecure:bool):
+        self.cert_file = cert_file
+        self.key_file = key_file
+        self.ca_file = ca_file
+        self.insecure = insecure
         
         
 
     
     def __str__(self):
-        return "PeerConnectionConfig(host={}, port={}, device_name={}, platform={}, use_tls={})".format(self.host, self.port, self.device_name, self.platform, self.use_tls)
+        return "PeerTlsFiles(cert_file={}, key_file={}, ca_file={}, insecure={})".format(self.cert_file, self.key_file, self.ca_file, self.insecure)
+    def __eq__(self, other):
+        if self.cert_file != other.cert_file:
+            return False
+        if self.key_file != other.key_file:
+            return False
+        if self.ca_file != other.ca_file:
+            return False
+        if self.insecure != other.insecure:
+            return False
+        return True
+
+class _UniffiFfiConverterTypePeerTlsFiles(_UniffiConverterRustBuffer):
+    @staticmethod
+    def read(buf):
+        return PeerTlsFiles(
+            cert_file=_UniffiFfiConverterOptionalString.read(buf),
+            key_file=_UniffiFfiConverterOptionalString.read(buf),
+            ca_file=_UniffiFfiConverterOptionalString.read(buf),
+            insecure=_UniffiFfiConverterBoolean.read(buf),
+        )
+
+    @staticmethod
+    def check_lower(value):
+        _UniffiFfiConverterOptionalString.check_lower(value.cert_file)
+        _UniffiFfiConverterOptionalString.check_lower(value.key_file)
+        _UniffiFfiConverterOptionalString.check_lower(value.ca_file)
+        _UniffiFfiConverterBoolean.check_lower(value.insecure)
+
+    @staticmethod
+    def write(value, buf):
+        _UniffiFfiConverterOptionalString.write(value.cert_file, buf)
+        _UniffiFfiConverterOptionalString.write(value.key_file, buf)
+        _UniffiFfiConverterOptionalString.write(value.ca_file, buf)
+        _UniffiFfiConverterBoolean.write(value.insecure, buf)
+
+class _UniffiFfiConverterOptionalTypePeerTlsFiles(_UniffiConverterRustBuffer):
+    @classmethod
+    def check_lower(cls, value):
+        if value is not None:
+            _UniffiFfiConverterTypePeerTlsFiles.check_lower(value)
+
+    @classmethod
+    def write(cls, value, buf):
+        if value is None:
+            buf.write_u8(0)
+            return
+
+        buf.write_u8(1)
+        _UniffiFfiConverterTypePeerTlsFiles.write(value, buf)
+
+    @classmethod
+    def read(cls, buf):
+        flag = buf.read_u8()
+        if flag == 0:
+            return None
+        elif flag == 1:
+            return _UniffiFfiConverterTypePeerTlsFiles.read(buf)
+        else:
+            raise InternalError("Unexpected flag byte for optional type")
+
+@dataclass
+class PeerConnectionConfig:
+    """
+    How to reach and identify to a peer, shared by the client calls.
+"""
+    def __init__(self, *, host:str, port:int, device_name:str, platform:str, tls:typing.Optional[PeerTlsFiles]):
+        self.host = host
+        self.port = port
+        self.device_name = device_name
+        self.platform = platform
+        self.tls = tls
+        
+        
+
+    
+    def __str__(self):
+        return "PeerConnectionConfig(host={}, port={}, device_name={}, platform={}, tls={})".format(self.host, self.port, self.device_name, self.platform, self.tls)
     def __eq__(self, other):
         if self.host != other.host:
             return False
@@ -2735,7 +2840,7 @@ class PeerConnectionConfig:
             return False
         if self.platform != other.platform:
             return False
-        if self.use_tls != other.use_tls:
+        if self.tls != other.tls:
             return False
         return True
 
@@ -2747,7 +2852,7 @@ class _UniffiFfiConverterTypePeerConnectionConfig(_UniffiConverterRustBuffer):
             port=_UniffiFfiConverterUInt16.read(buf),
             device_name=_UniffiFfiConverterString.read(buf),
             platform=_UniffiFfiConverterString.read(buf),
-            use_tls=_UniffiFfiConverterBoolean.read(buf),
+            tls=_UniffiFfiConverterOptionalTypePeerTlsFiles.read(buf),
         )
 
     @staticmethod
@@ -2756,7 +2861,7 @@ class _UniffiFfiConverterTypePeerConnectionConfig(_UniffiConverterRustBuffer):
         _UniffiFfiConverterUInt16.check_lower(value.port)
         _UniffiFfiConverterString.check_lower(value.device_name)
         _UniffiFfiConverterString.check_lower(value.platform)
-        _UniffiFfiConverterBoolean.check_lower(value.use_tls)
+        _UniffiFfiConverterOptionalTypePeerTlsFiles.check_lower(value.tls)
 
     @staticmethod
     def write(value, buf):
@@ -2764,7 +2869,7 @@ class _UniffiFfiConverterTypePeerConnectionConfig(_UniffiConverterRustBuffer):
         _UniffiFfiConverterUInt16.write(value.port, buf)
         _UniffiFfiConverterString.write(value.device_name, buf)
         _UniffiFfiConverterString.write(value.platform, buf)
-        _UniffiFfiConverterBoolean.write(value.use_tls, buf)
+        _UniffiFfiConverterOptionalTypePeerTlsFiles.write(value.tls, buf)
 
 @dataclass
 class PeerCredentials:
@@ -3795,110 +3900,110 @@ class PeerSyncError:  # type: ignore
     
     class Io(_UniffiTempPeerSyncError):
         
-        def __init__(self, message):
+        def __init__(self, detail):
             super().__init__(", ".join([
-                "message={!r}".format(message),
+                "detail={!r}".format(detail),
             ]))
-            self.message = message
+            self.detail = detail
 
         def __repr__(self):
             return "PeerSyncError.Io({})".format(str(self))
     _UniffiTempPeerSyncError.Io = Io # type: ignore
     class Json(_UniffiTempPeerSyncError):
         
-        def __init__(self, message):
+        def __init__(self, detail):
             super().__init__(", ".join([
-                "message={!r}".format(message),
+                "detail={!r}".format(detail),
             ]))
-            self.message = message
+            self.detail = detail
 
         def __repr__(self):
             return "PeerSyncError.Json({})".format(str(self))
     _UniffiTempPeerSyncError.Json = Json # type: ignore
     class Integrity(_UniffiTempPeerSyncError):
         
-        def __init__(self, message):
+        def __init__(self, detail):
             super().__init__(", ".join([
-                "message={!r}".format(message),
+                "detail={!r}".format(detail),
             ]))
-            self.message = message
+            self.detail = detail
 
         def __repr__(self):
             return "PeerSyncError.Integrity({})".format(str(self))
     _UniffiTempPeerSyncError.Integrity = Integrity # type: ignore
     class InvalidInput(_UniffiTempPeerSyncError):
         
-        def __init__(self, message):
+        def __init__(self, detail):
             super().__init__(", ".join([
-                "message={!r}".format(message),
+                "detail={!r}".format(detail),
             ]))
-            self.message = message
+            self.detail = detail
 
         def __repr__(self):
             return "PeerSyncError.InvalidInput({})".format(str(self))
     _UniffiTempPeerSyncError.InvalidInput = InvalidInput # type: ignore
     class Authentication(_UniffiTempPeerSyncError):
         
-        def __init__(self, message):
+        def __init__(self, detail):
             super().__init__(", ".join([
-                "message={!r}".format(message),
+                "detail={!r}".format(detail),
             ]))
-            self.message = message
+            self.detail = detail
 
         def __repr__(self):
             return "PeerSyncError.Authentication({})".format(str(self))
     _UniffiTempPeerSyncError.Authentication = Authentication # type: ignore
     class Pairing(_UniffiTempPeerSyncError):
         
-        def __init__(self, message):
+        def __init__(self, detail):
             super().__init__(", ".join([
-                "message={!r}".format(message),
+                "detail={!r}".format(detail),
             ]))
-            self.message = message
+            self.detail = detail
 
         def __repr__(self):
             return "PeerSyncError.Pairing({})".format(str(self))
     _UniffiTempPeerSyncError.Pairing = Pairing # type: ignore
     class Protocol(_UniffiTempPeerSyncError):
         
-        def __init__(self, message):
+        def __init__(self, detail):
             super().__init__(", ".join([
-                "message={!r}".format(message),
+                "detail={!r}".format(detail),
             ]))
-            self.message = message
+            self.detail = detail
 
         def __repr__(self):
             return "PeerSyncError.Protocol({})".format(str(self))
     _UniffiTempPeerSyncError.Protocol = Protocol # type: ignore
-    class TlsUnsupported(_UniffiTempPeerSyncError):
+    class Tls(_UniffiTempPeerSyncError):
         
-        def __init__(self, message):
+        def __init__(self, detail):
             super().__init__(", ".join([
-                "message={!r}".format(message),
+                "detail={!r}".format(detail),
             ]))
-            self.message = message
+            self.detail = detail
 
         def __repr__(self):
-            return "PeerSyncError.TlsUnsupported({})".format(str(self))
-    _UniffiTempPeerSyncError.TlsUnsupported = TlsUnsupported # type: ignore
+            return "PeerSyncError.Tls({})".format(str(self))
+    _UniffiTempPeerSyncError.Tls = Tls # type: ignore
     class Cancelled(_UniffiTempPeerSyncError):
         
-        def __init__(self, message):
+        def __init__(self, detail):
             super().__init__(", ".join([
-                "message={!r}".format(message),
+                "detail={!r}".format(detail),
             ]))
-            self.message = message
+            self.detail = detail
 
         def __repr__(self):
             return "PeerSyncError.Cancelled({})".format(str(self))
     _UniffiTempPeerSyncError.Cancelled = Cancelled # type: ignore
     class LeaseHeld(_UniffiTempPeerSyncError):
         
-        def __init__(self, message):
+        def __init__(self, detail):
             super().__init__(", ".join([
-                "message={!r}".format(message),
+                "detail={!r}".format(detail),
             ]))
-            self.message = message
+            self.detail = detail
 
         def __repr__(self):
             return "PeerSyncError.LeaseHeld({})".format(str(self))
@@ -3941,7 +4046,7 @@ class _UniffiFfiConverterTypePeerSyncError(_UniffiConverterRustBuffer):
                 _UniffiFfiConverterString.read(buf),
             )
         if variant == 8:
-            return PeerSyncError.TlsUnsupported(
+            return PeerSyncError.Tls(
                 _UniffiFfiConverterString.read(buf),
             )
         if variant == 9:
@@ -3957,68 +4062,68 @@ class _UniffiFfiConverterTypePeerSyncError(_UniffiConverterRustBuffer):
     @staticmethod
     def check_lower(value):
         if isinstance(value, PeerSyncError.Io):
-            _UniffiFfiConverterString.check_lower(value.message)
+            _UniffiFfiConverterString.check_lower(value.detail)
             return
         if isinstance(value, PeerSyncError.Json):
-            _UniffiFfiConverterString.check_lower(value.message)
+            _UniffiFfiConverterString.check_lower(value.detail)
             return
         if isinstance(value, PeerSyncError.Integrity):
-            _UniffiFfiConverterString.check_lower(value.message)
+            _UniffiFfiConverterString.check_lower(value.detail)
             return
         if isinstance(value, PeerSyncError.InvalidInput):
-            _UniffiFfiConverterString.check_lower(value.message)
+            _UniffiFfiConverterString.check_lower(value.detail)
             return
         if isinstance(value, PeerSyncError.Authentication):
-            _UniffiFfiConverterString.check_lower(value.message)
+            _UniffiFfiConverterString.check_lower(value.detail)
             return
         if isinstance(value, PeerSyncError.Pairing):
-            _UniffiFfiConverterString.check_lower(value.message)
+            _UniffiFfiConverterString.check_lower(value.detail)
             return
         if isinstance(value, PeerSyncError.Protocol):
-            _UniffiFfiConverterString.check_lower(value.message)
+            _UniffiFfiConverterString.check_lower(value.detail)
             return
-        if isinstance(value, PeerSyncError.TlsUnsupported):
-            _UniffiFfiConverterString.check_lower(value.message)
+        if isinstance(value, PeerSyncError.Tls):
+            _UniffiFfiConverterString.check_lower(value.detail)
             return
         if isinstance(value, PeerSyncError.Cancelled):
-            _UniffiFfiConverterString.check_lower(value.message)
+            _UniffiFfiConverterString.check_lower(value.detail)
             return
         if isinstance(value, PeerSyncError.LeaseHeld):
-            _UniffiFfiConverterString.check_lower(value.message)
+            _UniffiFfiConverterString.check_lower(value.detail)
             return
 
     @staticmethod
     def write(value, buf):
         if isinstance(value, PeerSyncError.Io):
             buf.write_i32(1)
-            _UniffiFfiConverterString.write(value.message, buf)
+            _UniffiFfiConverterString.write(value.detail, buf)
         if isinstance(value, PeerSyncError.Json):
             buf.write_i32(2)
-            _UniffiFfiConverterString.write(value.message, buf)
+            _UniffiFfiConverterString.write(value.detail, buf)
         if isinstance(value, PeerSyncError.Integrity):
             buf.write_i32(3)
-            _UniffiFfiConverterString.write(value.message, buf)
+            _UniffiFfiConverterString.write(value.detail, buf)
         if isinstance(value, PeerSyncError.InvalidInput):
             buf.write_i32(4)
-            _UniffiFfiConverterString.write(value.message, buf)
+            _UniffiFfiConverterString.write(value.detail, buf)
         if isinstance(value, PeerSyncError.Authentication):
             buf.write_i32(5)
-            _UniffiFfiConverterString.write(value.message, buf)
+            _UniffiFfiConverterString.write(value.detail, buf)
         if isinstance(value, PeerSyncError.Pairing):
             buf.write_i32(6)
-            _UniffiFfiConverterString.write(value.message, buf)
+            _UniffiFfiConverterString.write(value.detail, buf)
         if isinstance(value, PeerSyncError.Protocol):
             buf.write_i32(7)
-            _UniffiFfiConverterString.write(value.message, buf)
-        if isinstance(value, PeerSyncError.TlsUnsupported):
+            _UniffiFfiConverterString.write(value.detail, buf)
+        if isinstance(value, PeerSyncError.Tls):
             buf.write_i32(8)
-            _UniffiFfiConverterString.write(value.message, buf)
+            _UniffiFfiConverterString.write(value.detail, buf)
         if isinstance(value, PeerSyncError.Cancelled):
             buf.write_i32(9)
-            _UniffiFfiConverterString.write(value.message, buf)
+            _UniffiFfiConverterString.write(value.detail, buf)
         if isinstance(value, PeerSyncError.LeaseHeld):
             buf.write_i32(10)
-            _UniffiFfiConverterString.write(value.message, buf)
+            _UniffiFfiConverterString.write(value.detail, buf)
 
 
 
@@ -4047,55 +4152,55 @@ class SyncError:  # type: ignore
     
     class Io(_UniffiTempSyncError):
         
-        def __init__(self, message):
+        def __init__(self, detail):
             super().__init__(", ".join([
-                "message={!r}".format(message),
+                "detail={!r}".format(detail),
             ]))
-            self.message = message
+            self.detail = detail
 
         def __repr__(self):
             return "SyncError.Io({})".format(str(self))
     _UniffiTempSyncError.Io = Io # type: ignore
     class Json(_UniffiTempSyncError):
         
-        def __init__(self, message):
+        def __init__(self, detail):
             super().__init__(", ".join([
-                "message={!r}".format(message),
+                "detail={!r}".format(detail),
             ]))
-            self.message = message
+            self.detail = detail
 
         def __repr__(self):
             return "SyncError.Json({})".format(str(self))
     _UniffiTempSyncError.Json = Json # type: ignore
     class Integrity(_UniffiTempSyncError):
         
-        def __init__(self, message):
+        def __init__(self, detail):
             super().__init__(", ".join([
-                "message={!r}".format(message),
+                "detail={!r}".format(detail),
             ]))
-            self.message = message
+            self.detail = detail
 
         def __repr__(self):
             return "SyncError.Integrity({})".format(str(self))
     _UniffiTempSyncError.Integrity = Integrity # type: ignore
     class InvalidInput(_UniffiTempSyncError):
         
-        def __init__(self, message):
+        def __init__(self, detail):
             super().__init__(", ".join([
-                "message={!r}".format(message),
+                "detail={!r}".format(detail),
             ]))
-            self.message = message
+            self.detail = detail
 
         def __repr__(self):
             return "SyncError.InvalidInput({})".format(str(self))
     _UniffiTempSyncError.InvalidInput = InvalidInput # type: ignore
     class Cancelled(_UniffiTempSyncError):
         
-        def __init__(self, message):
+        def __init__(self, detail):
             super().__init__(", ".join([
-                "message={!r}".format(message),
+                "detail={!r}".format(detail),
             ]))
-            self.message = message
+            self.detail = detail
 
         def __repr__(self):
             return "SyncError.Cancelled({})".format(str(self))
@@ -4106,11 +4211,11 @@ class SyncError:  # type: ignore
         taken over after expiry. Retry once the other sync finishes.
 """
         
-        def __init__(self, message):
+        def __init__(self, detail):
             super().__init__(", ".join([
-                "message={!r}".format(message),
+                "detail={!r}".format(detail),
             ]))
-            self.message = message
+            self.detail = detail
 
         def __repr__(self):
             return "SyncError.LeaseHeld({})".format(str(self))
@@ -4153,44 +4258,44 @@ class _UniffiFfiConverterTypeSyncError(_UniffiConverterRustBuffer):
     @staticmethod
     def check_lower(value):
         if isinstance(value, SyncError.Io):
-            _UniffiFfiConverterString.check_lower(value.message)
+            _UniffiFfiConverterString.check_lower(value.detail)
             return
         if isinstance(value, SyncError.Json):
-            _UniffiFfiConverterString.check_lower(value.message)
+            _UniffiFfiConverterString.check_lower(value.detail)
             return
         if isinstance(value, SyncError.Integrity):
-            _UniffiFfiConverterString.check_lower(value.message)
+            _UniffiFfiConverterString.check_lower(value.detail)
             return
         if isinstance(value, SyncError.InvalidInput):
-            _UniffiFfiConverterString.check_lower(value.message)
+            _UniffiFfiConverterString.check_lower(value.detail)
             return
         if isinstance(value, SyncError.Cancelled):
-            _UniffiFfiConverterString.check_lower(value.message)
+            _UniffiFfiConverterString.check_lower(value.detail)
             return
         if isinstance(value, SyncError.LeaseHeld):
-            _UniffiFfiConverterString.check_lower(value.message)
+            _UniffiFfiConverterString.check_lower(value.detail)
             return
 
     @staticmethod
     def write(value, buf):
         if isinstance(value, SyncError.Io):
             buf.write_i32(1)
-            _UniffiFfiConverterString.write(value.message, buf)
+            _UniffiFfiConverterString.write(value.detail, buf)
         if isinstance(value, SyncError.Json):
             buf.write_i32(2)
-            _UniffiFfiConverterString.write(value.message, buf)
+            _UniffiFfiConverterString.write(value.detail, buf)
         if isinstance(value, SyncError.Integrity):
             buf.write_i32(3)
-            _UniffiFfiConverterString.write(value.message, buf)
+            _UniffiFfiConverterString.write(value.detail, buf)
         if isinstance(value, SyncError.InvalidInput):
             buf.write_i32(4)
-            _UniffiFfiConverterString.write(value.message, buf)
+            _UniffiFfiConverterString.write(value.detail, buf)
         if isinstance(value, SyncError.Cancelled):
             buf.write_i32(5)
-            _UniffiFfiConverterString.write(value.message, buf)
+            _UniffiFfiConverterString.write(value.detail, buf)
         if isinstance(value, SyncError.LeaseHeld):
             buf.write_i32(6)
-            _UniffiFfiConverterString.write(value.message, buf)
+            _UniffiFfiConverterString.write(value.detail, buf)
 
 
 class DiscoveryResponderHandleProtocol(typing.Protocol):
@@ -5008,7 +5113,7 @@ class SyncEngineProtocol(typing.Protocol):
         are regenerated and no app consumed the old signature yet.
 """
         raise NotImplementedError
-    def prune_preserved(self, directory: str,max_versions_per_file: typing.Optional[int],max_age_days: typing.Optional[float],include_trash: bool,dry_run: bool) -> PruneReport:
+    def prune_preserved(self, directory: str,max_versions_per_file: typing.Optional[int],max_age_days: typing.Optional[float],include_trash: bool,max_total_bytes: typing.Optional[int],dry_run: bool) -> PruneReport:
         raise NotImplementedError
     def recognize_library(self, root: str) -> typing.Optional[LibraryInfo]:
         raise NotImplementedError
@@ -5093,6 +5198,12 @@ class SyncEngineProtocol(typing.Protocol):
         Recorded sync runs for a destination/library, newest first.
         Empty when no history exists yet; unreadable or corrupt
         records are skipped, as in the Python reference.
+"""
+        raise NotImplementedError
+    def sync_selection(self, source_dir: str,dest_dir: str,mode: SyncMode,exclusions: typing.List[str],selection: typing.List[str],listener: typing.Optional[SyncProgressListener],cancel_handle: typing.Optional[SyncCancelHandle]) -> SyncResult:
+        """
+        Like [`Self::sync_directories_with_progress`], limited to
+        `selection`: relative files or folders. An empty list means all.
 """
         raise NotImplementedError
 
@@ -5521,7 +5632,7 @@ class SyncEngine(SyncEngineProtocol):
             *_uniffi_lowered_args,
         )
         return _uniffi_lift_return(_uniffi_ffi_result)
-    def prune_preserved(self, directory: str,max_versions_per_file: typing.Optional[int],max_age_days: typing.Optional[float],include_trash: bool,dry_run: bool) -> PruneReport:
+    def prune_preserved(self, directory: str,max_versions_per_file: typing.Optional[int],max_age_days: typing.Optional[float],include_trash: bool,max_total_bytes: typing.Optional[int],dry_run: bool) -> PruneReport:
         
         _UniffiFfiConverterString.check_lower(directory)
 
@@ -5531,6 +5642,8 @@ class SyncEngine(SyncEngineProtocol):
 
         _UniffiFfiConverterBoolean.check_lower(include_trash)
 
+        _UniffiFfiConverterOptionalUInt64.check_lower(max_total_bytes)
+
         _UniffiFfiConverterBoolean.check_lower(dry_run)
         _uniffi_lowered_args = (
             self._uniffi_clone_handle(),
@@ -5538,6 +5651,7 @@ class SyncEngine(SyncEngineProtocol):
             _UniffiFfiConverterOptionalUInt64.lower(max_versions_per_file),
             _UniffiFfiConverterOptionalFloat64.lower(max_age_days),
             _UniffiFfiConverterBoolean.lower(include_trash),
+            _UniffiFfiConverterOptionalUInt64.lower(max_total_bytes),
             _UniffiFfiConverterBoolean.lower(dry_run),
         )
         _uniffi_lift_return = _UniffiFfiConverterTypePruneReport.lift
@@ -5891,6 +6005,43 @@ class SyncEngine(SyncEngineProtocol):
             *_uniffi_lowered_args,
         )
         return _uniffi_lift_return(_uniffi_ffi_result)
+    def sync_selection(self, source_dir: str,dest_dir: str,mode: SyncMode,exclusions: typing.List[str],selection: typing.List[str],listener: typing.Optional[SyncProgressListener],cancel_handle: typing.Optional[SyncCancelHandle]) -> SyncResult:
+        """
+        Like [`Self::sync_directories_with_progress`], limited to
+        `selection`: relative files or folders. An empty list means all.
+"""
+        
+        _UniffiFfiConverterString.check_lower(source_dir)
+
+        _UniffiFfiConverterString.check_lower(dest_dir)
+
+        _UniffiFfiConverterTypeSyncMode.check_lower(mode)
+
+        _UniffiFfiConverterSequenceString.check_lower(exclusions)
+
+        _UniffiFfiConverterSequenceString.check_lower(selection)
+
+        _UniffiFfiConverterOptionalTypeSyncProgressListener.check_lower(listener)
+
+        _UniffiFfiConverterOptionalTypeSyncCancelHandle.check_lower(cancel_handle)
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+            _UniffiFfiConverterString.lower(source_dir),
+            _UniffiFfiConverterString.lower(dest_dir),
+            _UniffiFfiConverterTypeSyncMode.lower(mode),
+            _UniffiFfiConverterSequenceString.lower(exclusions),
+            _UniffiFfiConverterSequenceString.lower(selection),
+            _UniffiFfiConverterOptionalTypeSyncProgressListener.lower(listener),
+            _UniffiFfiConverterOptionalTypeSyncCancelHandle.lower(cancel_handle),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterTypeSyncResult.lift
+        _uniffi_error_converter = _UniffiFfiConverterTypeSyncError
+        _uniffi_ffi_result = _uniffi_rust_call_with_error(
+            _uniffi_error_converter,
+            _UniffiLib.uniffi_sync_engine_fn_method_syncengine_sync_selection,
+            *_uniffi_lowered_args,
+        )
+        return _uniffi_lift_return(_uniffi_ffi_result)
 
 
 
@@ -6054,6 +6205,23 @@ def pair_with_peer(connection: PeerConnectionConfig,code: str) -> PairingResult:
         *_uniffi_lowered_args,
     )
     return _uniffi_lift_return(_uniffi_ffi_result)
+def render_pairing_qr(text: str) -> str:
+    """
+    Render `text` (a `syncflow://pair?...` link) as a terminal QR code.
+"""
+    
+    _UniffiFfiConverterString.check_lower(text)
+    _uniffi_lowered_args = (
+        _UniffiFfiConverterString.lower(text),
+    )
+    _uniffi_lift_return = _UniffiFfiConverterString.lift
+    _uniffi_error_converter = _UniffiFfiConverterTypePeerSyncError
+    _uniffi_ffi_result = _uniffi_rust_call_with_error(
+        _uniffi_error_converter,
+        _UniffiLib.uniffi_sync_engine_fn_func_render_pairing_qr,
+        *_uniffi_lowered_args,
+    )
+    return _uniffi_lift_return(_uniffi_ffi_result)
 def save_peer_credentials(state_dir: str,host: str,port: int,device_id: str,token: str,server_name: str) -> str:
     """
     Persist credentials issued at pairing under `state_dir`
@@ -6117,7 +6285,7 @@ def start_discovery_responder(name: str,tcp_port: int,host: str,udp_port: int) -
         *_uniffi_lowered_args,
     )
     return _uniffi_lift_return(_uniffi_ffi_result)
-def start_peer_server(root: str,state_dir: str,host: str,port: int,name: str,pairing_code: typing.Optional[str],use_tls: bool) -> PeerServerHandle:
+def start_peer_server(root: str,state_dir: str,host: str,port: int,name: str,pairing_code: typing.Optional[str],tls: typing.Optional[PeerTlsFiles]) -> PeerServerHandle:
     """
     Start serving `root` to paired peers. `state_dir` holds the device
     registry (device-local state, never library metadata). While
@@ -6136,7 +6304,7 @@ def start_peer_server(root: str,state_dir: str,host: str,port: int,name: str,pai
 
     _UniffiFfiConverterOptionalString.check_lower(pairing_code)
 
-    _UniffiFfiConverterBoolean.check_lower(use_tls)
+    _UniffiFfiConverterOptionalTypePeerTlsFiles.check_lower(tls)
     _uniffi_lowered_args = (
         _UniffiFfiConverterString.lower(root),
         _UniffiFfiConverterString.lower(state_dir),
@@ -6144,7 +6312,7 @@ def start_peer_server(root: str,state_dir: str,host: str,port: int,name: str,pai
         _UniffiFfiConverterUInt16.lower(port),
         _UniffiFfiConverterString.lower(name),
         _UniffiFfiConverterOptionalString.lower(pairing_code),
-        _UniffiFfiConverterBoolean.lower(use_tls),
+        _UniffiFfiConverterOptionalTypePeerTlsFiles.lower(tls),
     )
     _uniffi_lift_return = _UniffiFfiConverterTypePeerServerHandle.lift
     _uniffi_error_converter = _UniffiFfiConverterTypePeerSyncError
@@ -6211,6 +6379,7 @@ __all__ = [
     "NameCollision",
     "PairingResult",
     "PeerActionResult",
+    "PeerTlsFiles",
     "PeerConnectionConfig",
     "PeerCredentials",
     "PeerSyncReport",
@@ -6227,6 +6396,7 @@ __all__ = [
     "generate_pairing_code",
     "load_peer_credentials",
     "pair_with_peer",
+    "render_pairing_qr",
     "save_peer_credentials",
     "start_discovery_responder",
     "start_peer_server",

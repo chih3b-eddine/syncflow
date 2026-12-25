@@ -171,22 +171,16 @@ class CliSurfaceTests(CliTestCase):
                     run_cli(*argv)
                 self.assertEqual(ctx.exception.code, 2)
 
-    def test_tls_flags_error_instead_of_silent_plaintext(self):
-        # TLS peer transport is not in the Rust engine yet; the flags
-        # are accepted for compatibility but must fail loudly.
+    def test_bad_tls_files_fail_without_plaintext_fallback(self):
         cases = [
             ("serve", str(self.source), "--cert", "c.pem", "--key", "k.pem"),
-            ("pair", "127.0.0.1", "49320", "123-456", "--cafile", "ca.pem"),
-            ("peer-sync", str(self.source), "127.0.0.1", "49320",
-             "--insecure"),
+            ("serve", str(self.source), "--cert", "only.pem"),
         ]
         for argv in cases:
             with self.subTest(argv=argv):
                 code, _out, err = self.cli(*argv)
                 self.assertEqual(code, 2)
-                self.assertIn(
-                    "TLS peer transport not yet available in Rust engine",
-                    err)
+                self.assertIn("TLS", err)
 
 
 if __name__ == "__main__":

@@ -46,8 +46,8 @@
 //!
 //! # What is not implemented here
 //!
-//! USB device-to-device and remote connection adapters, TLS for peer
-//! sync (deferred with a clear error — see [`network`]), encryption at
+//! USB device-to-device and remote connection adapters,
+//! encryption at
 //! rest, and the native Android/macOS apps. The plan's §18 crate list
 //! (`storage`, `manifests`, `transfer`, `discovery`, `protocol`) is
 //! folded into modules of this single crate for now — see
@@ -96,6 +96,7 @@ pub mod scan;
 pub mod search;
 pub mod storage;
 pub mod sync;
+mod tls;
 pub mod transfer;
 
 pub(crate) mod util;
@@ -125,11 +126,15 @@ pub use network::{
     NETWORK_CHUNK_SIZE, PROTOCOL_VERSION, TRUST_PENDING, TRUST_REVOKED, TRUST_TRUSTED,
 };
 pub use plan::build_plan;
+pub use plan::detect_renames;
 pub use queue::{QueueJob, QueueProgressCallback, TransferQueue};
 pub use recovery::{RecoveryReport, StagingRecovery};
 pub use relationships::{resolve_state_dir, Relationship, RelationshipStore};
 pub use retention::{prune_preserved, PruneReport};
-pub use scan::{is_ignored_name, scan_directory, IGNORED_NAMES, ROOT_METADATA_DIRS};
+pub use scan::{
+    is_ignored_name, scan_directory, scan_directory_with_cache, ScanCache, IGNORED_NAMES,
+    ROOT_METADATA_DIRS,
+};
 pub use search::{search_directory, search_manifest, SearchFilters};
 pub use storage::{format_bytes, storage_info, StorageInfo};
 pub use sync::{

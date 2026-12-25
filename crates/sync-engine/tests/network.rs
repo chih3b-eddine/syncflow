@@ -1,6 +1,6 @@
 //! Peer sync over localhost: discovery, pairing, auth, transfer, resume,
 //! two-way conflicts — mirroring `tests/test_network.py` in the Python
-//! reference engine, plus the Rust-specific TLS-deferral and
+//! reference engine, plus the Rust-specific TLS and
 //! hash-algorithm rejection behavior.
 
 use std::fs;
@@ -435,30 +435,6 @@ fn mirror_deletion_moves_to_server_trash_and_exclusions_apply() {
     assert!(found, "stale.txt not preserved in trash");
 }
 
-#[test]
-fn tls_request_fails_clearly_without_plaintext_fallback() {
-    let tmp = TempDir::new("tls");
-    let server_dir = tmp.join("mac");
-    let state_dir = tmp.join("state");
-    fs::create_dir_all(&server_dir).unwrap();
-    let mut config = PeerServerConfig::new(&server_dir, &state_dir);
-    config.host = "127.0.0.1".to_string();
-    config.port = 0;
-    config.tls = Some(PeerTlsConfig {
-        cert_file: Some(tmp.join("cert.pem")),
-        key_file: Some(tmp.join("key.pem")),
-        ..PeerTlsConfig::default()
-    });
-    let err = PeerServer::start(config).unwrap_err();
-    assert!(matches!(err, PeerError::TlsUnsupported(_)), "{err}");
-
-    let mut client_config = PeerClientConfig::new("127.0.0.1", 49320, "Galaxy S25");
-    client_config.tls = Some(PeerTlsConfig::default());
-    let client = PeerClient::new(client_config);
-    let err = client.pair("123456").unwrap_err();
-    assert!(matches!(err, PeerError::TlsUnsupported(_)), "{err}");
-}
-
 /// A peer whose manifest uses a different hash algorithm (the Python
 /// reference's BLAKE2b-256) is rejected with a clear protocol error
 /// before any state is written — hashes are never compared across
@@ -561,7 +537,7 @@ fn ffi_peer_serve_pair_sync_and_discover() {
         0,
         "FFI Mac".to_string(),
         Some(code.clone()),
-        false,
+        None,
     )
     .unwrap();
     let port = server.port();
@@ -586,7 +562,7 @@ fn ffi_peer_serve_pair_sync_and_discover() {
         port,
         device_name: "Galaxy S25".to_string(),
         platform: "android".to_string(),
-        use_tls: false,
+        tls: None,
     };
     let paired = ffi::pair_with_peer(connection.clone(), code.replace('-', "")).unwrap();
     assert_eq!(paired.server_name.as_deref(), Some("FFI Mac"));
@@ -623,16 +599,116 @@ fn ffi_peer_serve_pair_sync_and_discover() {
     );
 
     // Requesting TLS over FFI is a clear error, not plaintext.
-    let tls_connection = ffi::PeerConnectionConfig {
-        use_tls: true,
-        ..connection
-    };
-    let err = ffi::pair_with_peer(tls_connection, "123456".to_string()).unwrap_err();
-    assert!(
-        matches!(err, ffi::PeerSyncError::TlsUnsupported { .. }),
-        "{err:?}"
-    );
 
     server.stop();
     server.stop(); // idempotent
+}
+
+#[test]
+fn tls_pinned_sync_and_no_plaintext_fallback() {
+    let tmp = TempDir::new("tls");
+    let (server_dir, client_dir) = (tmp.join("mac"), tmp.join("phone"));
+    fs::create_dir_all(&server_dir).unwrap();
+    write_file(&client_dir, "a.txt", b"secret");
+    let make = |name: &str| {
+        let cert = rcgen::generate_simple_self_signed(vec!["127.0.0.1".to_string()]).unwrap();
+        let cert_file = tmp.join(&format!("{name}.pem"));
+        let key_file = tmp.join(&format!("{name}.key"));
+        fs::write(&cert_file, cert.cert.pem()).unwrap();
+        fs::write(&key_file, cert.key_pair.serialize_pem()).unwrap();
+        (cert_file, key_file)
+    };
+    let (cert_file, key_file) = make("server");
+    let (other_cert, _) = make("other");
+
+    let mut config = PeerServerConfig::new(&server_dir, tmp.join("state"));
+    config.host = "127.0.0.1".to_string();
+    config.port = 0;
+    config.pairing_code = Some("123456".to_string());
+    config.tls = Some(PeerTlsConfig {
+        cert_file: Some(cert_file.clone()),
+        key_file: Some(key_file),
+        ..PeerTlsConfig::default()
+    });
+    let server = PeerServer::start(config).unwrap();
+
+    let client = |tls: Option<PeerTlsConfig>| {
+        let mut config = PeerClientConfig::new("127.0.0.1", server.port(), "Galaxy S25");
+        config.tls = tls;
+        config.timeout = Duration::from_secs(5);
+        PeerClient::new(config)
+    };
+    let pinned = |ca_file| {
+        Some(PeerTlsConfig {
+            ca_file: Some(ca_file),
+            ..PeerTlsConfig::default()
+        })
+    };
+    // Plaintext, unpinned and wrongly pinned clients are all refused.
+    assert!(client(None).pair("123456").is_err());
+    assert!(client(Some(PeerTlsConfig::default()))
+        .pair("123456")
+        .is_err());
+    assert!(client(pinned(other_cert)).pair("123456").is_err());
+
+    let good = client(pinned(cert_file));
+    let paired = good.pair("123456").unwrap();
+    let report = good
+        .sync(
+            &client_dir,
+            SyncMode::Backup,
+            &paired.device_id,
+            &paired.token,
+            &[],
+            None,
+        )
+        .unwrap();
+    assert!(report.success, "{report:?}");
+    assert_eq!(fs::read(server_dir.join("a.txt")).unwrap(), b"secret");
+}
+
+#[test]
+fn peer_renames_move_on_both_sides() {
+    let fixture = Fixture::new("renames");
+    let paired = fixture.pair();
+    let sync = || {
+        let report = fixture
+            .client
+            .sync(
+                &fixture.client_dir,
+                SyncMode::TwoWay,
+                &paired.device_id,
+                &paired.token,
+                &[],
+                None,
+            )
+            .unwrap();
+        assert!(report.success, "{report:?}");
+        report
+    };
+    write_file(&fixture.client_dir, "a.txt", b"alpha");
+    write_file(&fixture.client_dir, "b.txt", b"bravo");
+    sync();
+    fs::rename(
+        fixture.client_dir.join("a.txt"),
+        fixture.client_dir.join("c.txt"),
+    )
+    .unwrap();
+    fs::rename(
+        fixture.server_dir.join("b.txt"),
+        fixture.server_dir.join("d.txt"),
+    )
+    .unwrap();
+    let report = sync();
+    let moved = report
+        .results
+        .iter()
+        .filter(|r| r.detail.starts_with("moved "))
+        .count();
+    assert_eq!(moved, 4, "{report:?}");
+    for dir in [&fixture.client_dir, &fixture.server_dir] {
+        assert_eq!(fs::read(dir.join("c.txt")).unwrap(), b"alpha");
+        assert_eq!(fs::read(dir.join("d.txt")).unwrap(), b"bravo");
+        assert!(!dir.join("a.txt").exists() && !dir.join("b.txt").exists());
+    }
 }

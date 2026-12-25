@@ -192,7 +192,7 @@ empirically:
   actually runs. The Python test suite's role as specification ends;
   Rust tests must carry that weight, and behavior changes are reviewed
   against Rust tests only.
-- **TLS gap becomes real.** Deleting the Python engine deletes the only
+- **TLS gap becomes real** (closed 2026-12-24: the engine now has TLS). Deleting the Python engine deletes the only
   working TLS peer transport. Until Rust TLS lands (rustls +
   certificate generation/pinning, ADR 0002), peer sync is
   **unencrypted** — pairing code, token, and file contents in
@@ -223,14 +223,12 @@ empirically:
 
 - ✅ Rust parity: core sync, progress/pause/cancel, recovery, lease,
   relationships, queue, retention, conflicts, search, storage, devices,
-  peer sync (TLS deferred). UniFFI facade in `ffi.rs`.
+  peer sync (optional TLS). UniFFI facade in `ffi.rs`.
 - ✅ Compatibility verified empirically as described above
   (2026-12-23): Python-created library/state recognized by Rust;
   identical files unchanged on first Rust run; two-way
   resurrection/conflict behavior, journal recovery, prune/conflict
   handling over Python layout, and device-token verification failure
   all reproduced.
-- 🟡 Python CLI rewrite as a thin UniFFI wrapper and deletion of the
-  Python engine: decided here, implementation follows on this branch.
-- 🟡 Rust TLS for peer sync: still deferred (ADR 0002); peer sync is
-  trusted-LAN/Tailscale-only until it lands.
+- ✅ Python CLI rewritten as a thin UniFFI wrapper; Python engine deleted.
+- ✅ Optional TLS for peer sync (rustls).

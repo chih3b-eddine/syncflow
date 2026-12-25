@@ -10,8 +10,10 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
+use serde::{Deserialize, Serialize};
+
 use crate::error::{Error, Result};
-use crate::hash::hash_file;
+use crate::hash::{hash_file, HASH_ALGORITHM};
 use crate::model::{FileEntry, Manifest};
 use crate::util;
 
@@ -51,7 +53,79 @@ pub fn scan_directory(root: &Path) -> Result<Manifest> {
         )));
     }
     let mut entries: BTreeMap<String, FileEntry> = BTreeMap::new();
-    scan_into(root, "", true, &mut entries)?;
+    scan_into(root, "", true, &mut entries, None)?;
+    let mut manifest = Manifest::new(util::path_string(root));
+    manifest.scanned_at = util::utc_now_iso();
+    manifest.entries = entries;
+    Ok(manifest)
+}
+
+/// Hashes remembered between runs so unchanged files are not re-read.
+/// A record is reused only when size, mtime, and (on Unix) inode and
+/// change time all still match; ctime moves on any content write, even
+/// one that restores mtime. Deleting the cache forces a full re-hash.
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub struct ScanCache {
+    #[serde(default)]
+    hash_algorithm: String,
+    #[serde(default)]
+    records: BTreeMap<String, CacheRecord>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct CacheRecord {
+    size: u64,
+    mtime: f64,
+    identity: (u64, i64, i64),
+    hash: String,
+}
+
+#[cfg(unix)]
+fn identity(metadata: &fs::Metadata) -> (u64, i64, i64) {
+    use std::os::unix::fs::MetadataExt;
+    (metadata.ino(), metadata.ctime(), metadata.ctime_nsec())
+}
+
+#[cfg(not(unix))]
+fn identity(_metadata: &fs::Metadata) -> (u64, i64, i64) {
+    (0, 0, 0)
+}
+
+impl ScanCache {
+    /// Load `path`; a missing, unreadable or foreign cache is just empty.
+    pub fn load(path: &Path) -> Self {
+        fs::read_to_string(path)
+            .ok()
+            .and_then(|text| serde_json::from_str::<ScanCache>(&text).ok())
+            .filter(|cache| cache.hash_algorithm == HASH_ALGORITHM)
+            .unwrap_or_default()
+    }
+
+    /// Persist the cache. Best-effort by design: callers may ignore errors.
+    pub fn save(&self, path: &Path) -> Result<()> {
+        util::write_json_atomic(path, &serde_json::to_value(self)?)
+    }
+}
+
+struct CacheRun<'a> {
+    old: &'a ScanCache,
+    new: BTreeMap<String, CacheRecord>,
+}
+
+/// [`scan_directory`], reusing and refreshing `cache`.
+pub fn scan_directory_with_cache(root: &Path, cache: &mut ScanCache) -> Result<Manifest> {
+    if !root.is_dir() {
+        return scan_directory(root);
+    }
+    let mut entries = BTreeMap::new();
+    let mut run = CacheRun {
+        old: cache,
+        new: BTreeMap::new(),
+    };
+    scan_into(root, "", true, &mut entries, Some(&mut run))?;
+    let records = run.new;
+    cache.records = records;
+    cache.hash_algorithm = HASH_ALGORITHM.to_string();
     let mut manifest = Manifest::new(util::path_string(root));
     manifest.scanned_at = util::utc_now_iso();
     manifest.entries = entries;
@@ -63,6 +137,7 @@ fn scan_into(
     relative_prefix: &str,
     is_root: bool,
     entries: &mut BTreeMap<String, FileEntry>,
+    mut cache: Option<&mut CacheRun<'_>>,
 ) -> Result<()> {
     let mut children: Vec<fs::DirEntry> = Vec::new();
     for child in fs::read_dir(dir)? {
@@ -98,14 +173,43 @@ fn scan_into(
             if is_root && ROOT_METADATA_DIRS.contains(&name.as_str()) {
                 continue;
             }
-            scan_into(&child.path(), &relative_path, false, entries)?;
+            scan_into(
+                &child.path(),
+                &relative_path,
+                false,
+                entries,
+                cache.as_deref_mut(),
+            )?;
         } else if file_type.is_file() {
             let metadata = child.metadata()?;
+            let size = metadata.len();
+            let mtime = util::mtime_seconds(&metadata);
+            let file_identity = identity(&metadata);
+            let known = cache.as_deref().and_then(|run| {
+                run.old.records.get(&relative_path).filter(|record| {
+                    record.size == size && record.mtime == mtime && record.identity == file_identity
+                })
+            });
+            let hash = match known {
+                Some(record) => record.hash.clone(),
+                None => hash_file(&child.path())?,
+            };
+            if let Some(run) = cache.as_deref_mut() {
+                run.new.insert(
+                    relative_path.clone(),
+                    CacheRecord {
+                        size,
+                        mtime,
+                        identity: file_identity,
+                        hash: hash.clone(),
+                    },
+                );
+            }
             let entry = FileEntry {
                 path: relative_path.clone(),
-                size: metadata.len(),
-                mtime: util::mtime_seconds(&metadata),
-                hash: hash_file(&child.path())?,
+                size,
+                mtime,
+                hash,
             };
             entries.insert(relative_path, entry);
         }
@@ -117,6 +221,38 @@ fn scan_into(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cache_reuses_hashes_and_notices_edits() {
+        let dir = std::env::temp_dir().join(format!("sf-cache-{}", util::generate_uuid_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("a.txt");
+        fs::write(&file, "one").unwrap();
+        let mut cache = ScanCache::default();
+        let first = scan_directory_with_cache(&dir, &mut cache).unwrap();
+        let cache_file = std::env::temp_dir().join(format!("{}.json", util::generate_uuid_v4()));
+        cache.save(&cache_file).unwrap();
+        let mut reloaded = ScanCache::load(&cache_file);
+        let again = scan_directory_with_cache(&dir, &mut reloaded).unwrap();
+        assert_eq!(first.entries, again.entries);
+
+        // Same size, mtime restored: ctime still gives the edit away.
+        let mtime = fs::metadata(&file).unwrap().modified().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        fs::write(&file, "two").unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_modified(mtime)
+            .unwrap();
+        let edited = scan_directory_with_cache(&dir, &mut reloaded).unwrap();
+        if cfg!(unix) {
+            assert_ne!(edited.entries["a.txt"].hash, first.entries["a.txt"].hash);
+        }
+        fs::remove_dir_all(&dir).unwrap();
+        fs::remove_file(&cache_file).unwrap();
+    }
 
     #[test]
     fn ignored_names_cover_os_noise() {

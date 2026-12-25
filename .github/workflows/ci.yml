@@ -64,7 +64,33 @@ jobs:
             exit 1
           fi
 
-  # Android job returns once apps/android has a Gradle project.
+  android:
+    name: Android debug APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - name: Build Rust engine for arm64
+        working-directory: crates
+        run: |
+          cargo install cargo-ndk --locked
+          cargo ndk -t arm64-v8a -o ../apps/android/app/src/main/jniLibs build --release -p sync-engine
+      - name: Build APK
+        working-directory: apps/android
+        run: gradle assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: syncflow-debug-apk
+          path: apps/android/app/build/outputs/apk/debug/*.apk
 
   macos:
     name: macOS swift build + test (Rust engine)

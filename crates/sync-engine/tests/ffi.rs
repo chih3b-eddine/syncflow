@@ -277,7 +277,7 @@ fn ffi_recover_destination_and_lease_error() {
     .unwrap();
     let refused = engine.sync_directories(source.string(), dest.string(), SyncMode::Backup, vec![]);
     match refused {
-        Err(SyncError::LeaseHeld { message }) => {
+        Err(SyncError::LeaseHeld { detail: message }) => {
             assert!(message.contains("other-device"), "message: {message}");
         }
         other => panic!("expected LeaseHeld, got {other:?}"),

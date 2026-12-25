@@ -27,7 +27,7 @@
 //! lives in the destination's metadata root: `SyncFlow/` for a portable
 //! library, `.syncflow/` for a plain directory.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -46,8 +46,10 @@ use crate::model::{
     SyncPlan, SyncResult,
 };
 use crate::plan::build_plan;
+use crate::plan::detect_renames;
 use crate::recovery::{recover_metadata_root, RecoveryReport};
-use crate::scan::scan_directory;
+use crate::scan::{scan_directory, scan_directory_with_cache, ScanCache};
+use crate::storage::ensure_free_space;
 use crate::transfer::{
     copy_resumable_with_control, move_into_place, preserve_file, staging_paths, DEFAULT_CHUNK_SIZE,
 };
@@ -92,9 +94,98 @@ impl LocalEndpoint {
         scan_directory(&self.root)
     }
 
+    /// Scan reusing hashes recorded under `metadata`. The cache lives
+    /// with the destination so nothing is ever written into a source.
+    fn scan_cached(&self, metadata: &Path, persist: bool) -> Result<Manifest> {
+        let key = hash_bytes(util::path_string(&self.root).as_bytes());
+        let path = metadata
+            .join("manifests")
+            .join("scan-cache")
+            .join(format!("{}.json", &key[..32]));
+        let mut cache = ScanCache::load(&path);
+        let manifest = scan_directory_with_cache(&self.root, &mut cache)?;
+        if persist {
+            // Losing the cache only costs a re-hash next time.
+            let _ = path.parent().map(fs::create_dir_all);
+            let _ = cache.save(&path);
+        }
+        Ok(manifest)
+    }
+
     pub(crate) fn resolve(&self, relative_path: &str) -> Result<PathBuf> {
         util::resolve_under(&self.root, relative_path)
     }
+}
+
+/// Move `old` to `new` on the side the rename applies to. Returns false,
+/// changing nothing, unless the old file still has the planned content and
+/// the new path is free.
+fn apply_rename(
+    action: &PlanAction,
+    old: &str,
+    new: &str,
+    source: &LocalEndpoint,
+    dest: &LocalEndpoint,
+) -> bool {
+    let on_destination = matches!(
+        action.direction,
+        Some(Direction::DeleteDestination) | Some(Direction::SourceToDestination)
+    );
+    let (side, entry) = if on_destination {
+        (
+            dest,
+            action.source_entry.as_ref().or(action.dest_entry.as_ref()),
+        )
+    } else {
+        (
+            source,
+            action.dest_entry.as_ref().or(action.source_entry.as_ref()),
+        )
+    };
+    let Some(entry) = entry else {
+        return false;
+    };
+    move_verified(side, old, new, &entry.hash)
+}
+
+/// Rename `old` to `new` under `side` if `old` still hashes to `hash` and
+/// `new` is free. Changes nothing when it returns false.
+pub(crate) fn move_verified(side: &LocalEndpoint, old: &str, new: &str, hash: &str) -> bool {
+    let (Ok(from), Ok(to)) = (side.resolve(old), side.resolve(new)) else {
+        return false;
+    };
+    if to.exists() || hash_file(&from).ok().as_deref() != Some(hash) {
+        return false;
+    }
+    if to.parent().is_some_and(|p| fs::create_dir_all(p).is_err()) {
+        return false;
+    }
+    fs::rename(&from, &to).is_ok()
+}
+
+/// Whether `path` is inside `selection` (empty selects everything).
+fn is_selected(path: &str, selection: &[String]) -> bool {
+    selection.is_empty()
+        || selection.iter().any(|chosen| {
+            path.strip_prefix(chosen.trim_end_matches('/'))
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        })
+}
+
+/// Bytes a plan will write in `direction`. Renames are moves and cost none.
+pub(crate) fn incoming_bytes(plan: &SyncPlan, direction: Direction) -> u64 {
+    let moved: BTreeSet<String> = detect_renames(plan).into_iter().map(|r| r.1).collect();
+    plan.actions
+        .iter()
+        .filter(|action| action.direction == Some(direction))
+        .filter(|action| matches!(action.kind, ActionKind::Add | ActionKind::Update))
+        .filter(|action| !moved.contains(&action.path))
+        .filter_map(|action| match direction {
+            Direction::DestinationToSource => action.dest_entry.as_ref(),
+            _ => action.source_entry.as_ref(),
+        })
+        .map(|entry| entry.size)
+        .sum()
 }
 
 /// Where sync state for a destination directory lives: `SyncFlow/` if it
@@ -236,12 +327,15 @@ pub fn plan_directories_with_exclusions(
             .collect()
     });
     let dest_manifest = if dest.root.is_dir() {
-        dest.scan()?
+        dest.scan_cached(&dest.metadata_root()?, false)?
     } else {
         Manifest::new(util::path_string(&dest.root))
     };
     Ok(build_plan(
-        &crate::network::apply_exclusions(&source.scan()?, exclusions),
+        &crate::network::apply_exclusions(
+            &source.scan_cached(&dest.metadata_root()?, false)?,
+            exclusions,
+        ),
         &crate::network::apply_exclusions(&dest_manifest, exclusions),
         mode,
         checkpoint.as_ref(),
@@ -267,6 +361,10 @@ pub struct SyncOptions {
     /// never deletes an excluded destination file (Python
     /// `exclusions=` semantics).
     pub exclusions: Vec<String>,
+    /// When not empty, only these relative files or folders take part.
+    /// Everything else is invisible to planning on both sides, and keeps
+    /// its checkpoint entry.
+    pub selection: Vec<String>,
 }
 
 impl Default for SyncOptions {
@@ -276,6 +374,7 @@ impl Default for SyncOptions {
             lease_ttl: DEFAULT_LEASE_TTL,
             lease_owner_id: None,
             exclusions: Vec::new(),
+            selection: Vec::new(),
         }
     }
 }
@@ -415,19 +514,39 @@ pub fn sync_directories_with_control(
     // run: replay recovery before planning so staging is trustworthy.
     let recovery = recover_metadata_root(&metadata)?;
 
-    let checkpoint = load_checkpoint(&metadata, &source.root, &dest.root, mode)?;
-    let checkpoint = checkpoint.map(|entries| {
+    let previous = load_checkpoint(&metadata, &source.root, &dest.root, mode)?;
+    let checkpoint = previous.clone().map(|entries| {
         entries
             .into_iter()
-            .filter(|(path, _)| !crate::network::is_excluded(path, &options.exclusions))
+            .filter(|(path, _)| {
+                !crate::network::is_excluded(path, &options.exclusions)
+                    && is_selected(path, &options.selection)
+            })
             .collect()
     });
-    let source_manifest = crate::network::apply_exclusions(&source.scan()?, &options.exclusions);
-    let dest_manifest = crate::network::apply_exclusions(&dest.scan()?, &options.exclusions);
+    let mut source_manifest = crate::network::apply_exclusions(
+        &source.scan_cached(&metadata, true)?,
+        &options.exclusions,
+    );
+    let mut dest_manifest =
+        crate::network::apply_exclusions(&dest.scan_cached(&metadata, true)?, &options.exclusions);
+    for manifest in [&mut source_manifest, &mut dest_manifest] {
+        manifest
+            .entries
+            .retain(|path, _| is_selected(path, &options.selection));
+    }
     let plan = build_plan(&source_manifest, &dest_manifest, mode, checkpoint.as_ref());
     // A scan longer than the lease TTL with a contender waiting could
     // have lost the lease; abort before writing the journal.
     lease.ensure_held()?;
+    ensure_free_space(
+        &dest.root,
+        incoming_bytes(&plan, Direction::SourceToDestination),
+    )?;
+    ensure_free_space(
+        &source.root,
+        incoming_bytes(&plan, Direction::DestinationToSource),
+    )?;
 
     let transaction_id = util::generate_uuid_v4();
     let stamp = format!(
@@ -462,6 +581,13 @@ pub fn sync_directories_with_control(
     let mut results: Vec<ActionResult> = Vec::new();
     let mut cancelled = false;
     let mut abort_error: Option<Error> = None;
+    // Both halves of each detected rename, keyed by either path.
+    let mut renames: BTreeMap<String, (String, String)> = BTreeMap::new();
+    for (old, new) in detect_renames(&plan) {
+        renames.insert(old.clone(), (old.clone(), new.clone()));
+        renames.insert(new.clone(), (old, new));
+    }
+    let mut moved: BTreeSet<String> = BTreeSet::new();
     for action in &plan.actions {
         if action.kind == ActionKind::Unchanged {
             results.push(ActionResult::new(
@@ -511,6 +637,20 @@ pub fn sync_directories_with_control(
                 continue;
             }
             tracker.begin_file(&action.path);
+        }
+        if let Some((old, new)) = renames.get(&action.path) {
+            if moved.contains(new) || apply_rename(action, old, new, &source, &dest) {
+                moved.insert(new.clone());
+                let detail = format!("moved {old} -> {new} without copying");
+                results.push(ActionResult::new(
+                    action.clone(),
+                    ActionStatus::Applied,
+                    detail,
+                ));
+                tracker.finish_file();
+                continue;
+            }
+            // Could not move: fall back to copy + trash below.
         }
         match execute_action(
             action,
@@ -587,6 +727,14 @@ pub fn sync_directories_with_control(
 
     // The checkpoint advances only on a fully successful, verified run.
     if result.success() {
+        let mut entries = checkpoint_entries(&plan);
+        if !options.selection.is_empty() {
+            let untouched = previous
+                .into_iter()
+                .flatten()
+                .filter(|(path, _)| !is_selected(path, &options.selection));
+            entries.extend(untouched);
+        }
         let path = checkpoint_path(&metadata, &source.root, &dest.root, mode);
         let record = json!({
             "schema_version": CHECKPOINT_SCHEMA_VERSION,
@@ -596,7 +744,7 @@ pub fn sync_directories_with_control(
             "transaction_id": transaction_id,
             "updated_at": finished_at,
             "hash_algorithm": crate::hash::HASH_ALGORITHM,
-            "entries": checkpoint_entries(&plan),
+            "entries": entries,
         });
         util::write_json_atomic(&path, &record)?;
         result.checkpoint_path = Some(util::path_string(&path));

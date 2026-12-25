@@ -23,11 +23,8 @@ Breaking changes from the former pure-Python engine:
 - Hash algorithm is BLAKE3 (was BLAKE2b-256): manifest/checkpoint
   hashes differ from the old Python engine, so the first Rust-engine
   sync re-plans against old checkpoints as if files changed.
-- TLS peer transport is not yet available in the Rust engine. The
-  ``--cert``/``--key`` (``serve``) and ``--cafile``/``--insecure``
-  (``pair``/``peer-sync``) flags are still accepted for compatibility
-  but now fail with a clear error instead of silently syncing in
-  plaintext; use a trusted LAN or Tailscale until TLS lands.
+- Peer sync uses TLS when --cert/--key (serve) or --cafile (pair,
+  peer-sync) are given.
 """
 
 from __future__ import annotations
@@ -40,6 +37,7 @@ import socket
 import sys
 import time
 from pathlib import Path
+from urllib.parse import parse_qs, urlencode, urlsplit
 from typing import Optional, Sequence
 
 from ._native import NativeEngineUnavailable, load_engine
@@ -61,11 +59,6 @@ DEFAULT_DISCOVERY_PORT = 49321
 
 # Conflict resolutions accepted by the engine's resolve_conflict.
 RESOLUTIONS = ("keep-both", "keep-source", "keep-destination")
-
-_TLS_ERROR = (
-    "TLS peer transport not yet available in Rust engine; "
-    "trusted LAN/Tailscale only"
-)
 
 _ARROWS = {
     "SOURCE_TO_DESTINATION": "source -> destination",
@@ -133,10 +126,47 @@ def _mode_cli_name(mode) -> str:
     }.get(mode.name, mode.name.lower().replace("_", "-"))
 
 
-def _reject_tls(*flags: object) -> None:
-    """TLS flags are accepted for compat but must not silently downgrade."""
-    if any(flags):
-        raise ValueError(_TLS_ERROR)
+def _tls(module, cert=None, key=None, cafile=None, insecure=False):
+    """PeerTlsFiles when any TLS option was given, else None (plaintext)."""
+    if not (cert or key or cafile or insecure):
+        return None
+    return module.PeerTlsFiles(
+        cert_file=_path(cert) if cert else None,
+        key_file=_path(key) if key else None,
+        ca_file=_path(cafile) if cafile else None,
+        insecure=insecure,
+    )
+
+
+def _lan_address(bind_host: str) -> str:
+    """The address another device should dial (no packets are sent)."""
+    if bind_host not in ("0.0.0.0", "::", ""):
+        return bind_host
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        try:
+            probe.connect(("192.0.2.1", 9))
+            return probe.getsockname()[0]
+        except OSError:
+            return "127.0.0.1"
+
+
+def _pairing_link(host: str, port: int, code: str) -> str:
+    return "syncflow://pair?" + urlencode(
+        {"host": host, "port": port, "code": code})
+
+
+def _apply_pairing_link(args: argparse.Namespace) -> None:
+    """Accept either `pair HOST PORT CODE` or `pair syncflow://pair?...`."""
+    if args.host.startswith("syncflow://"):
+        query = parse_qs(urlsplit(args.host).query)
+        try:
+            args.host = query["host"][0]
+            args.port = _port(query["port"][0])
+            args.code = query["code"][0]
+        except (KeyError, argparse.ArgumentTypeError) as exc:
+            raise ValueError("invalid pairing link") from exc
+    elif args.port is None or args.code is None:
+        raise ValueError("pair needs HOST PORT CODE or a syncflow:// link")
 
 
 def _device_name(name: Optional[str]) -> str:
@@ -522,7 +552,7 @@ def _cmd_prune(args: argparse.Namespace) -> int:
         _path(args.path),
         args.max_versions,
         args.max_age_days,
-        not args.no_trash,
+        not args.no_trash, args.max_bytes,
         args.dry_run,
     )
     verb = "Would remove" if report.dry_run else "Removed"
@@ -604,14 +634,14 @@ def _cmd_discover(args: argparse.Namespace) -> int:
 
 
 def _cmd_serve(args: argparse.Namespace) -> int:
-    _reject_tls(args.cert, args.key)
     module, engine = _load()
     state_dir = _state_dir(engine, args)
     name = _device_name(args.name)
     pairing_code = module.generate_pairing_code() if args.pair else None
     server = module.start_peer_server(
         _path(args.path), state_dir, args.host, args.port,
-        name, pairing_code, False,
+        name, pairing_code,
+        _tls(module, cert=args.cert, key=args.key),
     )
     try:
         responder = module.start_discovery_responder(
@@ -631,6 +661,11 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     if pairing_code:
         print(f"Pairing code: {pairing_code}  "
               "(enter it on the other device; shown only here)", flush=True)
+        link = _pairing_link(
+            _lan_address(args.host), server.port(), pairing_code)
+        print(f"Pairing link: {link}", flush=True)
+        if args.qr:
+            print(module.render_pairing_qr(link), flush=True)
     try:
         while True:
             time.sleep(0.5)
@@ -648,12 +683,12 @@ def _peer_connection(module, args):
         port=args.port,
         device_name=_device_name(args.name),
         platform="unknown",
-        use_tls=False,
+        tls=_tls(module, cafile=args.cafile, insecure=args.insecure),
     )
 
 
 def _cmd_pair(args: argparse.Namespace) -> int:
-    _reject_tls(args.cafile, args.insecure)
+    _apply_pairing_link(args)
     module, engine = _load()
     state_dir = _state_dir(engine, args)
     paired = module.pair_with_peer(_peer_connection(module, args), args.code)
@@ -667,7 +702,6 @@ def _cmd_pair(args: argparse.Namespace) -> int:
 
 
 def _cmd_peer_sync(args: argparse.Namespace) -> int:
-    _reject_tls(args.cafile, args.insecure)
     module, engine = _load()
     state_dir = _state_dir(engine, args)
     device_id, token = args.device_id, args.token
@@ -706,7 +740,8 @@ def _cmd_encryption_status(args: argparse.Namespace) -> int:
         "at_rest": "not implemented (decision pending, plan §19)",
         "provider": "none (plaintext)",
         "adr": "docs/adr/0001-encryption-at-rest.md",
-        "in_transit": _TLS_ERROR,
+        "in_transit": "optional TLS (--cert/--key, --cafile); "
+                      "plaintext unless requested",
     }
     for key, value in status.items():
         print(f"{key}: {value}")
@@ -918,6 +953,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="keep at most N newest copies per file")
     p.add_argument("--max-age-days", type=float,
                    help="remove copies older than this many days")
+    p.add_argument("--max-bytes", type=_non_negative_int,
+                   help="total size quota for preserved copies")
     p.add_argument("--no-trash", action="store_true", help="only prune versions/")
     p.add_argument("--dry-run", action="store_true")
     p.set_defaults(func=_cmd_prune)
@@ -941,9 +978,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("path")
     p.set_defaults(func=_cmd_storage)
 
-    # Peer sync. TLS flags are kept for compatibility but now error:
-    # the Rust engine has no TLS peer transport yet (trusted
-    # LAN/Tailscale only) and must not silently downgrade to plaintext.
+    # Peer sync. TLS is used when the certificate flags are given.
     p = sub.add_parser("discover", help="discover SyncFlow peers (UDP broadcast)")
     p.add_argument("--timeout", type=float, default=2.0)
     p.add_argument("--port", type=_port, default=DEFAULT_DISCOVERY_PORT)
@@ -958,12 +993,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--name")
     p.add_argument("--pair", action="store_true",
                    help="offer pairing with a printed short code")
+    p.add_argument("--qr", action="store_true",
+                   help="with --pair, also show the pairing link as a QR code")
     p.add_argument("--cert",
-                   help="unsupported: TLS peer transport not yet available "
-                        "in Rust engine; trusted LAN/Tailscale only")
+                   help="PEM certificate; enables TLS (needs --key)")
     p.add_argument("--key",
-                   help="unsupported: TLS peer transport not yet available "
-                        "in Rust engine; trusted LAN/Tailscale only")
+                   help="PEM private key for --cert")
     p.set_defaults(func=_cmd_serve)
 
     for name, func, help_text in (
@@ -973,23 +1008,21 @@ def build_parser() -> argparse.ArgumentParser:
         p = sub.add_parser(name, help=help_text)
         if name == "peer-sync":
             p.add_argument("source")
-        p.add_argument("host"); p.add_argument("port", type=_port)
         if name == "pair":
-            p.add_argument("code")
+            p.add_argument("host", help="address, or a syncflow:// link")
+            p.add_argument("port", type=_port, nargs="?")
+            p.add_argument("code", nargs="?")
         else:
+            p.add_argument("host"); p.add_argument("port", type=_port)
             p.add_argument("--mode", default="backup",
                            choices=["backup", "mirror", "two-way"])
             p.add_argument("--device-id"); p.add_argument("--token")
             p.add_argument("--exclude", action="append", metavar="GLOB")
         p.add_argument("--name", help="this device's name")
         p.add_argument("--cafile",
-                       help="unsupported: TLS peer transport not yet "
-                            "available in Rust engine; trusted "
-                            "LAN/Tailscale only")
+                   help="server certificate or CA to trust; enables TLS")
         p.add_argument("--insecure", action="store_true",
-                       help="unsupported: TLS peer transport not yet "
-                            "available in Rust engine; trusted "
-                            "LAN/Tailscale only")
+                       help="TLS without verifying the server (testing only)")
         p.set_defaults(func=func)
 
     p = sub.add_parser("encryption-status",
@@ -1026,8 +1059,8 @@ def build_parser() -> argparse.ArgumentParser:
 # ---------------------------------------------------------------------------
 
 # The generated bindings raise variant subclasses (SyncError.Io, ...)
-# whose str() is "message='...'"; reconstruct the Rust Display shape
-# ("io error: ...") from the variant name and .message.
+# whose str() is "detail='...'"; reconstruct the Rust Display shape
+# ("io error: ...") from the variant name and .detail.
 _ENGINE_ERROR_PREFIXES = {
     "Io": "io error",
     "Json": "json error",
@@ -1038,7 +1071,7 @@ _ENGINE_ERROR_PREFIXES = {
     "Authentication": "authentication error",
     "Pairing": "pairing error",
     "Protocol": "peer protocol error",
-    "TlsUnsupported": "TLS unsupported",
+    "Tls": "TLS error",
 }
 
 
@@ -1047,12 +1080,12 @@ def _is_engine_error(exc: BaseException) -> bool:
     return any(
         base.__name__ in ("SyncError", "PeerSyncError")
         for base in type(exc).__mro__
-    ) and hasattr(exc, "message")
+    ) and hasattr(exc, "detail")
 
 
 def _format_engine_error(exc: BaseException) -> str:
     prefix = _ENGINE_ERROR_PREFIXES.get(type(exc).__name__)
-    message = getattr(exc, "message", str(exc))
+    message = getattr(exc, "detail", str(exc))
     # PeerSyncError.LeaseHeld displays as "lease held", SyncError's as
     # "destination lease held"; both are acceptable here, but keep the
     # peer wording when the base class says so.

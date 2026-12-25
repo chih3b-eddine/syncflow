@@ -47,36 +47,36 @@ use crate::recovery::{RecoveryReport as EngineRecoveryReport, StagingRecovery as
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Error)]
 pub enum SyncError {
     Io {
-        message: String,
+        detail: String,
     },
     Json {
-        message: String,
+        detail: String,
     },
     Integrity {
-        message: String,
+        detail: String,
     },
     InvalidInput {
-        message: String,
+        detail: String,
     },
     Cancelled {
-        message: String,
+        detail: String,
     },
     /// Another sync holds the destination lease, or this run's lease was
     /// taken over after expiry. Retry once the other sync finishes.
     LeaseHeld {
-        message: String,
+        detail: String,
     },
 }
 
 impl fmt::Display for SyncError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            SyncError::Io { message } => write!(f, "io error: {message}"),
-            SyncError::Json { message } => write!(f, "json error: {message}"),
-            SyncError::Integrity { message } => write!(f, "integrity error: {message}"),
-            SyncError::InvalidInput { message } => write!(f, "invalid input: {message}"),
-            SyncError::Cancelled { message } => write!(f, "cancelled: {message}"),
-            SyncError::LeaseHeld { message } => {
+            SyncError::Io { detail: message } => write!(f, "io error: {message}"),
+            SyncError::Json { detail: message } => write!(f, "json error: {message}"),
+            SyncError::Integrity { detail: message } => write!(f, "integrity error: {message}"),
+            SyncError::InvalidInput { detail: message } => write!(f, "invalid input: {message}"),
+            SyncError::Cancelled { detail: message } => write!(f, "cancelled: {message}"),
+            SyncError::LeaseHeld { detail: message } => {
                 write!(f, "destination lease held: {message}")
             }
         }
@@ -89,15 +89,15 @@ impl From<EngineError> for SyncError {
     fn from(error: EngineError) -> Self {
         match error {
             EngineError::Io(err) => SyncError::Io {
-                message: err.to_string(),
+                detail: err.to_string(),
             },
             EngineError::Json(err) => SyncError::Json {
-                message: err.to_string(),
+                detail: err.to_string(),
             },
-            EngineError::Integrity(message) => SyncError::Integrity { message },
-            EngineError::InvalidInput(message) => SyncError::InvalidInput { message },
-            EngineError::Cancelled(message) => SyncError::Cancelled { message },
-            EngineError::LeaseHeld(message) => SyncError::LeaseHeld { message },
+            EngineError::Integrity(message) => SyncError::Integrity { detail: message },
+            EngineError::InvalidInput(message) => SyncError::InvalidInput { detail: message },
+            EngineError::Cancelled(message) => SyncError::Cancelled { detail: message },
+            EngineError::LeaseHeld(message) => SyncError::LeaseHeld { detail: message },
         }
     }
 }
@@ -713,6 +713,30 @@ impl SyncEngine {
         listener: Option<Box<dyn SyncProgressListener>>,
         cancel_handle: Option<Arc<SyncCancelHandle>>,
     ) -> FfiResult<SyncResult> {
+        self.sync_selection(
+            source_dir,
+            dest_dir,
+            mode,
+            exclusions,
+            Vec::new(),
+            listener,
+            cancel_handle,
+        )
+    }
+
+    /// Like [`Self::sync_directories_with_progress`], limited to
+    /// `selection`: relative files or folders. An empty list means all.
+    #[allow(clippy::too_many_arguments)]
+    pub fn sync_selection(
+        &self,
+        source_dir: String,
+        dest_dir: String,
+        mode: SyncMode,
+        exclusions: Vec<String>,
+        selection: Vec<String>,
+        listener: Option<Box<dyn SyncProgressListener>>,
+        cancel_handle: Option<Arc<SyncCancelHandle>>,
+    ) -> FfiResult<SyncResult> {
         let token = cancel_handle
             .as_ref()
             .map(|handle| handle.token.clone())
@@ -724,6 +748,7 @@ impl SyncEngine {
         });
         let options = crate::sync::SyncOptions {
             exclusions,
+            selection,
             ..crate::sync::SyncOptions::default()
         };
         let result = crate::sync::sync_directories_with_control(
@@ -807,9 +832,7 @@ impl SyncEngine {
 // so native callers must run them off the UI thread. Progress callbacks
 // are not exposed yet, matching the local-sync surface.
 //
-// `use_tls` exists so callers can state their intent today: `true`
-// fails with `PeerSyncError::TlsUnsupported` (see network.rs module
-// docs) instead of silently syncing in plaintext.
+// TLS is opt-in per call; errors surface as `PeerSyncError::Tls`.
 // ===========================================================================
 
 use std::sync::Mutex;
@@ -823,41 +846,41 @@ use crate::network;
 /// contract above does not change.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Error)]
 pub enum PeerSyncError {
-    Io { message: String },
-    Json { message: String },
-    Integrity { message: String },
-    InvalidInput { message: String },
-    Authentication { message: String },
-    Pairing { message: String },
-    Protocol { message: String },
-    TlsUnsupported { message: String },
-    Cancelled { message: String },
-    LeaseHeld { message: String },
+    Io { detail: String },
+    Json { detail: String },
+    Integrity { detail: String },
+    InvalidInput { detail: String },
+    Authentication { detail: String },
+    Pairing { detail: String },
+    Protocol { detail: String },
+    Tls { detail: String },
+    Cancelled { detail: String },
+    LeaseHeld { detail: String },
 }
 
 impl fmt::Display for PeerSyncError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            PeerSyncError::Io { message } => write!(f, "io error: {message}"),
-            PeerSyncError::Json { message } => write!(f, "json error: {message}"),
-            PeerSyncError::Integrity { message } => {
+            PeerSyncError::Io { detail: message } => write!(f, "io error: {message}"),
+            PeerSyncError::Json { detail: message } => write!(f, "json error: {message}"),
+            PeerSyncError::Integrity { detail: message } => {
                 write!(f, "integrity error: {message}")
             }
-            PeerSyncError::InvalidInput { message } => {
+            PeerSyncError::InvalidInput { detail: message } => {
                 write!(f, "invalid input: {message}")
             }
-            PeerSyncError::Authentication { message } => {
+            PeerSyncError::Authentication { detail: message } => {
                 write!(f, "authentication error: {message}")
             }
-            PeerSyncError::Pairing { message } => write!(f, "pairing error: {message}"),
-            PeerSyncError::Protocol { message } => {
+            PeerSyncError::Pairing { detail: message } => write!(f, "pairing error: {message}"),
+            PeerSyncError::Protocol { detail: message } => {
                 write!(f, "peer protocol error: {message}")
             }
-            PeerSyncError::TlsUnsupported { message } => {
+            PeerSyncError::Tls { detail: message } => {
                 write!(f, "TLS unsupported: {message}")
             }
-            PeerSyncError::Cancelled { message } => write!(f, "cancelled: {message}"),
-            PeerSyncError::LeaseHeld { message } => write!(f, "lease held: {message}"),
+            PeerSyncError::Cancelled { detail: message } => write!(f, "cancelled: {message}"),
+            PeerSyncError::LeaseHeld { detail: message } => write!(f, "lease held: {message}"),
         }
     }
 }
@@ -868,23 +891,23 @@ impl From<network::PeerError> for PeerSyncError {
     fn from(error: network::PeerError) -> Self {
         match error {
             network::PeerError::Io(err) => PeerSyncError::Io {
-                message: err.to_string(),
+                detail: err.to_string(),
             },
             network::PeerError::Json(err) => PeerSyncError::Json {
-                message: err.to_string(),
+                detail: err.to_string(),
             },
-            network::PeerError::Integrity(message) => PeerSyncError::Integrity { message },
-            network::PeerError::InvalidInput(message) => PeerSyncError::InvalidInput { message },
+            network::PeerError::Integrity(message) => PeerSyncError::Integrity { detail: message },
+            network::PeerError::InvalidInput(message) => {
+                PeerSyncError::InvalidInput { detail: message }
+            }
             network::PeerError::Authentication(message) => {
-                PeerSyncError::Authentication { message }
+                PeerSyncError::Authentication { detail: message }
             }
-            network::PeerError::Pairing(message) => PeerSyncError::Pairing { message },
-            network::PeerError::Protocol(message) => PeerSyncError::Protocol { message },
-            network::PeerError::TlsUnsupported(message) => {
-                PeerSyncError::TlsUnsupported { message }
-            }
-            network::PeerError::Cancelled(message) => PeerSyncError::Cancelled { message },
-            network::PeerError::LeaseHeld(message) => PeerSyncError::LeaseHeld { message },
+            network::PeerError::Pairing(message) => PeerSyncError::Pairing { detail: message },
+            network::PeerError::Protocol(message) => PeerSyncError::Protocol { detail: message },
+            network::PeerError::Tls(message) => PeerSyncError::Tls { detail: message },
+            network::PeerError::Cancelled(message) => PeerSyncError::Cancelled { detail: message },
+            network::PeerError::LeaseHeld(message) => PeerSyncError::LeaseHeld { detail: message },
         }
     }
 }
@@ -1055,12 +1078,24 @@ pub fn load_peer_credentials(
     Ok(credentials.map(PeerCredentials::from))
 }
 
-fn peer_tls(use_tls: bool) -> Option<network::PeerTlsConfig> {
-    if use_tls {
-        Some(network::PeerTlsConfig::default())
-    } else {
-        None
-    }
+/// PEM file paths and options for a TLS peer connection. A server needs
+/// `cert_file` + `key_file`; a client verifies against `ca_file`.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PeerTlsFiles {
+    pub cert_file: Option<String>,
+    pub key_file: Option<String>,
+    pub ca_file: Option<String>,
+    /// Encrypt without verifying the server. Testing only.
+    pub insecure: bool,
+}
+
+fn peer_tls(tls: Option<PeerTlsFiles>) -> Option<network::PeerTlsConfig> {
+    tls.map(|tls| network::PeerTlsConfig {
+        cert_file: tls.cert_file.map(PathBuf::from),
+        key_file: tls.key_file.map(PathBuf::from),
+        ca_file: tls.ca_file.map(PathBuf::from),
+        insecure: tls.insecure,
+    })
 }
 
 /// How to reach and identify to a peer, shared by the client calls.
@@ -1070,9 +1105,8 @@ pub struct PeerConnectionConfig {
     pub port: u16,
     pub device_name: String,
     pub platform: String,
-    /// Request TLS. Currently always fails with
-    /// `PeerSyncError::TlsUnsupported` (see the section banner).
-    pub use_tls: bool,
+    /// `None` connects in plaintext (trusted networks only).
+    pub tls: Option<PeerTlsFiles>,
 }
 
 impl PeerConnectionConfig {
@@ -1080,9 +1114,24 @@ impl PeerConnectionConfig {
         let mut config =
             network::PeerClientConfig::new(self.host.clone(), self.port, self.device_name.clone());
         config.platform = self.platform.clone();
-        config.tls = peer_tls(self.use_tls);
+        config.tls = peer_tls(self.tls.clone());
         network::PeerClient::new(config)
     }
+}
+
+/// Render `text` (a `syncflow://pair?...` link) as a terminal QR code.
+#[uniffi::export]
+pub fn render_pairing_qr(text: String) -> PeerFfiResult<String> {
+    use qrcode::render::unicode::Dense1x2;
+    let code = qrcode::QrCode::new(text.as_bytes()).map_err(|err| PeerSyncError::InvalidInput {
+        detail: format!("cannot encode QR code: {err}"),
+    })?;
+    // Inverted so it scans on the usual dark terminal background.
+    Ok(code
+        .render::<Dense1x2>()
+        .dark_color(Dense1x2::Light)
+        .light_color(Dense1x2::Dark)
+        .build())
 }
 
 /// Generate a short pairing code (e.g. `483-920`) to show out of band
@@ -1192,14 +1241,14 @@ pub fn start_peer_server(
     port: u16,
     name: String,
     pairing_code: Option<String>,
-    use_tls: bool,
+    tls: Option<PeerTlsFiles>,
 ) -> PeerFfiResult<Arc<PeerServerHandle>> {
     let mut config = network::PeerServerConfig::new(PathBuf::from(root), PathBuf::from(state_dir));
     config.host = host;
     config.port = port;
     config.name = name;
     config.pairing_code = pairing_code;
-    config.tls = peer_tls(use_tls);
+    config.tls = peer_tls(tls);
     let server = network::PeerServer::start(config)?;
     Ok(Arc::new(PeerServerHandle {
         inner: Mutex::new(Some(server)),
@@ -1479,16 +1528,16 @@ impl From<serde_json::Value> for HistoryRecord {
 fn sync_error_from_peer(error: network::PeerError) -> SyncError {
     match error {
         network::PeerError::Io(err) => SyncError::Io {
-            message: err.to_string(),
+            detail: err.to_string(),
         },
         network::PeerError::Json(err) => SyncError::Json {
-            message: err.to_string(),
+            detail: err.to_string(),
         },
-        network::PeerError::Integrity(message) => SyncError::Integrity { message },
-        network::PeerError::Cancelled(message) => SyncError::Cancelled { message },
-        network::PeerError::LeaseHeld(message) => SyncError::LeaseHeld { message },
+        network::PeerError::Integrity(message) => SyncError::Integrity { detail: message },
+        network::PeerError::Cancelled(message) => SyncError::Cancelled { detail: message },
+        network::PeerError::LeaseHeld(message) => SyncError::LeaseHeld { detail: message },
         other => SyncError::InvalidInput {
-            message: other.to_string(),
+            detail: other.to_string(),
         },
     }
 }
@@ -1663,6 +1712,7 @@ impl SyncEngine {
         max_versions_per_file: Option<u64>,
         max_age_days: Option<f64>,
         include_trash: bool,
+        max_total_bytes: Option<u64>,
         dry_run: bool,
     ) -> FfiResult<PruneReport> {
         let report = retention::prune_preserved(
@@ -1670,6 +1720,7 @@ impl SyncEngine {
             max_versions_per_file.map(|n| n as usize),
             max_age_days,
             include_trash,
+            max_total_bytes,
             dry_run,
         )?;
         Ok(PruneReport {

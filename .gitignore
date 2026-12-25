@@ -47,3 +47,10 @@ syncflow_engine/_bindings/syncflow.py
 
 # Rust engine XCFramework for the macOS app (scripts/build-macos-engine.sh)
 apps/macos/Frameworks/*.xcframework/
+
+apps/android/app/build/
+apps/android/build/
+apps/android/.gradle/
+apps/android/app/src/main/jniLibs/
+*.keystore
+*.jks

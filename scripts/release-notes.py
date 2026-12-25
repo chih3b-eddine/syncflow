@@ -54,8 +54,9 @@ def main(argv: list[str]) -> int:
           "(`-python-macos-arm64.tar.gz`; thin wrapper bundling the "
           "Rust engine's native library — extract and run "
           "`./syncflow`), and an **unsigned** macOS arm64 app build "
-          "(see `docs/releasing.md`). Verify downloads against "
-          "`SHA256SUMS`.")
+          "(see `docs/releasing.md`), and an Android arm64 APK (a `-debug` "
+          "suffix means it is not signed with a release key). Verify "
+          "downloads against `SHA256SUMS`.")
     return 0
 
 

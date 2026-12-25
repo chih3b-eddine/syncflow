@@ -65,8 +65,8 @@ a platform dependency.
 | `storage/` | `src/library.rs`, `src/scan.rs`, endpoint handling in `src/sync.rs` | Implemented for local directories / portable library. Destination lease for concurrent SSD access (plan §6.5) implemented in `src/lease.rs` (exclusive-create `lease.json` + heartbeat/expiry takeover; cooperative, wall-clock based — see `docs/architecture.md`). |
 | `manifests/` | `src/model.rs` (Manifest), checkpoint/journal/history in `src/sync.rs`, atomic writes in `src/util.rs` | Implemented: versioned JSON manifests/checkpoints, atomic portable-metadata writes. Crash-recovery replay of an `in_progress` journal implemented in `src/recovery.rs`: at sync start (under the lease) and via `recover_destination`; checkpoint untouched, staging validated/truncated to the durable offset. |
 | `transfer/` | `src/transfer.rs`, `src/hash.rs` | Implemented: chunked resumable transfers, persisted sidecar checkpoints, BLAKE3 verification before atomic rename, cross-filesystem fallback. |
-| `discovery/` | `src/network.rs` (discovery + pairing sections) | Implemented: UDP broadcast discovery (never authentication), short-code pairing, device registry with salted-hash tokens. No Bonjour/mDNS yet. |
-| `protocol/` | `src/network.rs` (framing/server/client sections) | Implemented for Wi-Fi/LAN TCP: manifest exchange, shared planning, chunked resumable hash-verified transfer both directions, server-held checkpoint/journal/history. TLS deferred (see below); remote/USB adapters not started. |
+| `discovery/` | `src/network.rs` (discovery + pairing sections) | Implemented: UDP broadcast discovery (never authentication), short-code pairing, device registry with salted-hash tokens. mDNS discovery too. |
+| `protocol/` | `src/network.rs` (framing/server/client sections) | Implemented for Wi-Fi/LAN TCP: manifest exchange, shared planning, chunked resumable hash-verified transfer both directions, server-held checkpoint/journal/history. Optional TLS; remote/USB adapters not started. |
 
 ## Behavior summary
 
@@ -118,13 +118,9 @@ a platform dependency.
   `hash_algorithm` manifest (e.g. Python-era `blake2b-256`; this engine
   hashes with BLAKE3) with a clear protocol error before writing any
   state, and Python-era pairing tokens are not accepted — peers
-  re-pair (ADR 0003). **TLS is
-  deferred:** `std` has no TLS and the rustls + certificate
-  generation/pinning design is still open (ADR 0002), so requesting
-  TLS fails with a clear `TlsUnsupported` error instead of silently
-  falling back to plaintext. Until it lands, peer sync is unencrypted
-  (pairing code, token, file contents) and belongs on a trusted LAN or
-  inside a private network (Tailscale/WireGuard).
+  re-pair (ADR 0003). **TLS**
+  is optional (rustls, `src/tls.rs`). Without it, pairing code, token and
+  file contents travel unencrypted, so use it or a trusted network.
 - **Portable library (plan §6):** `init_library` creates/recognizes
   `SyncFlow/library.json` with a stable UUID, `data/{Photos,Videos,
   Documents,Music,Other}` and `manifests/ history/ versions/ trash/
@@ -168,7 +164,8 @@ hand; the first `cargo fmt` run may still reflow a few long lines.
 layer exposing a stateless `SyncEngine` facade to Swift (macOS),
 Kotlin (Android) and Python (the CLI): `plan_directories`, `sync_directories`,
 `sync_directories_with_progress` (a `SyncProgressListener` callback
-interface plus a `SyncCancelHandle` object), `recover_destination`,
+interface plus a `SyncCancelHandle` object), `sync_selection` (the same,
+limited to chosen paths), `recover_destination`,
 `scan_directory`, `init_library`, `recognize_library`, `library_status`,
 `find_exact_duplicates`, `find_name_collisions`, `hash_file`,
 `parse_sync_mode`, with records/enums mirroring `src/model.rs` and a
@@ -178,8 +175,9 @@ is exposed in a delimited appended section of `ffi.rs`:
 `sync_with_peer`, plus `start_peer_server` / `start_discovery_responder`
 returning handle objects with an idempotent `stop()`, and a separate
 `PeerSyncError` enum (authentication/pairing/protocol/TLS kinds).
-`use_tls: true` currently returns `TlsUnsupported` (see above);
-progress callbacks are not exposed yet.
+TLS is configured with `PeerTlsFiles`; peer sync has no progress callback or
+cancellation yet. Error variants carry their text in a `detail` field
+(`message` would clash with Kotlin's `Throwable.message`).
 This replaces the earlier UDL contract (`uniffi/syncflow.udl`, retired):
 proc-macros keep the interface definition in the Rust source so it
 cannot drift from the implementation. The exposed names and shapes are
@@ -202,14 +200,11 @@ sh crates/generate-bindings.sh
 Verification: `tests/ffi.rs` smoke-tests the adapter in-process, CI
 regenerates all three binding sets, and the FFI boundary itself was exercised
 end-to-end through generated Python bindings against the compiled
-cdylib (plan/sync/manifest/library/error mapping). What is **not** done:
-neither native app consumes the bindings yet (the Python CLI does) —
-the macOS app still uses
-its Swift `LocalSyncEngine` behind the `SyncEngine` protocol, and
-packaging the Rust library per platform target (XCFramework for macOS,
-`.so` + JNA for Android) is still to do. Paths cross as strings, so
-Android Storage Access Framework URIs need an endpoint adapter before
-the Android client can drive this engine over SAF folders.
+cdylib (plan/sync/manifest/library/error mapping). The macOS app links an
+XCFramework and the Android app loads the `.so` through JNA; neither app build
+has been run yet. Paths cross as strings, so Android Storage Access Framework
+URIs would need an endpoint adapter; the Android app uses real paths with
+all-files access instead.
 
 Progress callbacks, pause/resume and cooperative cancel are part of
 the contract (see above); connection adapters beyond the peer-sync
@@ -272,15 +267,5 @@ surface are future interface additions.
 
 ## Not yet implemented (honest list)
 
-Discovery/pairing, USB/Wi-Fi/remote connection adapters and wire
-protocol, encryption at rest, transfer queue with pause (cancel is
-implemented; pause/resume of a live run is not), version/trash
-retention quotas, rename/move detection, and the native Android/macOS
-apps. Decisions still to validate are
-TLS for peer sync (deferred, clear error — see above), Bonjour/mDNS,
-USB/remote connection adapters, encryption at rest, concurrent-access
-lease/locking for the SSD (plan §6.5), journal recovery replay, transfer queue with
-pause/cancel, version/trash retention quotas, rename/move detection,
-and the native Android/macOS apps. Decisions still to validate are
-listed in plan §19 (SSD filesystem, encryption model, concurrent
-access, remote networking, Android permissions, background backup).
+- Built-in remote sync and adb-free USB (USB works through `adb reverse`)
+- Encryption at rest (left out of v1, ADR 0001)

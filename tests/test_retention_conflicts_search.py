@@ -211,7 +211,7 @@ class SearchStorageEncryptionTests(CliTestCase):
         self.assertIn("at_rest: not implemented", out)
         self.assertIn("provider: none (plaintext)", out)
         self.assertIn("docs/adr/0001-encryption-at-rest.md", out)
-        self.assertIn("TLS peer transport not yet available", out)
+        self.assertIn("in_transit: optional TLS", out)
 
 
 if __name__ == "__main__":
