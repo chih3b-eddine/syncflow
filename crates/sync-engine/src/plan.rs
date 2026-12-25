@@ -60,6 +60,49 @@ pub fn build_plan(
     }
 }
 
+/// Pair each planned deletion with an addition of identical content on the
+/// same side: a rename or move. Returns `(old_path, new_path)` pairs; each
+/// path is used at most once. Empty files are never paired.
+pub fn detect_renames(plan: &SyncPlan) -> Vec<(String, String)> {
+    let mut used: BTreeSet<&str> = BTreeSet::new();
+    let mut renames = Vec::new();
+    for removed in &plan.actions {
+        if removed.kind != ActionKind::Delete {
+            continue;
+        }
+        let on_destination = removed.direction == Some(Direction::DeleteDestination);
+        let old = if on_destination {
+            removed.dest_entry.as_ref()
+        } else {
+            removed.source_entry.as_ref()
+        };
+        let Some(old) = old.filter(|entry| entry.size > 0) else {
+            continue;
+        };
+        let wanted = if on_destination {
+            Direction::SourceToDestination
+        } else {
+            Direction::DestinationToSource
+        };
+        let added = plan.actions.iter().find(|candidate| {
+            let entry = if on_destination {
+                candidate.source_entry.as_ref()
+            } else {
+                candidate.dest_entry.as_ref()
+            };
+            candidate.kind == ActionKind::Add
+                && candidate.direction == Some(wanted)
+                && !used.contains(candidate.path.as_str())
+                && entry.is_some_and(|entry| entry.hash == old.hash)
+        });
+        if let Some(added) = added {
+            used.insert(added.path.as_str());
+            renames.push((removed.path.clone(), added.path.clone()));
+        }
+    }
+    renames
+}
+
 fn action(
     kind: ActionKind,
     path: &str,

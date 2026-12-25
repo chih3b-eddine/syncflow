@@ -1204,7 +1204,7 @@ public protocol SyncEngineProtocol: AnyObject, Sendable {
      */
     func planDirectories(sourceDir: String, destDir: String, mode: SyncMode, exclusions: [String]) throws  -> SyncPlan
     
-    func prunePreserved(directory: String, maxVersionsPerFile: UInt64?, maxAgeDays: Double?, includeTrash: Bool, dryRun: Bool) throws  -> PruneReport
+    func prunePreserved(directory: String, maxVersionsPerFile: UInt64?, maxAgeDays: Double?, includeTrash: Bool, maxTotalBytes: UInt64?, dryRun: Bool) throws  -> PruneReport
     
     func recognizeLibrary(root: String) throws  -> LibraryInfo?
     
@@ -1290,6 +1290,12 @@ public protocol SyncEngineProtocol: AnyObject, Sendable {
      * records are skipped, as in the Python reference.
      */
     func syncHistory(destination: String) throws  -> [HistoryRecord]
+    
+    /**
+     * Like [`Self::sync_directories_with_progress`], limited to
+     * `selection`: relative files or folders. An empty list means all.
+     */
+    func syncSelection(sourceDir: String, destDir: String, mode: SyncMode, exclusions: [String], selection: [String], listener: SyncProgressListener?, cancelHandle: SyncCancelHandle?) throws  -> SyncResult
     
 }
 /**
@@ -1611,7 +1617,7 @@ open func planDirectories(sourceDir: String, destDir: String, mode: SyncMode, ex
 })
 }
     
-open func prunePreserved(directory: String, maxVersionsPerFile: UInt64?, maxAgeDays: Double?, includeTrash: Bool, dryRun: Bool)throws  -> PruneReport  {
+open func prunePreserved(directory: String, maxVersionsPerFile: UInt64?, maxAgeDays: Double?, includeTrash: Bool, maxTotalBytes: UInt64?, dryRun: Bool)throws  -> PruneReport  {
     return try  FfiConverterTypePruneReport_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
         uniffiCallStatus in
     uniffi_sync_engine_fn_method_syncengine_prune_preserved(
@@ -1620,6 +1626,7 @@ open func prunePreserved(directory: String, maxVersionsPerFile: UInt64?, maxAgeD
         FfiConverterOptionUInt64.lower(maxVersionsPerFile),
         FfiConverterOptionDouble.lower(maxAgeDays),
         FfiConverterBool.lower(includeTrash),
+        FfiConverterOptionUInt64.lower(maxTotalBytes),
         FfiConverterBool.lower(dryRun),uniffiCallStatus
     )
 })
@@ -1847,6 +1854,26 @@ open func syncHistory(destination: String)throws  -> [HistoryRecord]  {
     uniffi_sync_engine_fn_method_syncengine_sync_history(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(destination),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Like [`Self::sync_directories_with_progress`], limited to
+     * `selection`: relative files or folders. An empty list means all.
+     */
+open func syncSelection(sourceDir: String, destDir: String, mode: SyncMode, exclusions: [String], selection: [String], listener: SyncProgressListener?, cancelHandle: SyncCancelHandle?)throws  -> SyncResult  {
+    return try  FfiConverterTypeSyncResult_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_syncengine_sync_selection(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sourceDir),
+        FfiConverterString.lower(destDir),
+        FfiConverterTypeSyncMode_lower(mode),
+        FfiConverterSequenceString.lower(exclusions),
+        FfiConverterSequenceString.lower(selection),
+        FfiConverterOptionCallbackInterfaceSyncProgressListener.lower(listener),
+        FfiConverterOptionTypeSyncCancelHandle.lower(cancelHandle),uniffiCallStatus
     )
 })
 }
@@ -2862,23 +2889,21 @@ public struct PeerConnectionConfig: Equatable, Hashable {
     public var deviceName: String
     public var platform: String
     /**
-     * Request TLS. Currently always fails with
-     * `PeerSyncError::TlsUnsupported` (see the section banner).
+     * `None` connects in plaintext (trusted networks only).
      */
-    public var useTls: Bool
+    public var tls: PeerTlsFiles?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
     public init(host: String, port: UInt16, deviceName: String, platform: String, 
         /**
-         * Request TLS. Currently always fails with
-         * `PeerSyncError::TlsUnsupported` (see the section banner).
-         */useTls: Bool) {
+         * `None` connects in plaintext (trusted networks only).
+         */tls: PeerTlsFiles?) {
         self.host = host
         self.port = port
         self.deviceName = deviceName
         self.platform = platform
-        self.useTls = useTls
+        self.tls = tls
     }
 
     
@@ -2901,7 +2926,7 @@ public struct FfiConverterTypePeerConnectionConfig: FfiConverterRustBuffer {
                 port: FfiConverterUInt16.read(from: &buf), 
                 deviceName: FfiConverterString.read(from: &buf), 
                 platform: FfiConverterString.read(from: &buf), 
-                useTls: FfiConverterBool.read(from: &buf)
+                tls: FfiConverterOptionTypePeerTlsFiles.read(from: &buf)
         )
     }
 
@@ -2910,7 +2935,7 @@ public struct FfiConverterTypePeerConnectionConfig: FfiConverterRustBuffer {
         FfiConverterUInt16.write(value.port, into: &buf)
         FfiConverterString.write(value.deviceName, into: &buf)
         FfiConverterString.write(value.platform, into: &buf)
-        FfiConverterBool.write(value.useTls, into: &buf)
+        FfiConverterOptionTypePeerTlsFiles.write(value.tls, into: &buf)
     }
 }
 
@@ -3073,6 +3098,78 @@ public func FfiConverterTypePeerSyncReport_lift(_ buf: RustBuffer) throws -> Pee
 #endif
 @Sendable public func FfiConverterTypePeerSyncReport_lower(_ value: PeerSyncReport) -> RustBuffer {
     return FfiConverterTypePeerSyncReport.lower(value)
+}
+
+
+/**
+ * PEM file paths and options for a TLS peer connection. A server needs
+ * `cert_file` + `key_file`; a client verifies against `ca_file`.
+ */
+public struct PeerTlsFiles: Equatable, Hashable {
+    public var certFile: String?
+    public var keyFile: String?
+    public var caFile: String?
+    /**
+     * Encrypt without verifying the server. Testing only.
+     */
+    public var insecure: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(certFile: String?, keyFile: String?, caFile: String?, 
+        /**
+         * Encrypt without verifying the server. Testing only.
+         */insecure: Bool) {
+        self.certFile = certFile
+        self.keyFile = keyFile
+        self.caFile = caFile
+        self.insecure = insecure
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PeerTlsFiles: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePeerTlsFiles: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PeerTlsFiles {
+        return
+            try PeerTlsFiles(
+                certFile: FfiConverterOptionString.read(from: &buf), 
+                keyFile: FfiConverterOptionString.read(from: &buf), 
+                caFile: FfiConverterOptionString.read(from: &buf), 
+                insecure: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PeerTlsFiles, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.certFile, into: &buf)
+        FfiConverterOptionString.write(value.keyFile, into: &buf)
+        FfiConverterOptionString.write(value.caFile, into: &buf)
+        FfiConverterBool.write(value.insecure, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePeerTlsFiles_lift(_ buf: RustBuffer) throws -> PeerTlsFiles {
+    return try FfiConverterTypePeerTlsFiles.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePeerTlsFiles_lower(_ value: PeerTlsFiles) -> RustBuffer {
+    return FfiConverterTypePeerTlsFiles.lower(value)
 }
 
 
@@ -4193,25 +4290,25 @@ enum PeerSyncError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError 
 
     
     
-    case Io(message: String
+    case Io(detail: String
     )
-    case Json(message: String
+    case Json(detail: String
     )
-    case Integrity(message: String
+    case Integrity(detail: String
     )
-    case InvalidInput(message: String
+    case InvalidInput(detail: String
     )
-    case Authentication(message: String
+    case Authentication(detail: String
     )
-    case Pairing(message: String
+    case Pairing(detail: String
     )
-    case Protocol(message: String
+    case Protocol(detail: String
     )
-    case TlsUnsupported(message: String
+    case Tls(detail: String
     )
-    case Cancelled(message: String
+    case Cancelled(detail: String
     )
-    case LeaseHeld(message: String
+    case LeaseHeld(detail: String
     )
 
     
@@ -4243,34 +4340,34 @@ public struct FfiConverterTypePeerSyncError: FfiConverterRustBuffer {
 
         
         case 1: return .Io(
-            message: try FfiConverterString.read(from: &buf)
+            detail: try FfiConverterString.read(from: &buf)
             )
         case 2: return .Json(
-            message: try FfiConverterString.read(from: &buf)
+            detail: try FfiConverterString.read(from: &buf)
             )
         case 3: return .Integrity(
-            message: try FfiConverterString.read(from: &buf)
+            detail: try FfiConverterString.read(from: &buf)
             )
         case 4: return .InvalidInput(
-            message: try FfiConverterString.read(from: &buf)
+            detail: try FfiConverterString.read(from: &buf)
             )
         case 5: return .Authentication(
-            message: try FfiConverterString.read(from: &buf)
+            detail: try FfiConverterString.read(from: &buf)
             )
         case 6: return .Pairing(
-            message: try FfiConverterString.read(from: &buf)
+            detail: try FfiConverterString.read(from: &buf)
             )
         case 7: return .Protocol(
-            message: try FfiConverterString.read(from: &buf)
+            detail: try FfiConverterString.read(from: &buf)
             )
-        case 8: return .TlsUnsupported(
-            message: try FfiConverterString.read(from: &buf)
+        case 8: return .Tls(
+            detail: try FfiConverterString.read(from: &buf)
             )
         case 9: return .Cancelled(
-            message: try FfiConverterString.read(from: &buf)
+            detail: try FfiConverterString.read(from: &buf)
             )
         case 10: return .LeaseHeld(
-            message: try FfiConverterString.read(from: &buf)
+            detail: try FfiConverterString.read(from: &buf)
             )
 
          default: throw UniffiInternalError.unexpectedEnumCase
@@ -4284,54 +4381,54 @@ public struct FfiConverterTypePeerSyncError: FfiConverterRustBuffer {
 
         
         
-        case let .Io(message):
+        case let .Io(detail):
             writeInt(&buf, Int32(1))
-            FfiConverterString.write(message, into: &buf)
+            FfiConverterString.write(detail, into: &buf)
             
         
-        case let .Json(message):
+        case let .Json(detail):
             writeInt(&buf, Int32(2))
-            FfiConverterString.write(message, into: &buf)
+            FfiConverterString.write(detail, into: &buf)
             
         
-        case let .Integrity(message):
+        case let .Integrity(detail):
             writeInt(&buf, Int32(3))
-            FfiConverterString.write(message, into: &buf)
+            FfiConverterString.write(detail, into: &buf)
             
         
-        case let .InvalidInput(message):
+        case let .InvalidInput(detail):
             writeInt(&buf, Int32(4))
-            FfiConverterString.write(message, into: &buf)
+            FfiConverterString.write(detail, into: &buf)
             
         
-        case let .Authentication(message):
+        case let .Authentication(detail):
             writeInt(&buf, Int32(5))
-            FfiConverterString.write(message, into: &buf)
+            FfiConverterString.write(detail, into: &buf)
             
         
-        case let .Pairing(message):
+        case let .Pairing(detail):
             writeInt(&buf, Int32(6))
-            FfiConverterString.write(message, into: &buf)
+            FfiConverterString.write(detail, into: &buf)
             
         
-        case let .Protocol(message):
+        case let .Protocol(detail):
             writeInt(&buf, Int32(7))
-            FfiConverterString.write(message, into: &buf)
+            FfiConverterString.write(detail, into: &buf)
             
         
-        case let .TlsUnsupported(message):
+        case let .Tls(detail):
             writeInt(&buf, Int32(8))
-            FfiConverterString.write(message, into: &buf)
+            FfiConverterString.write(detail, into: &buf)
             
         
-        case let .Cancelled(message):
+        case let .Cancelled(detail):
             writeInt(&buf, Int32(9))
-            FfiConverterString.write(message, into: &buf)
+            FfiConverterString.write(detail, into: &buf)
             
         
-        case let .LeaseHeld(message):
+        case let .LeaseHeld(detail):
             writeInt(&buf, Int32(10))
-            FfiConverterString.write(message, into: &buf)
+            FfiConverterString.write(detail, into: &buf)
             
         }
     }
@@ -4363,21 +4460,21 @@ enum SyncError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
 
     
     
-    case Io(message: String
+    case Io(detail: String
     )
-    case Json(message: String
+    case Json(detail: String
     )
-    case Integrity(message: String
+    case Integrity(detail: String
     )
-    case InvalidInput(message: String
+    case InvalidInput(detail: String
     )
-    case Cancelled(message: String
+    case Cancelled(detail: String
     )
     /**
      * Another sync holds the destination lease, or this run's lease was
      * taken over after expiry. Retry once the other sync finishes.
      */
-    case LeaseHeld(message: String
+    case LeaseHeld(detail: String
     )
 
     
@@ -4409,22 +4506,22 @@ public struct FfiConverterTypeSyncError: FfiConverterRustBuffer {
 
         
         case 1: return .Io(
-            message: try FfiConverterString.read(from: &buf)
+            detail: try FfiConverterString.read(from: &buf)
             )
         case 2: return .Json(
-            message: try FfiConverterString.read(from: &buf)
+            detail: try FfiConverterString.read(from: &buf)
             )
         case 3: return .Integrity(
-            message: try FfiConverterString.read(from: &buf)
+            detail: try FfiConverterString.read(from: &buf)
             )
         case 4: return .InvalidInput(
-            message: try FfiConverterString.read(from: &buf)
+            detail: try FfiConverterString.read(from: &buf)
             )
         case 5: return .Cancelled(
-            message: try FfiConverterString.read(from: &buf)
+            detail: try FfiConverterString.read(from: &buf)
             )
         case 6: return .LeaseHeld(
-            message: try FfiConverterString.read(from: &buf)
+            detail: try FfiConverterString.read(from: &buf)
             )
 
          default: throw UniffiInternalError.unexpectedEnumCase
@@ -4438,34 +4535,34 @@ public struct FfiConverterTypeSyncError: FfiConverterRustBuffer {
 
         
         
-        case let .Io(message):
+        case let .Io(detail):
             writeInt(&buf, Int32(1))
-            FfiConverterString.write(message, into: &buf)
+            FfiConverterString.write(detail, into: &buf)
             
         
-        case let .Json(message):
+        case let .Json(detail):
             writeInt(&buf, Int32(2))
-            FfiConverterString.write(message, into: &buf)
+            FfiConverterString.write(detail, into: &buf)
             
         
-        case let .Integrity(message):
+        case let .Integrity(detail):
             writeInt(&buf, Int32(3))
-            FfiConverterString.write(message, into: &buf)
+            FfiConverterString.write(detail, into: &buf)
             
         
-        case let .InvalidInput(message):
+        case let .InvalidInput(detail):
             writeInt(&buf, Int32(4))
-            FfiConverterString.write(message, into: &buf)
+            FfiConverterString.write(detail, into: &buf)
             
         
-        case let .Cancelled(message):
+        case let .Cancelled(detail):
             writeInt(&buf, Int32(5))
-            FfiConverterString.write(message, into: &buf)
+            FfiConverterString.write(detail, into: &buf)
             
         
-        case let .LeaseHeld(message):
+        case let .LeaseHeld(detail):
             writeInt(&buf, Int32(6))
-            FfiConverterString.write(message, into: &buf)
+            FfiConverterString.write(detail, into: &buf)
             
         }
     }
@@ -4895,6 +4992,30 @@ fileprivate struct FfiConverterOptionTypePeerCredentials: FfiConverterRustBuffer
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypePeerCredentials.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypePeerTlsFiles: FfiConverterRustBuffer {
+    typealias SwiftType = PeerTlsFiles?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypePeerTlsFiles.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypePeerTlsFiles.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -5452,6 +5573,17 @@ public func pairWithPeer(connection: PeerConnectionConfig, code: String)throws  
 })
 }
 /**
+ * Render `text` (a `syncflow://pair?...` link) as a terminal QR code.
+ */
+public func renderPairingQr(text: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_render_pairing_qr(
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+})
+}
+/**
  * Persist credentials issued at pairing under `state_dir`
  * (`peers.json`, mode `0600` on Unix, keyed by `host:port`; an
  * existing entry for the same peer is replaced). Returns the file
@@ -5491,7 +5623,7 @@ public func startDiscoveryResponder(name: String, tcpPort: UInt16, host: String,
  * registry (device-local state, never library metadata). While
  * `pairing_code` is set, new devices may pair by presenting it.
  */
-public func startPeerServer(root: String, stateDir: String, host: String, port: UInt16, name: String, pairingCode: String?, useTls: Bool)throws  -> PeerServerHandle  {
+public func startPeerServer(root: String, stateDir: String, host: String, port: UInt16, name: String, pairingCode: String?, tls: PeerTlsFiles?)throws  -> PeerServerHandle  {
     return try  FfiConverterTypePeerServerHandle_lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
         uniffiCallStatus in
     uniffi_sync_engine_fn_func_start_peer_server(
@@ -5501,7 +5633,7 @@ public func startPeerServer(root: String, stateDir: String, host: String, port: 
         FfiConverterUInt16.lower(port),
         FfiConverterString.lower(name),
         FfiConverterOptionString.lower(pairingCode),
-        FfiConverterBool.lower(useTls),uniffiCallStatus
+        FfiConverterOptionTypePeerTlsFiles.lower(tls),uniffiCallStatus
     )
 })
 }
@@ -5551,13 +5683,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sync_engine_checksum_func_pair_with_peer() != 14133) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sync_engine_checksum_func_render_pairing_qr() != 5920) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sync_engine_checksum_func_save_peer_credentials() != 17057) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_start_discovery_responder() != 53111) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_func_start_peer_server() != 35921) {
+    if (uniffi_sync_engine_checksum_func_start_peer_server() != 21957) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_sync_with_peer() != 38415) {
@@ -5650,7 +5785,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sync_engine_checksum_method_syncengine_plan_directories() != 38967) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_method_syncengine_prune_preserved() != 55495) {
+    if (uniffi_sync_engine_checksum_method_syncengine_prune_preserved() != 44852) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_method_syncengine_recognize_library() != 47292) {
@@ -5696,6 +5831,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_method_syncengine_sync_history() != 6881) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_method_syncengine_sync_selection() != 3981) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_constructor_synccancelhandle_new() != 4491) {

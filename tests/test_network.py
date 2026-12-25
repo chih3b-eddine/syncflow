@@ -29,6 +29,10 @@ ensure_native()
 from syncflow_engine._native import load_bindings  # noqa: E402
 
 
+def bindings_qr(bindings, text):
+    return bindings.render_pairing_qr(text)
+
+
 class PeerSyncTests(CliTestCase):
     def setUp(self):
         super().setUp()
@@ -44,9 +48,18 @@ class PeerSyncTests(CliTestCase):
         self.pairing_code = bindings.generate_pairing_code()
         self.server = bindings.start_peer_server(
             str(self.server_dir), str(self.server_state),
-            "127.0.0.1", 0, "Test Mac", self.pairing_code, False)
+            "127.0.0.1", 0, "Test Mac", self.pairing_code, None)
         self.addCleanup(self.server.stop)
         self.port = str(self.server.port())
+
+    def test_pair_with_link(self):
+        link = ("syncflow://pair?host=127.0.0.1&port=%s&code=%s"
+                % (self.port, self.pairing_code))
+        code, out, err = self.cli(
+            "--state-dir", str(self.client_state), "pair", link)
+        self.assertEqual(code, 0, err)
+        self.assertIn("Paired with", out)
+        self.assertIn("\u2588", bindings_qr(self.bindings, link))
 
     def pair(self, code=None, name="Galaxy S25"):
         return self.cli(

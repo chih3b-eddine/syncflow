@@ -458,7 +458,7 @@ RustBuffer uniffi_sync_engine_fn_method_syncengine_plan_directories(uint64_t ptr
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_SYNCENGINE_PRUNE_PRESERVED
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_SYNCENGINE_PRUNE_PRESERVED
-RustBuffer uniffi_sync_engine_fn_method_syncengine_prune_preserved(uint64_t ptr, RustBuffer directory, RustBuffer max_versions_per_file, RustBuffer max_age_days, int8_t include_trash, int8_t dry_run, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_sync_engine_fn_method_syncengine_prune_preserved(uint64_t ptr, RustBuffer directory, RustBuffer max_versions_per_file, RustBuffer max_age_days, int8_t include_trash, RustBuffer max_total_bytes, int8_t dry_run, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_SYNCENGINE_RECOGNIZE_LIBRARY
@@ -536,6 +536,11 @@ RustBuffer uniffi_sync_engine_fn_method_syncengine_sync_directories_with_progres
 RustBuffer uniffi_sync_engine_fn_method_syncengine_sync_history(uint64_t ptr, RustBuffer destination, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_SYNCENGINE_SYNC_SELECTION
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_SYNCENGINE_SYNC_SELECTION
+RustBuffer uniffi_sync_engine_fn_method_syncengine_sync_selection(uint64_t ptr, RustBuffer source_dir, RustBuffer dest_dir, RustBuffer mode, RustBuffer exclusions, RustBuffer selection, RustBuffer listener, RustBuffer cancel_handle, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_INIT_CALLBACK_VTABLE_SYNCPROGRESSLISTENER
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_INIT_CALLBACK_VTABLE_SYNCPROGRESSLISTENER
 void uniffi_sync_engine_fn_init_callback_vtable_syncprogresslistener(const UniffiVTableCallbackInterfaceSyncProgressListener* _Nonnull vtable
@@ -562,6 +567,11 @@ RustBuffer uniffi_sync_engine_fn_func_load_peer_credentials(RustBuffer state_dir
 RustBuffer uniffi_sync_engine_fn_func_pair_with_peer(RustBuffer connection, RustBuffer code, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_RENDER_PAIRING_QR
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_RENDER_PAIRING_QR
+RustBuffer uniffi_sync_engine_fn_func_render_pairing_qr(RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_SAVE_PEER_CREDENTIALS
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_SAVE_PEER_CREDENTIALS
 RustBuffer uniffi_sync_engine_fn_func_save_peer_credentials(RustBuffer state_dir, RustBuffer host, uint16_t port, RustBuffer device_id, RustBuffer token, RustBuffer server_name, RustCallStatus *_Nonnull out_status
@@ -574,7 +584,7 @@ uint64_t uniffi_sync_engine_fn_func_start_discovery_responder(RustBuffer name, u
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_START_PEER_SERVER
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_START_PEER_SERVER
-uint64_t uniffi_sync_engine_fn_func_start_peer_server(RustBuffer root, RustBuffer state_dir, RustBuffer host, uint16_t port, RustBuffer name, RustBuffer pairing_code, int8_t use_tls, RustCallStatus *_Nonnull out_status
+uint64_t uniffi_sync_engine_fn_func_start_peer_server(RustBuffer root, RustBuffer state_dir, RustBuffer host, uint16_t port, RustBuffer name, RustBuffer pairing_code, RustBuffer tls, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_SYNC_WITH_PEER
@@ -863,6 +873,12 @@ uint16_t uniffi_sync_engine_checksum_func_load_peer_credentials(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_PAIR_WITH_PEER
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_PAIR_WITH_PEER
 uint16_t uniffi_sync_engine_checksum_func_pair_with_peer(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_RENDER_PAIRING_QR
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_RENDER_PAIRING_QR
+uint16_t uniffi_sync_engine_checksum_func_render_pairing_qr(void
     
 );
 #endif
@@ -1157,6 +1173,12 @@ uint16_t uniffi_sync_engine_checksum_method_syncengine_sync_directories_with_pro
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_SYNCENGINE_SYNC_HISTORY
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_SYNCENGINE_SYNC_HISTORY
 uint16_t uniffi_sync_engine_checksum_method_syncengine_sync_history(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_SYNCENGINE_SYNC_SELECTION
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_SYNCENGINE_SYNC_SELECTION
+uint16_t uniffi_sync_engine_checksum_method_syncengine_sync_selection(void
     
 );
 #endif

@@ -26,7 +26,8 @@ soft cyan, rounded cards):
   (a folder containing `SyncFlow/library.json`, identified by stable library
   ID), active job with progress/cancel, recent activity, issues needing
   attention (unresolved conflicts, failed runs).
-- **Files** — folder picker (`NSOpenPanel`), security-scoped bookmarks
+- **Files** — copy selected files and folders into another folder (backup
+  mode); folder picker (`NSOpenPanel`), security-scoped bookmarks
   persisted across launches, browse bookmarked folders and volumes with
   size/date, name filter, multi-selection, reveal in Finder, hand a folder to
   Sync setup as source/destination, duplicate + name-collision scan
@@ -37,9 +38,10 @@ soft cyan, rounded cards):
 - **Activity** — run history (success/issues/cancelled/failed, per-file
   detail) and conflict resolution: keep both / keep source / keep destination,
   recorded in the history store, losing version preserved.
-- **Devices** — trusted-device local store, pairing by 6-digit short code
-  (entry + this Mac's expiring code), rename, revoke (auditable record kept),
-  removable-volume list.
+- **Devices** — sync with another computer (pairing token in the Keychain),
+  receive from the phone (pairing code and QR), list and revoke paired
+  devices, removable-volume list. The older trusted-device cards on this tab
+  are a local list only and do not affect who can connect.
 - **Menu bar extra** — status (idle/syncing %/conflicts), run a relationship,
   cancel, open window, quit.
 
@@ -126,10 +128,8 @@ Phase 6; the SwiftPM executable above is what CI verifies until then.
 
 - **Not yet device-verified** on the MacBook Air M4 / real SSD, and the
   Rust-backed build's first compile is macOS CI (see verification status).
-- **No network/USB transport yet.** Pairing records local trust only; a paired
-  phone is not reachable until the connection adapters land (plan §8). Sync
-  today is Mac ↔ local folder / directly attached SSD library. The UI says so
-  rather than faking a connection.
+- **Network sync is Wi-Fi or `adb reverse` USB only**, and is not encrypted
+  unless you choose a certificate. A network sync cannot be cancelled.
 - **Conflict resolution is destination-side** (Rust engine semantics):
   resolving inside the destination tree, source reconciles next sync.
   Peer pairing from the old Swift/Python era must be redone (ADR 0003).

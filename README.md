@@ -7,6 +7,10 @@ Android, macOS and a portable external SSD library — cloud-like convenience
 with direct device-to-device control and no mandatory cloud storage. Full
 product/technical plan: [`docs/product-plan.md`](docs/product-plan.md).
 
+**Guides:** [using SyncFlow](docs/user-guide.md) ·
+[recovering files](docs/recovery.md) ·
+[replacing a device](docs/device-replacement.md)
+
 This repository contains the whole codebase as far as it can be built and
 verified without the target hardware: the Rust shared engine
 (`crates/sync-engine`, the single source of truth for sync semantics —
@@ -38,7 +42,7 @@ verification pending · ⏳ decision needed (plan §19)
 | Search/filter, storage capacity reporting | ✅ | |
 | Peer discovery (UDP broadcast) | ✅/🟡 | Simulated test here (sandbox blocks UDP); loopback test runs in CI |
 | Pairing (short code → token), authenticated TCP peer sync | ✅ | Tested over localhost incl. resume + two-way conflict |
-| Peer TLS transport encryption | 🟡 | Deferred in the Rust engine (the deleted Python engine had it): requesting TLS fails with a clear error — never plaintext fallback; trusted LAN/Tailscale only until it lands |
+| Peer TLS transport encryption | ✅ | Optional (rustls); server certificate pinned or CA-verified; no plaintext fallback when requested; tested over localhost |
 | Remote sync over internet | 🟡 | Local Wi-Fi only in v1 (decided 2026-12-22); Tailscale vs iroh deferred — [ADR 0002](docs/adr/0002-remote-connectivity.md) |
 | Encryption at rest | 🟡 | None in v1, documented limitation (decided 2026-12-22); interface + explicit plaintext provider — [ADR 0001](docs/adr/0001-encryption-at-rest.md) |
 | Rust shared engine (`crates/sync-engine`) | ✅ | Single source of truth ([ADR 0003](docs/adr/0003-rust-source-of-truth.md)); `cargo fmt --check`, clippy clean, tests pass (verified 2026-12-23); relationships/queue/retention/conflicts/search/storage/peer-sync all live here |
@@ -46,8 +50,8 @@ verification pending · ⏳ decision needed (plan §19)
 | Progress, pause/cancel, crash recovery, destination lease | ✅ | Rust engine + UniFFI callback/cancel handle; cancelled runs never advance the checkpoint; lease heartbeat/expiry takeover tested |
 | Performance benchmark | 🟡 | `scripts/benchmark.py` measures the Rust engine via the bindings; `docs/performance.md` Python-vs-Rust numbers are pre-migration history — full 50k-file profile still to run on real SSD hardware |
 | GitHub releases + auto-update | 🟡 | `VERSION` 0.2.0 single source of truth, `release.yml` (tag-triggered, dry-run dispatch) publishing the macOS arm64 app (unsigned) + `python-macos-arm64` CLI tarball (bundles the native library) + `SHA256SUMS`; packaging verified locally, Python `check-update`/`update` stages the platform-matching tarball + macOS update banner; workflow not yet run, builds unsigned (signing needs certs) |
-| UniFFI bindings for Kotlin/Swift/Python | 🟡 | `crates/sync-engine/src/ffi.rs` + generated bindings checked in under `crates/sync-engine/bindings/`; Python CLI and macOS app consume theirs, Android does not exist yet |
-| Android app (`apps/android/`) | ⏳ | Not built yet — directory reserved with planned scope; see its README |
+| UniFFI bindings for Kotlin/Swift/Python | 🟡 | `crates/sync-engine/src/ffi.rs` + generated bindings checked in under `crates/sync-engine/bindings/`; Python CLI, macOS and Android apps consume theirs |
+| Android app (`apps/android/`) | 🟡 | Library setup, foreground sync queue with pause/cancel, saved pairs, exclusions, file browsing, search, duplicate review, Keystore tokens; Kotlin type-checked with stand-in Android libraries, not built with the SDK or device-tested |
 | macOS app (`apps/macos/`) | 🟡 | Rust engine statically linked via XCFramework + UniFFI (Swift engine deleted 2026-12-24); first compile is macOS CI, not yet run on the MacBook Air M4 — see its README |
 | Direct S25 ↔ SSD USB, SSD filesystem, background backup | ⏳ | Needs the actual S25, Mac and SSD (plan §19–§20) |
 | Signed/notarized releases, app-store distribution | ⏳ | Unsigned GitHub releases automated; signing/notarization needs Developer ID certs (Phase 6) |
@@ -59,9 +63,10 @@ syncflow/
   syncflow_engine/   Python CLI: thin UniFFI wrapper over the Rust engine
   tests/             Python CLI unit/integration tests (need the staged cdylib)
   crates/            Rust workspace: sync-engine crate (source of truth) + UniFFI bindings
-  apps/android/      Android client (planned, see its README)
+  apps/android/      Android client (see its README)
   apps/macos/        SwiftUI app source (SwiftPM)
   docs/
+    user-guide.md    how to use it; also recovery.md, device-replacement.md
     product-plan.md  the full product & technical plan
     architecture.md  engine design, safety rules, Rust-port notes
     adr/             architecture decision records
@@ -122,11 +127,19 @@ python3 -m syncflow_engine peer-sync /tmp/phone <mac-ip> 49320 --mode two-way
 ```
 
 Pairing credentials are saved in the state directory (`~/.syncflow`,
-`0600`); the server stores only a salted hash of the token. TLS peer
-transport is not yet available in the Rust engine: the
-`--cert/--key`/`--cafile`/`--insecure` flags are still accepted but
-fail with a clear error rather than syncing in plaintext, so peer sync
-is trusted-LAN or private-network only for now. For remote sync, point
+`0600`); the server stores only a salted hash of the token. Peer sync is plaintext
+unless you ask for TLS, so use TLS or a trusted network:
+
+```bash
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+  -keyout key.pem -out cert.pem -days 825 -subj /CN=syncflow \
+  -addext "subjectAltName=IP:<mac-ip>"
+python3 -m syncflow_engine serve /tmp/mac-files --pair --cert cert.pem --key key.pem
+# copy cert.pem (never key.pem) to the other device, then add to pair and peer-sync:
+#   --cafile cert.pem
+```
+
+For remote sync, point
 `peer-sync` at the peer's Tailscale/WireGuard IP —
 see [ADR 0002](docs/adr/0002-remote-connectivity.md).
 
@@ -135,7 +148,8 @@ Exit codes: `0` success, `1` finished with failures/unresolved conflicts,
 interactive confirmation. Device state (relationships/devices/queue/peers)
 lives in `--state-dir` / `$SYNCFLOW_HOME` / `~/.syncflow`; sync state
 (checkpoint/journal/history/versions/trash/staging) lives in the
-destination's `SyncFlow/` (library) or `.syncflow/` (plain folder).
+destination's `SyncFlow/` (library) or `.syncflow/` (plain folder). A sync
+checks for free space before it writes.
 
 ## Architecture mapping to the plan
 
@@ -145,7 +159,7 @@ destination's `SyncFlow/` (library) or `.syncflow/` (plain folder).
 | §5.2 Shared engine + adapters | Rust `crates/sync-engine` is the one engine ([ADR 0003](docs/adr/0003-rust-source-of-truth.md)); Python CLI + native apps are adapters over its UniFFI bindings |
 | §6 Portable SSD library | Rust `library.rs`; `SyncFlow/` layout, stable `library_id` |
 | §6.4/§6.5 Portable metadata, serialized writes | Atomic JSON manifests/checkpoints/journal; destination lease, one transaction at a time |
-| §8 Connectivity | Rust `network.rs`: UDP discovery, code pairing, authenticated TCP; TLS deferred (clear error, no plaintext fallback) |
+| §8 Connectivity | Rust `network.rs`: UDP discovery, code pairing, authenticated TCP; optional TLS |
 | §9 Transfer/integrity/recovery | Rust `transfer.rs` resumable `.part` + BLAKE3 hash verify; OS-noise ignore list |
 | §10 Duplicates/conflicts | Rust `duplicates.rs`, `conflicts.rs` resolution actions |
 | §11 Versioning/trash/retention | `versions/` + `trash/` preservation, Rust `retention.rs` prune |
@@ -162,13 +176,12 @@ Details: [`docs/architecture.md`](docs/architecture.md).
 - No encryption at rest in v1 ([ADR 0001](docs/adr/0001-encryption-at-rest.md)).
 - Local Wi-Fi only in v1; remote sync deferred
   ([ADR 0002](docs/adr/0002-remote-connectivity.md)).
-- CI green for Python, Rust, and macOS.
+- Target: CI green for Python, Rust, and macOS.
 - Rust engine is the single source of truth; Python CLI is a thin
   UniFFI wrapper and the duplicated Python engine is deleted
   ([ADR 0003](docs/adr/0003-rust-source-of-truth.md), 2026-12-23).
   Breaking: hashing is BLAKE3 (was BLAKE2b-256 in Python, so old
-  checkpoints re-plan), TLS peer transport is unavailable until Rust
-  TLS lands, and release artifacts are trimmed to macOS arm64 (app +
+  checkpoints re-plan), and release artifacts are trimmed to macOS arm64 (app +
   Python CLI tarball bundling the native library + `SHA256SUMS`).
 
 ## Next steps (plan §19–§20)
@@ -176,16 +189,11 @@ Details: [`docs/architecture.md`](docs/architecture.md).
 1. Run the macOS app on the MacBook Air M4, first against throwaway folders,
    then against a test folder on the SSD. (Also first real compile/run of
    the auto-update checker.)
-2. Push `.github/workflows/release.yml` + `ci.yml` (the GitHub App
-   cannot write workflow files), dry-run the release workflow
-   (macOS arm64 app + `python-macos-arm64` CLI tarball), then cut the
-   first `v0.2.0` tag — see `docs/releasing.md`.
-3. Android client (`apps/android/` is still only the planned-scope README);
-   background-backup reliability under Samsung One UI.
-4. Android client onto the UniFFI Kotlin bindings (`.so` + JNA) when it
-   is built; macOS app and Python CLI already consume the Rust engine.
-   Land Rust TLS for peer sync (trusted-LAN/Tailscale only until then).
-5. Re-run the full performance profile (50k files, multi-GB video) on the
+2. Dry-run the release workflow, then cut the first `v0.2.0` tag — see
+   `docs/releasing.md`.
+3. Build the Android app and test it on the S25, including background
+   backup under Samsung One UI.
+4. Re-run the full performance profile (50k files, multi-GB video) on the
    real SSD/S25; abrupt-unplug test on hardware.
 
 ## License

@@ -493,3 +493,63 @@ fn plan_is_a_dry_run() {
     assert!(dest.join("extra.txt").exists());
     assert!(!dest.join(".syncflow").exists());
 }
+
+#[test]
+fn mirror_rename_moves_instead_of_copying() {
+    let root = std::env::temp_dir().join(format!("sf-rename-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let (src, dst) = (root.join("src"), root.join("dst"));
+    std::fs::create_dir_all(&src).unwrap();
+    for (old, new) in [("a.txt", "z/a.txt"), ("y.txt", "b.txt")] {
+        std::fs::write(src.join(old), old).unwrap();
+        sync_directories(&src, &dst, SyncMode::Mirror).unwrap();
+        std::fs::create_dir_all(src.join("z")).unwrap();
+        std::fs::rename(src.join(old), src.join(new)).unwrap();
+        let result = sync_directories(&src, &dst, SyncMode::Mirror).unwrap();
+        assert!(result.success());
+        assert!(result
+            .results
+            .iter()
+            .any(|r| r.detail.starts_with("moved ")));
+        assert!(!dst.join(old).exists());
+        assert_eq!(std::fs::read_to_string(dst.join(new)).unwrap(), old);
+    }
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn selection_limits_a_mirror_and_keeps_other_history() {
+    let root = std::env::temp_dir().join(format!("sf-select-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let (src, dst) = (root.join("src"), root.join("dst"));
+    std::fs::create_dir_all(src.join("keep")).unwrap();
+    std::fs::write(src.join("keep/a.txt"), "a").unwrap();
+    std::fs::write(src.join("other.txt"), "other").unwrap();
+    sync_directories(&src, &dst, SyncMode::TwoWay).unwrap();
+    std::fs::remove_file(src.join("other.txt")).unwrap();
+    std::fs::write(src.join("keep/b.txt"), "b").unwrap();
+
+    let options = sync_engine::sync::SyncOptions {
+        selection: vec!["keep".to_string()],
+        ..Default::default()
+    };
+    let cancel = sync_engine::control::CancellationToken::new();
+    let result = sync_engine::sync::sync_directories_with_control(
+        &src,
+        &dst,
+        SyncMode::TwoWay,
+        &options,
+        None,
+        &cancel,
+    )
+    .unwrap();
+    assert!(result.success());
+    assert!(dst.join("keep/b.txt").is_file());
+    assert!(dst.join("other.txt").is_file(), "outside the selection");
+
+    // The unselected deletion is still remembered, not resurrected.
+    let result = sync_directories(&src, &dst, SyncMode::TwoWay).unwrap();
+    assert!(result.success());
+    assert!(!src.join("other.txt").exists() && !dst.join("other.txt").exists());
+    std::fs::remove_dir_all(&root).unwrap();
+}

@@ -763,6 +763,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sync_engine_checksum_func_pair_with_peer(
     ): Int
+    external fun uniffi_sync_engine_checksum_func_render_pairing_qr(
+    ): Int
     external fun uniffi_sync_engine_checksum_func_save_peer_credentials(
     ): Int
     external fun uniffi_sync_engine_checksum_func_start_discovery_responder(
@@ -860,6 +862,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sync_engine_checksum_method_syncengine_sync_directories_with_progress(
     ): Int
     external fun uniffi_sync_engine_checksum_method_syncengine_sync_history(
+    ): Int
+    external fun uniffi_sync_engine_checksum_method_syncengine_sync_selection(
     ): Int
     external fun uniffi_sync_engine_checksum_constructor_synccancelhandle_new(
     ): Int
@@ -967,7 +971,7 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_method_syncengine_plan_directories(`ptr`: Long,`sourceDir`: RustBuffer.ByValue,`destDir`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,`exclusions`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sync_engine_fn_method_syncengine_prune_preserved(`ptr`: Long,`directory`: RustBuffer.ByValue,`maxVersionsPerFile`: RustBuffer.ByValue,`maxAgeDays`: RustBuffer.ByValue,`includeTrash`: Byte,`dryRun`: Byte,uniffi_out_err: Pointer, 
+    external fun uniffi_sync_engine_fn_method_syncengine_prune_preserved(`ptr`: Long,`directory`: RustBuffer.ByValue,`maxVersionsPerFile`: RustBuffer.ByValue,`maxAgeDays`: RustBuffer.ByValue,`includeTrash`: Byte,`maxTotalBytes`: RustBuffer.ByValue,`dryRun`: Byte,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_method_syncengine_recognize_library(`ptr`: Long,`root`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -999,6 +1003,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_method_syncengine_sync_history(`ptr`: Long,`destination`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_method_syncengine_sync_selection(`ptr`: Long,`sourceDir`: RustBuffer.ByValue,`destDir`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,`exclusions`: RustBuffer.ByValue,`selection`: RustBuffer.ByValue,`listener`: RustBuffer.ByValue,`cancelHandle`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_init_callback_vtable_syncprogresslistener(`vtable`: UniffiVTableCallbackInterfaceSyncProgressListener,
     ): Unit
     external fun uniffi_sync_engine_fn_func_discover_peers(`timeoutMs`: Long,`port`: Short,`target`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1009,11 +1015,13 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_func_pair_with_peer(`connection`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_func_render_pairing_qr(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_func_save_peer_credentials(`stateDir`: RustBuffer.ByValue,`host`: RustBuffer.ByValue,`port`: Short,`deviceId`: RustBuffer.ByValue,`token`: RustBuffer.ByValue,`serverName`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_func_start_discovery_responder(`name`: RustBuffer.ByValue,`tcpPort`: Short,`host`: RustBuffer.ByValue,`udpPort`: Short,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_sync_engine_fn_func_start_peer_server(`root`: RustBuffer.ByValue,`stateDir`: RustBuffer.ByValue,`host`: RustBuffer.ByValue,`port`: Short,`name`: RustBuffer.ByValue,`pairingCode`: RustBuffer.ByValue,`useTls`: Byte,uniffi_out_err: Pointer, 
+    external fun uniffi_sync_engine_fn_func_start_peer_server(`root`: RustBuffer.ByValue,`stateDir`: RustBuffer.ByValue,`host`: RustBuffer.ByValue,`port`: Short,`name`: RustBuffer.ByValue,`pairingCode`: RustBuffer.ByValue,`tls`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_sync_engine_fn_func_sync_with_peer(`connection`: RustBuffer.ByValue,`sourceDir`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`token`: RustBuffer.ByValue,`exclusions`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1148,13 +1156,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sync_engine_checksum_func_pair_with_peer() and 0xFFFF) != 14133) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sync_engine_checksum_func_render_pairing_qr() and 0xFFFF) != 5920) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sync_engine_checksum_func_save_peer_credentials() and 0xFFFF) != 17057) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_func_start_discovery_responder() and 0xFFFF) != 53111) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_start_peer_server() and 0xFFFF) != 35921) {
+    if ((lib.uniffi_sync_engine_checksum_func_start_peer_server() and 0xFFFF) != 21957) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_func_sync_with_peer() and 0xFFFF) != 38415) {
@@ -1247,7 +1258,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_plan_directories() and 0xFFFF) != 38967) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_prune_preserved() and 0xFFFF) != 55495) {
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_prune_preserved() and 0xFFFF) != 44852) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_recognize_library() and 0xFFFF) != 47292) {
@@ -1293,6 +1304,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_sync_history() and 0xFFFF) != 6881) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_sync_selection() and 0xFFFF) != 3981) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_constructor_synccancelhandle_new() and 0xFFFF) != 4491) {
@@ -2798,7 +2812,7 @@ public interface SyncEngineInterface {
      */
     fun `planDirectories`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode, `exclusions`: List<kotlin.String>): SyncPlan
     
-    fun `prunePreserved`(`directory`: kotlin.String, `maxVersionsPerFile`: kotlin.ULong?, `maxAgeDays`: kotlin.Double?, `includeTrash`: kotlin.Boolean, `dryRun`: kotlin.Boolean): PruneReport
+    fun `prunePreserved`(`directory`: kotlin.String, `maxVersionsPerFile`: kotlin.ULong?, `maxAgeDays`: kotlin.Double?, `includeTrash`: kotlin.Boolean, `maxTotalBytes`: kotlin.ULong?, `dryRun`: kotlin.Boolean): PruneReport
     
     fun `recognizeLibrary`(`root`: kotlin.String): LibraryInfo?
     
@@ -2884,6 +2898,12 @@ public interface SyncEngineInterface {
      * records are skipped, as in the Python reference.
      */
     fun `syncHistory`(`destination`: kotlin.String): List<HistoryRecord>
+    
+    /**
+     * Like [`Self::sync_directories_with_progress`], limited to
+     * `selection`: relative files or folders. An empty list means all.
+     */
+    fun `syncSelection`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode, `exclusions`: List<kotlin.String>, `selection`: List<kotlin.String>, `listener`: SyncProgressListener?, `cancelHandle`: SyncCancelHandle?): SyncResult
     
     companion object
 }
@@ -3354,7 +3374,7 @@ open class SyncEngine: Disposable, AutoCloseable, SyncEngineInterface
     
 
     
-    @Throws(SyncException::class)override fun `prunePreserved`(`directory`: kotlin.String, `maxVersionsPerFile`: kotlin.ULong?, `maxAgeDays`: kotlin.Double?, `includeTrash`: kotlin.Boolean, `dryRun`: kotlin.Boolean): PruneReport {
+    @Throws(SyncException::class)override fun `prunePreserved`(`directory`: kotlin.String, `maxVersionsPerFile`: kotlin.ULong?, `maxAgeDays`: kotlin.Double?, `includeTrash`: kotlin.Boolean, `maxTotalBytes`: kotlin.ULong?, `dryRun`: kotlin.Boolean): PruneReport {
             return FfiConverterTypePruneReport.lift(
     callWithHandle {
     uniffiRustCallWithError(SyncException) { _status ->
@@ -3365,6 +3385,7 @@ open class SyncEngine: Disposable, AutoCloseable, SyncEngineInterface
         FfiConverterOptionalULong.lower(`maxVersionsPerFile`),
         FfiConverterOptionalDouble.lower(`maxAgeDays`),
         FfiConverterBoolean.lower(`includeTrash`),
+        FfiConverterOptionalULong.lower(`maxTotalBytes`),
         FfiConverterBoolean.lower(`dryRun`),_status)
 }
     }
@@ -3667,6 +3688,31 @@ open class SyncEngine: Disposable, AutoCloseable, SyncEngineInterface
         it,
         
         FfiConverterString.lower(`destination`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Like [`Self::sync_directories_with_progress`], limited to
+     * `selection`: relative files or folders. An empty list means all.
+     */
+    @Throws(SyncException::class)override fun `syncSelection`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode, `exclusions`: List<kotlin.String>, `selection`: List<kotlin.String>, `listener`: SyncProgressListener?, `cancelHandle`: SyncCancelHandle?): SyncResult {
+            return FfiConverterTypeSyncResult.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_method_syncengine_sync_selection(
+        it,
+        
+        FfiConverterString.lower(`sourceDir`),
+        FfiConverterString.lower(`destDir`),
+        FfiConverterTypeSyncMode.lower(`mode`),
+        FfiConverterSequenceString.lower(`exclusions`),
+        FfiConverterSequenceString.lower(`selection`),
+        FfiConverterOptionalTypeSyncProgressListener.lower(`listener`),
+        FfiConverterOptionalTypeSyncCancelHandle.lower(`cancelHandle`),_status)
 }
     }
     )
@@ -4518,10 +4564,9 @@ data class PeerConnectionConfig (
     var `platform`: kotlin.String
     , 
     /**
-     * Request TLS. Currently always fails with
-     * `PeerSyncError::TlsUnsupported` (see the section banner).
+     * `None` connects in plaintext (trusted networks only).
      */
-    var `useTls`: kotlin.Boolean
+    var `tls`: PeerTlsFiles?
     
 ){
     
@@ -4542,7 +4587,7 @@ public object FfiConverterTypePeerConnectionConfig: FfiConverterRustBuffer<PeerC
             FfiConverterUShort.read(buf),
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
-            FfiConverterBoolean.read(buf),
+            FfiConverterOptionalTypePeerTlsFiles.read(buf),
         )
     }
 
@@ -4551,7 +4596,7 @@ public object FfiConverterTypePeerConnectionConfig: FfiConverterRustBuffer<PeerC
             FfiConverterUShort.allocationSize(value.`port`) +
             FfiConverterString.allocationSize(value.`deviceName`) +
             FfiConverterString.allocationSize(value.`platform`) +
-            FfiConverterBoolean.allocationSize(value.`useTls`)
+            FfiConverterOptionalTypePeerTlsFiles.allocationSize(value.`tls`)
     )
 
     override fun write(value: PeerConnectionConfig, buf: ByteBuffer) {
@@ -4559,7 +4604,7 @@ public object FfiConverterTypePeerConnectionConfig: FfiConverterRustBuffer<PeerC
             FfiConverterUShort.write(value.`port`, buf)
             FfiConverterString.write(value.`deviceName`, buf)
             FfiConverterString.write(value.`platform`, buf)
-            FfiConverterBoolean.write(value.`useTls`, buf)
+            FfiConverterOptionalTypePeerTlsFiles.write(value.`tls`, buf)
     }
 }
 
@@ -4681,6 +4726,61 @@ public object FfiConverterTypePeerSyncReport: FfiConverterRustBuffer<PeerSyncRep
             FfiConverterSequenceTypePeerActionResult.write(value.`results`, buf)
             FfiConverterOptionalString.write(value.`transactionId`, buf)
             FfiConverterOptionalString.write(value.`serverName`, buf)
+    }
+}
+
+
+
+/**
+ * PEM file paths and options for a TLS peer connection. A server needs
+ * `cert_file` + `key_file`; a client verifies against `ca_file`.
+ */
+data class PeerTlsFiles (
+    var `certFile`: kotlin.String?
+    , 
+    var `keyFile`: kotlin.String?
+    , 
+    var `caFile`: kotlin.String?
+    , 
+    /**
+     * Encrypt without verifying the server. Testing only.
+     */
+    var `insecure`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePeerTlsFiles: FfiConverterRustBuffer<PeerTlsFiles> {
+    override fun read(buf: ByteBuffer): PeerTlsFiles {
+        return PeerTlsFiles(
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PeerTlsFiles) = (
+            FfiConverterOptionalString.allocationSize(value.`certFile`) +
+            FfiConverterOptionalString.allocationSize(value.`keyFile`) +
+            FfiConverterOptionalString.allocationSize(value.`caFile`) +
+            FfiConverterBoolean.allocationSize(value.`insecure`)
+    )
+
+    override fun write(value: PeerTlsFiles, buf: ByteBuffer) {
+            FfiConverterOptionalString.write(value.`certFile`, buf)
+            FfiConverterOptionalString.write(value.`keyFile`, buf)
+            FfiConverterOptionalString.write(value.`caFile`, buf)
+            FfiConverterBoolean.write(value.`insecure`, buf)
     }
 }
 
@@ -5529,82 +5629,82 @@ sealed class PeerSyncException: kotlin.Exception() {
     
     class Io(
         
-        val `message`: kotlin.String
+        val `detail`: kotlin.String
         ) : PeerSyncException() {
         override val message
-            get() = "message=${ `message` }"
+            get() = "detail=${ `detail` }"
     }
     
     class Json(
         
-        val `message`: kotlin.String
+        val `detail`: kotlin.String
         ) : PeerSyncException() {
         override val message
-            get() = "message=${ `message` }"
+            get() = "detail=${ `detail` }"
     }
     
     class Integrity(
         
-        val `message`: kotlin.String
+        val `detail`: kotlin.String
         ) : PeerSyncException() {
         override val message
-            get() = "message=${ `message` }"
+            get() = "detail=${ `detail` }"
     }
     
     class InvalidInput(
         
-        val `message`: kotlin.String
+        val `detail`: kotlin.String
         ) : PeerSyncException() {
         override val message
-            get() = "message=${ `message` }"
+            get() = "detail=${ `detail` }"
     }
     
     class Authentication(
         
-        val `message`: kotlin.String
+        val `detail`: kotlin.String
         ) : PeerSyncException() {
         override val message
-            get() = "message=${ `message` }"
+            get() = "detail=${ `detail` }"
     }
     
     class Pairing(
         
-        val `message`: kotlin.String
+        val `detail`: kotlin.String
         ) : PeerSyncException() {
         override val message
-            get() = "message=${ `message` }"
+            get() = "detail=${ `detail` }"
     }
     
     class Protocol(
         
-        val `message`: kotlin.String
+        val `detail`: kotlin.String
         ) : PeerSyncException() {
         override val message
-            get() = "message=${ `message` }"
+            get() = "detail=${ `detail` }"
     }
     
-    class TlsUnsupported(
+    class Tls(
         
-        val `message`: kotlin.String
+        val `detail`: kotlin.String
         ) : PeerSyncException() {
         override val message
-            get() = "message=${ `message` }"
+            get() = "detail=${ `detail` }"
     }
     
     class Cancelled(
         
-        val `message`: kotlin.String
+        val `detail`: kotlin.String
         ) : PeerSyncException() {
         override val message
-            get() = "message=${ `message` }"
+            get() = "detail=${ `detail` }"
     }
     
     class LeaseHeld(
         
-        val `message`: kotlin.String
+        val `detail`: kotlin.String
         ) : PeerSyncException() {
         override val message
-            get() = "message=${ `message` }"
+            get() = "detail=${ `detail` }"
     }
     
 
@@ -5647,7 +5747,7 @@ public object FfiConverterTypePeerSyncError : FfiConverterRustBuffer<PeerSyncExc
             7 -> PeerSyncException.Protocol(
                 FfiConverterString.read(buf),
                 )
-            8 -> PeerSyncException.TlsUnsupported(
+            8 -> PeerSyncException.Tls(
                 FfiConverterString.read(buf),
                 )
             9 -> PeerSyncException.Cancelled(
@@ -5665,52 +5765,52 @@ public object FfiConverterTypePeerSyncError : FfiConverterRustBuffer<PeerSyncExc
             is PeerSyncException.Io -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
-                + FfiConverterString.allocationSize(value.`message`)
+                + FfiConverterString.allocationSize(value.`detail`)
             )
             is PeerSyncException.Json -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
-                + FfiConverterString.allocationSize(value.`message`)
+                + FfiConverterString.allocationSize(value.`detail`)
             )
             is PeerSyncException.Integrity -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
-                + FfiConverterString.allocationSize(value.`message`)
+                + FfiConverterString.allocationSize(value.`detail`)
             )
             is PeerSyncException.InvalidInput -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
-                + FfiConverterString.allocationSize(value.`message`)
+                + FfiConverterString.allocationSize(value.`detail`)
             )
             is PeerSyncException.Authentication -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
-                + FfiConverterString.allocationSize(value.`message`)
+                + FfiConverterString.allocationSize(value.`detail`)
             )
             is PeerSyncException.Pairing -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
-                + FfiConverterString.allocationSize(value.`message`)
+                + FfiConverterString.allocationSize(value.`detail`)
             )
             is PeerSyncException.Protocol -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
-                + FfiConverterString.allocationSize(value.`message`)
+                + FfiConverterString.allocationSize(value.`detail`)
             )
-            is PeerSyncException.TlsUnsupported -> (
+            is PeerSyncException.Tls -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
-                + FfiConverterString.allocationSize(value.`message`)
+                + FfiConverterString.allocationSize(value.`detail`)
             )
             is PeerSyncException.Cancelled -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
-                + FfiConverterString.allocationSize(value.`message`)
+                + FfiConverterString.allocationSize(value.`detail`)
             )
             is PeerSyncException.LeaseHeld -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
-                + FfiConverterString.allocationSize(value.`message`)
+                + FfiConverterString.allocationSize(value.`detail`)
             )
         }
     }
@@ -5719,52 +5819,52 @@ public object FfiConverterTypePeerSyncError : FfiConverterRustBuffer<PeerSyncExc
         when(value) {
             is PeerSyncException.Io -> {
                 buf.putInt(1)
-                FfiConverterString.write(value.`message`, buf)
+                FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
             is PeerSyncException.Json -> {
                 buf.putInt(2)
-                FfiConverterString.write(value.`message`, buf)
+                FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
             is PeerSyncException.Integrity -> {
                 buf.putInt(3)
-                FfiConverterString.write(value.`message`, buf)
+                FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
             is PeerSyncException.InvalidInput -> {
                 buf.putInt(4)
-                FfiConverterString.write(value.`message`, buf)
+                FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
             is PeerSyncException.Authentication -> {
                 buf.putInt(5)
-                FfiConverterString.write(value.`message`, buf)
+                FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
             is PeerSyncException.Pairing -> {
                 buf.putInt(6)
-                FfiConverterString.write(value.`message`, buf)
+                FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
             is PeerSyncException.Protocol -> {
                 buf.putInt(7)
-                FfiConverterString.write(value.`message`, buf)
+                FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
-            is PeerSyncException.TlsUnsupported -> {
+            is PeerSyncException.Tls -> {
                 buf.putInt(8)
-                FfiConverterString.write(value.`message`, buf)
+                FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
             is PeerSyncException.Cancelled -> {
                 buf.putInt(9)
-                FfiConverterString.write(value.`message`, buf)
+                FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
             is PeerSyncException.LeaseHeld -> {
                 buf.putInt(10)
-                FfiConverterString.write(value.`message`, buf)
+                FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -5785,42 +5885,42 @@ sealed class SyncException: kotlin.Exception() {
     
     class Io(
         
-        val `message`: kotlin.String
+        val `detail`: kotlin.String
         ) : SyncException() {
         override val message
-            get() = "message=${ `message` }"
+            get() = "detail=${ `detail` }"
     }
     
     class Json(
         
-        val `message`: kotlin.String
+        val `detail`: kotlin.String
         ) : SyncException() {
         override val message
-            get() = "message=${ `message` }"
+            get() = "detail=${ `detail` }"
     }
     
     class Integrity(
         
-        val `message`: kotlin.String
+        val `detail`: kotlin.String
         ) : SyncException() {
         override val message
-            get() = "message=${ `message` }"
+            get() = "detail=${ `detail` }"
     }
     
     class InvalidInput(
         
-        val `message`: kotlin.String
+        val `detail`: kotlin.String
         ) : SyncException() {
         override val message
-            get() = "message=${ `message` }"
+            get() = "detail=${ `detail` }"
     }
     
     class Cancelled(
         
-        val `message`: kotlin.String
+        val `detail`: kotlin.String
         ) : SyncException() {
         override val message
-            get() = "message=${ `message` }"
+            get() = "detail=${ `detail` }"
     }
     
     /**
@@ -5829,10 +5929,10 @@ sealed class SyncException: kotlin.Exception() {
      */
     class LeaseHeld(
         
-        val `message`: kotlin.String
+        val `detail`: kotlin.String
         ) : SyncException() {
         override val message
-            get() = "message=${ `message` }"
+            get() = "detail=${ `detail` }"
     }
     
 
@@ -5881,32 +5981,32 @@ public object FfiConverterTypeSyncError : FfiConverterRustBuffer<SyncException> 
             is SyncException.Io -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
-                + FfiConverterString.allocationSize(value.`message`)
+                + FfiConverterString.allocationSize(value.`detail`)
             )
             is SyncException.Json -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
-                + FfiConverterString.allocationSize(value.`message`)
+                + FfiConverterString.allocationSize(value.`detail`)
             )
             is SyncException.Integrity -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
-                + FfiConverterString.allocationSize(value.`message`)
+                + FfiConverterString.allocationSize(value.`detail`)
             )
             is SyncException.InvalidInput -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
-                + FfiConverterString.allocationSize(value.`message`)
+                + FfiConverterString.allocationSize(value.`detail`)
             )
             is SyncException.Cancelled -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
-                + FfiConverterString.allocationSize(value.`message`)
+                + FfiConverterString.allocationSize(value.`detail`)
             )
             is SyncException.LeaseHeld -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
-                + FfiConverterString.allocationSize(value.`message`)
+                + FfiConverterString.allocationSize(value.`detail`)
             )
         }
     }
@@ -5915,32 +6015,32 @@ public object FfiConverterTypeSyncError : FfiConverterRustBuffer<SyncException> 
         when(value) {
             is SyncException.Io -> {
                 buf.putInt(1)
-                FfiConverterString.write(value.`message`, buf)
+                FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
             is SyncException.Json -> {
                 buf.putInt(2)
-                FfiConverterString.write(value.`message`, buf)
+                FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
             is SyncException.Integrity -> {
                 buf.putInt(3)
-                FfiConverterString.write(value.`message`, buf)
+                FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
             is SyncException.InvalidInput -> {
                 buf.putInt(4)
-                FfiConverterString.write(value.`message`, buf)
+                FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
             is SyncException.Cancelled -> {
                 buf.putInt(5)
-                FfiConverterString.write(value.`message`, buf)
+                FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
             is SyncException.LeaseHeld -> {
                 buf.putInt(6)
-                FfiConverterString.write(value.`message`, buf)
+                FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -6307,6 +6407,38 @@ public object FfiConverterOptionalTypePeerCredentials: FfiConverterRustBuffer<Pe
         } else {
             buf.put(1)
             FfiConverterTypePeerCredentials.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypePeerTlsFiles: FfiConverterRustBuffer<PeerTlsFiles?> {
+    override fun read(buf: ByteBuffer): PeerTlsFiles? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypePeerTlsFiles.read(buf)
+    }
+
+    override fun allocationSize(value: PeerTlsFiles?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypePeerTlsFiles.allocationSize(value)
+        }
+    }
+
+    override fun write(value: PeerTlsFiles?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypePeerTlsFiles.write(value, buf)
         }
     }
 }
@@ -6979,6 +7111,21 @@ public object FfiConverterMapStringTypeFileEntry: FfiConverterRustBuffer<Map<kot
     
 
         /**
+         * Render `text` (a `syncflow://pair?...` link) as a terminal QR code.
+         */
+    @Throws(PeerSyncException::class) fun `renderPairingQr`(`text`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(PeerSyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_func_render_pairing_qr(
+    
+        
+        FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+
+        /**
          * Persist credentials issued at pairing under `state_dir`
          * (`peers.json`, mode `0600` on Unix, keyed by `host:port`; an
          * existing entry for the same peer is replaced). Returns the file
@@ -7026,7 +7173,7 @@ public object FfiConverterMapStringTypeFileEntry: FfiConverterRustBuffer<Map<kot
          * registry (device-local state, never library metadata). While
          * `pairing_code` is set, new devices may pair by presenting it.
          */
-    @Throws(PeerSyncException::class) fun `startPeerServer`(`root`: kotlin.String, `stateDir`: kotlin.String, `host`: kotlin.String, `port`: kotlin.UShort, `name`: kotlin.String, `pairingCode`: kotlin.String?, `useTls`: kotlin.Boolean): PeerServerHandle {
+    @Throws(PeerSyncException::class) fun `startPeerServer`(`root`: kotlin.String, `stateDir`: kotlin.String, `host`: kotlin.String, `port`: kotlin.UShort, `name`: kotlin.String, `pairingCode`: kotlin.String?, `tls`: PeerTlsFiles?): PeerServerHandle {
             return FfiConverterTypePeerServerHandle.lift(
     uniffiRustCallWithError(PeerSyncException) { _status ->
     UniffiLib.uniffi_sync_engine_fn_func_start_peer_server(
@@ -7038,7 +7185,7 @@ public object FfiConverterMapStringTypeFileEntry: FfiConverterRustBuffer<Map<kot
         FfiConverterUShort.lower(`port`),
         FfiConverterString.lower(`name`),
         FfiConverterOptionalString.lower(`pairingCode`),
-        FfiConverterBoolean.lower(`useTls`),_status)
+        FfiConverterOptionalTypePeerTlsFiles.lower(`tls`),_status)
 }
     )
     }

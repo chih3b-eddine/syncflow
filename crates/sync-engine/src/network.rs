@@ -49,23 +49,12 @@
 //! so pairing/auth inter operate, but a `devices.json` registry written
 //! by one implementation cannot verify tokens issued by the other.
 //!
-//! # TLS: deferred, with a clear error
+//! # TLS
 //!
-//! Python wraps the TCP connection in TLS when certificate/key files are
-//! supplied (stdlib `ssl`). This port deliberately does **not** implement
-//! TLS yet: `std` has no TLS, and adding rustls would also require a
-//! certificate-generation story (e.g. rcgen), a root-store/pinning design
-//! for self-signed peer certificates on Android/macOS, and several new
-//! dependencies in a crate whose dependency surface is intentionally
-//! tiny. That design is still open (see `docs/adr/0002-remote-connectivity.md`).
-//! Requesting TLS via [`PeerTlsConfig`] therefore fails immediately with
-//! [`PeerError::TlsUnsupported`] — it never silently falls back to
-//! plaintext. Until TLS lands, peer sync sends the pairing code, token
-//! and file contents unencrypted: run it only on a trusted LAN or inside
-//! a private network (Tailscale/WireGuard), as the ADR describes. No
-//! custom cryptography is rolled here; tokens/salts/codes come from the
-//! operating system's CSPRNG (`/dev/urandom` on Unix).
+//! Optional, via rustls; see [`crate::tls`].
 
+use crate::storage::ensure_free_space;
+use crate::tls::{self, Stream};
 use std::collections::BTreeMap;
 use std::fmt;
 use std::fs::{self, File, OpenOptions};
@@ -83,9 +72,9 @@ use serde_json::{json, Value};
 use crate::error::Error as EngineError;
 use crate::hash::{hash_file, HASH_ALGORITHM};
 use crate::model::{
-    ActionKind, ActionResult, ActionStatus, Direction, Manifest, PlanAction, SyncMode,
+    ActionKind, ActionResult, ActionStatus, Direction, Manifest, PlanAction, SyncMode, SyncPlan,
 };
-use crate::plan::build_plan;
+use crate::plan::{build_plan, detect_renames};
 use crate::scan::ROOT_METADATA_DIRS;
 use crate::sync::{self, LocalEndpoint};
 use crate::transfer::{
@@ -133,9 +122,9 @@ pub enum PeerError {
     /// Wire-protocol failure: closed connection, unexpected message,
     /// unsupported protocol/hash algorithm, oversized header, ...
     Protocol(String),
-    /// TLS was requested but is not implemented in the Rust engine yet
-    /// (see the module docs). Never a silent plaintext fallback.
-    TlsUnsupported(String),
+    /// TLS setup failed (bad certificate or key). Never a silent
+    /// plaintext fallback.
+    Tls(String),
     /// The local sync was cancelled (see `crate::control`).
     Cancelled(String),
     /// Another writer holds the destination lease (see `crate::lease`).
@@ -157,7 +146,7 @@ impl fmt::Display for PeerError {
             }
             PeerError::Pairing(message) => write!(f, "pairing error: {message}"),
             PeerError::Protocol(message) => write!(f, "peer protocol error: {message}"),
-            PeerError::TlsUnsupported(message) => write!(f, "TLS unsupported: {message}"),
+            PeerError::Tls(message) => write!(f, "TLS error: {message}"),
             PeerError::Cancelled(message) => write!(f, "cancelled: {message}"),
             PeerError::LeaseHeld(message) => write!(f, "lease held: {message}"),
         }
@@ -199,11 +188,8 @@ impl From<EngineError> for PeerError {
     }
 }
 
-/// TLS settings for a peer connection, mirroring the Python
-/// `server_tls_context` / `client_tls_context` inputs. Supplying this
-/// (even empty) is a request for TLS and currently always fails with
-/// [`PeerError::TlsUnsupported`]; see the module docs for why TLS is
-/// deferred rather than half-implemented.
+/// TLS settings for a peer connection; see [`crate::tls`]. Supplying this
+/// requires encryption: there is never a plaintext fallback.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PeerTlsConfig {
     /// PEM certificate file (server side).
@@ -214,24 +200,8 @@ pub struct PeerTlsConfig {
     /// self-signed certificate pinned at pairing time.
     pub ca_file: Option<PathBuf>,
     /// Disable certificate verification (encryption without
-    /// authentication). Only ever for testing, never a default; kept in
-    /// the shape so the future TLS implementation matches Python.
+    /// authentication). Only ever for testing, never a default;
     pub insecure: bool,
-}
-
-fn ensure_tls_not_requested(tls: &Option<PeerTlsConfig>) -> PeerResult<()> {
-    if tls.is_some() {
-        return Err(PeerError::TlsUnsupported(
-            "TLS for peer sync is not implemented in the Rust engine yet \
-             (std has no TLS; the rustls + certificate-generation/pinning \
-             design is still open, see docs/adr/0002-remote-connectivity.md). \
-             Refusing to fall back to plaintext: run peer sync on a trusted \
-             LAN or inside a private network (Tailscale/WireGuard), or use \
-             the Python reference with TLS."
-                .to_string(),
-        ));
-    }
-    Ok(())
 }
 
 /// A progress event, mirroring the Python progress dicts
@@ -679,26 +649,22 @@ pub fn load_peer_credentials(
 // ---------------------------------------------------------------------------
 
 struct FrameIo {
-    reader: TcpStream,
-    writer: TcpStream,
+    stream: Box<dyn Stream>,
 }
 
 impl FrameIo {
-    fn new(stream: TcpStream) -> PeerResult<Self> {
-        let writer = stream.try_clone()?;
-        Ok(FrameIo {
-            reader: stream,
-            writer,
-        })
+    fn new(stream: Box<dyn Stream>) -> Self {
+        FrameIo { stream }
     }
 
     fn send_msg(&mut self, message: &Value) -> PeerResult<()> {
         let payload = serde_json::to_vec(message)?;
         let length = u32::try_from(payload.len())
             .map_err(|_| PeerError::Protocol("protocol header too large to send".to_string()))?;
-        self.writer
+        self.stream
             .write_all(&length.to_be_bytes())
-            .and_then(|()| self.writer.write_all(&payload))
+            .and_then(|()| self.stream.write_all(&payload))
+            .and_then(|()| self.stream.flush())
             .map_err(|err| PeerError::Protocol(format!("connection closed by peer: {err}")))
     }
 
@@ -709,14 +675,15 @@ impl FrameIo {
             "offset": offset,
             "length": data.len(),
         }))?;
-        self.writer
+        self.stream
             .write_all(data)
+            .and_then(|()| self.stream.flush())
             .map_err(|err| PeerError::Protocol(format!("connection closed by peer: {err}")))
     }
 
     fn recv_exact(&mut self, count: usize) -> PeerResult<Vec<u8>> {
         let mut buffer = vec![0u8; count];
-        self.reader
+        self.stream
             .read_exact(&mut buffer)
             .map_err(|err| PeerError::Protocol(format!("connection closed by peer: {err}")))?;
         Ok(buffer)
@@ -864,16 +831,80 @@ pub fn discover_peers(
             Err(err) => return Err(PeerError::Io(err)),
         }
     }
+    // Also ask Bonjour/mDNS when searching the whole LAN.
+    if target == "255.255.255.255" {
+        found.extend(browse_mdns(Duration::from_secs(1).min(timeout)));
+    }
     Ok(collect_peers(found))
+}
+
+const MDNS_SERVICE: &str = "_syncflow._tcp.local.";
+
+/// Best effort: any mDNS failure just means no extra peers.
+fn browse_mdns(timeout: Duration) -> Vec<DiscoveredPeer> {
+    let mut found = Vec::new();
+    let Ok(daemon) = mdns_sd::ServiceDaemon::new() else {
+        return found;
+    };
+    let Ok(events) = daemon.browse(MDNS_SERVICE) else {
+        return found;
+    };
+    let deadline = Instant::now() + timeout;
+    while let Ok(event) = events.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+        if let mdns_sd::ServiceEvent::ServiceResolved(info) = event {
+            if let Some(address) = info.get_addresses_v4().into_iter().next() {
+                found.push(DiscoveredPeer {
+                    name: info
+                        .get_property_val_str("name")
+                        .unwrap_or("unknown")
+                        .to_string(),
+                    host: address.to_string(),
+                    tcp_port: info.get_port(),
+                    protocol: Some(PROTOCOL_VERSION),
+                    hash_algorithm: info.get_property_val_str("hash").map(str::to_string),
+                });
+            }
+        }
+    }
+    let _ = daemon.shutdown();
+    found
+}
+
+/// Advertise over Bonjour/mDNS; dropping the daemon's handle is not
+/// enough, so the responder shuts it down on stop.
+fn advertise_mdns(name: &str, tcp_port: u16) -> Option<mdns_sd::ServiceDaemon> {
+    let daemon = mdns_sd::ServiceDaemon::new().ok()?;
+    let id = util::generate_uuid_v4();
+    let properties = [("name", name), ("hash", HASH_ALGORITHM)];
+    let info = mdns_sd::ServiceInfo::new(
+        MDNS_SERVICE,
+        &format!("syncflow-{}", &id[..8]),
+        &format!("syncflow-{}.local.", &id[..8]),
+        "",
+        tcp_port,
+        &properties[..],
+    )
+    .ok()?
+    .enable_addr_auto();
+    daemon.register(info).ok()?;
+    Some(daemon)
 }
 
 /// Answers UDP discovery probes with this device's name and TCP port.
 /// Dropping (or [`DiscoveryResponder::stop`]) ends the responder thread.
-#[derive(Debug)]
 pub struct DiscoveryResponder {
     port: u16,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
+    mdns: Option<mdns_sd::ServiceDaemon>,
+}
+
+impl std::fmt::Debug for DiscoveryResponder {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("DiscoveryResponder")
+            .field("port", &self.port)
+            .finish_non_exhaustive()
+    }
 }
 
 impl DiscoveryResponder {
@@ -883,6 +914,10 @@ impl DiscoveryResponder {
         let port = socket.local_addr()?.port();
         let stop = Arc::new(AtomicBool::new(false));
         let thread_stop = Arc::clone(&stop);
+        // Loopback-only responders stay off the network.
+        let mdns = (host == "0.0.0.0")
+            .then(|| advertise_mdns(name, tcp_port))
+            .flatten();
         let name = name.to_string();
         let thread = thread::Builder::new()
             .name("syncflow-discovery".to_string())
@@ -920,6 +955,7 @@ impl DiscoveryResponder {
             port,
             stop,
             thread: Some(thread),
+            mdns,
         })
     }
 
@@ -929,6 +965,9 @@ impl DiscoveryResponder {
     }
 
     pub fn stop(&mut self) {
+        if let Some(daemon) = self.mdns.take() {
+            let _ = daemon.shutdown();
+        }
         self.stop.store(true, Ordering::SeqCst);
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
@@ -1259,7 +1298,7 @@ pub struct PeerServer {
 
 impl PeerServer {
     pub fn start(config: PeerServerConfig) -> PeerResult<Self> {
-        ensure_tls_not_requested(&config.tls)?;
+        let tls = config.tls.as_ref().map(tls::server_config).transpose()?;
         fs::create_dir_all(&config.state_dir)?;
         let listener = TcpListener::bind(format!("{}:{}", config.host, config.port))?;
         listener.set_nonblocking(true)?;
@@ -1282,9 +1321,12 @@ impl PeerServer {
                     match listener.accept() {
                         Ok((stream, _addr)) => {
                             let state = Arc::clone(&state);
+                            let tls = tls.clone();
+                            // Accepted sockets inherit non-blocking mode on macOS.
+                            let _ = stream.set_nonblocking(false);
                             let _ = thread::Builder::new()
                                 .name("syncflow-peer-connection".to_string())
-                                .spawn(move || handle_connection(&state, stream));
+                                .spawn(move || handle_connection(&state, stream, tls));
                         }
                         Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
                             thread::sleep(Duration::from_millis(25));
@@ -1341,14 +1383,22 @@ impl Drop for PeerServer {
     }
 }
 
-fn handle_connection(state: &ServerState, stream: TcpStream) {
+fn handle_connection(
+    state: &ServerState,
+    stream: TcpStream,
+    tls: Option<Arc<rustls::ServerConfig>>,
+) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(120)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(120)));
     let _ = stream.set_nodelay(true);
-    let mut io = match FrameIo::new(stream) {
-        Ok(io) => io,
-        Err(_) => return,
+    let stream: Box<dyn Stream> = match tls {
+        Some(config) => match tls::accept(stream, config) {
+            Ok(stream) => stream,
+            Err(_) => return,
+        },
+        None => Box::new(stream),
     };
+    let mut io = FrameIo::new(stream);
     // Connection-level failures end the session quietly, like the Python
     // handler; per-file failures are reported inside the sync itself.
     let _ = serve_connection(state, &mut io);
@@ -1578,6 +1628,10 @@ fn serve_sync(
         "started_at": started_at,
         "planned_actions": planned_actions,
     });
+    ensure_free_space(
+        &endpoint.root,
+        sync::incoming_bytes(&plan, Direction::SourceToDestination),
+    )?;
     util::write_json_atomic(&journal_path, &journal)?;
 
     io.send_msg(&json!({
@@ -1585,9 +1639,15 @@ fn serve_sync(
         "actions": plan.actions.iter().map(sync::action_json).collect::<Vec<Value>>(),
     }))?;
 
+    let moved = apply_peer_renames(io, &endpoint, &plan)?;
     let mut results: Vec<ActionResult> = Vec::new();
     for action in &plan.actions {
-        let result = execute_action(state, io, &endpoint, action, &metadata, &stamp)?;
+        let result = match moved.get(&action.path) {
+            Some(detail) => {
+                ActionResult::new(action.clone(), ActionStatus::Applied, detail.clone())
+            }
+            None => execute_action(state, io, &endpoint, action, &metadata, &stamp)?,
+        };
         let mut event = PeerEvent::new("action");
         event.path = Some(action.path.clone());
         event.status = Some(result.status.as_str().to_string());
@@ -1670,6 +1730,49 @@ fn serve_sync(
         "transaction_id": transaction_id,
     }))?;
     Ok(())
+}
+
+/// Apply detected renames as moves on whichever side they belong to,
+/// returning a result detail for every path handled. A move that is not
+/// safe is left out, so the normal transfer and trash path runs instead.
+fn apply_peer_renames(
+    io: &mut FrameIo,
+    endpoint: &LocalEndpoint,
+    plan: &SyncPlan,
+) -> PeerResult<BTreeMap<String, String>> {
+    let mut moved = BTreeMap::new();
+    for (old, new) in detect_renames(plan) {
+        let Some(removed) = plan.actions.iter().find(|action| action.path == old) else {
+            continue;
+        };
+        let ok = match removed.direction {
+            Some(Direction::DeleteDestination) => removed
+                .dest_entry
+                .as_ref()
+                .is_some_and(|entry| sync::move_verified(endpoint, &old, &new, &entry.hash)),
+            Some(Direction::DeleteSource) => match &removed.source_entry {
+                // The entry for a client-side deletion is the client's copy.
+                Some(entry) => request_move(io, &old, &new, &entry.hash)?,
+                None => match &removed.dest_entry {
+                    Some(entry) => request_move(io, &old, &new, &entry.hash)?,
+                    None => false,
+                },
+            },
+            _ => false,
+        };
+        if ok {
+            let detail = format!("moved {old} -> {new} without copying");
+            moved.insert(old, detail.clone());
+            moved.insert(new, detail);
+        }
+    }
+    Ok(moved)
+}
+
+fn request_move(io: &mut FrameIo, from: &str, to: &str, hash: &str) -> PeerResult<bool> {
+    io.send_msg(&json!({"type": "move_file", "path": from, "to": to, "hash": hash}))?;
+    let reply = io.recv_msg()?;
+    Ok(msg_type(&reply) == "file_result" && reply.get("ok").and_then(Value::as_bool) == Some(true))
 }
 
 /// Execute one planned action. Per-file failures become a `failed`
@@ -2204,7 +2307,6 @@ impl PeerClient {
     }
 
     fn open(&self) -> PeerResult<FrameIo> {
-        ensure_tls_not_requested(&self.config.tls)?;
         let mut last_error: Option<std::io::Error> = None;
         let mut stream: Option<TcpStream> = None;
         for address in (self.config.host.as_str(), self.config.port).to_socket_addrs()? {
@@ -2230,7 +2332,11 @@ impl PeerClient {
         stream.set_read_timeout(Some(self.config.timeout))?;
         stream.set_write_timeout(Some(self.config.timeout))?;
         let _ = stream.set_nodelay(true);
-        let mut io = FrameIo::new(stream)?;
+        let stream: Box<dyn Stream> = match &self.config.tls {
+            Some(config) => tls::connect(stream, &self.config.host, config)?,
+            None => Box::new(stream),
+        };
+        let mut io = FrameIo::new(stream);
         io.send_msg(&json!({
             "type": "hello",
             "protocol": PROTOCOL_VERSION,
@@ -2354,6 +2460,14 @@ impl PeerClient {
                 "send_file" => {
                     self.download(&mut io, &endpoint, &metadata, &message, &progress)?;
                 }
+                "move_file" => {
+                    let from = msg_str(&message, "path");
+                    let to = msg_str(&message, "to");
+                    let ok = validate_relative_path(from).is_ok()
+                        && validate_relative_path(to).is_ok()
+                        && sync::move_verified(&endpoint, from, to, msg_str(&message, "hash"));
+                    io.send_msg(&json!({"type": "file_result", "path": from, "ok": ok}))?;
+                }
                 "delete_file" => {
                     self.delete_local(&mut io, &endpoint, &metadata, &message)?;
                 }
@@ -2475,6 +2589,9 @@ impl PeerClient {
         progress: &Option<ProgressCallback>,
     ) -> PeerResult<()> {
         let path = msg_str(message, "path").to_string();
+        // Checked here so that a full disk ends the sync with its own message;
+        // the sender cannot recover from a refusal at this point anyway.
+        ensure_free_space(&endpoint.root, msg_u64(message, "size").unwrap_or(0))?;
         match self.download_inner(io, endpoint, metadata, message, progress) {
             Ok(()) => io.send_msg(&json!({
                 "type": "file_result",
@@ -2746,15 +2863,5 @@ mod tests {
         assert!(resolve_peer_path(root, ".syncflow/journal/x.json").is_err());
         assert!(resolve_peer_path(root, "SyncFlow/library.json").is_err());
         assert!(resolve_peer_path(root, "/absolute.txt").is_err());
-    }
-
-    #[test]
-    fn tls_request_is_a_clear_error() {
-        assert!(ensure_tls_not_requested(&None).is_ok());
-        let err = ensure_tls_not_requested(&Some(PeerTlsConfig::default())).unwrap_err();
-        assert!(matches!(err, PeerError::TlsUnsupported(_)));
-        assert!(err
-            .to_string()
-            .contains("Refusing to fall back to plaintext"));
     }
 }

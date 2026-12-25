@@ -7,6 +7,36 @@ matching section below as the GitHub release notes.
 
 ## [Unreleased]
 
+## [0.2.0]
+
+First packaged release.
+
+- A sync stops before writing when the destination does not have enough free
+  space.
+- Engine and apps can sync a selection of files and folders.
+- Android: create and recognise the SSD library; syncs run as a foreground
+  service with notifications, a queue, pause and cancel; saved folder pairs and
+  exclusions; file browsing with multi-selection, search and duplicate review
+  (unverified).
+- macOS: copy selected files; list and revoke paired devices (unverified).
+- Pairing tokens are kept in the Android Keystore and the macOS Keychain.
+- Fixed: the generated Kotlin bindings did not compile. Breaking for binding
+  users: the error field `message` is now `detail`.
+- User, recovery and device-replacement guides.
+
+- Peer sync supports TLS (`--cert`/`--key` on `serve`, `--cafile` on
+  `pair`/`peer-sync`). Plaintext remains the default.
+- Local syncs reuse hashes of unchanged files instead of re-reading them.
+- Mirror and two-way syncs, local and peer, apply renames as moves.
+- `serve --pair --qr` shows a pairing link as a QR code; `pair` accepts it.
+- Peer sync card in the macOS app; first Android app (both unverified).
+- `prune --max-bytes` caps the space used by old versions and trash.
+- Bonjour/mDNS discovery alongside UDP broadcast.
+- Android: five tabs, sync modes with preview, conflicts, history, drive
+  detection, QR pairing, USB through `adb reverse` (unverified).
+- macOS: receive from the phone, with pairing code and QR (unverified).
+- Release workflow builds an Android APK.
+- `syncflow --version`, `check-update` and `update`; macOS update banner.
 - macOS app now bundles and uses the Rust engine (target architecture):
   the Swift `LocalSyncEngine` and all Swift sync logic are deleted;
   `RustSyncEngine` maps the app protocol onto the UniFFI Swift bindings,
@@ -26,11 +56,6 @@ matching section below as the GitHub release notes.
 - Breaking: file hashing is BLAKE3 (was BLAKE2b-256 in the Python
   engine), so manifest/checkpoint hashes differ from previous Python
   runs and the first sync re-plans files against old checkpoints.
-- Breaking: TLS peer transport is not yet available in the Rust
-  engine. `--cert`/`--key` (`serve`) and `--cafile`/`--insecure`
-  (`pair`/`peer-sync`) are still accepted but now fail with a clear
-  error instead of syncing in plaintext; use a trusted LAN or
-  Tailscale until TLS lands.
 - Breaking: `syncflow_engine` no longer re-exports the engine API
   (`SyncMode`, `sync_directories`, ...); it exports `__version__`
   only. Use the CLI or `syncflow_engine._native.load_bindings()`.
@@ -43,17 +68,3 @@ matching section below as the GitHub release notes.
   standalone Rust library artifacts are gone. `syncflow update` now
   stages the CLI tarball matching the current platform (still
   confirmation + SHA-256 verification, never self-replacing).
-
-## [0.2.0]
-
-First packaged release. Version numbers across the Python engine
-(already 0.2.0), the Rust crate, and the macOS app are reconciled to a
-single `VERSION` file at 0.2.0.
-
-- GitHub release packaging: Python zipapp + source tarball, Rust engine
-  library with Swift/Kotlin UniFFI bindings (macOS arm64/x86_64, Linux
-  x86_64, Windows x86_64), unsigned macOS app builds, `SHA256SUMS`.
-- `syncflow --version`, `syncflow check-update`, and `syncflow update`
-  (downloads, SHA-256-verifies, and stages a release; never replaces
-  itself silently).
-- macOS app update banner with a daily, opt-out GitHub Releases check.

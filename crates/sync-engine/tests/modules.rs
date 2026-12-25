@@ -200,9 +200,9 @@ fn prune_max_versions_and_age_with_dry_run() {
         );
     }
     // No policy -> refused.
-    assert!(prune_preserved(&dest.path, None, None, true, false).is_err());
+    assert!(prune_preserved(&dest.path, None, None, true, None, false).is_err());
 
-    let dry = prune_preserved(&dest.path, Some(1), None, true, true).unwrap();
+    let dry = prune_preserved(&dest.path, Some(1), None, true, None, true).unwrap();
     assert_eq!(dry.removed.len(), 2);
     assert_eq!(dry.kept, 1);
     assert!(dest
@@ -210,7 +210,7 @@ fn prune_max_versions_and_age_with_dry_run() {
         .join(".syncflow/versions/20200101T000000Z-a/a.txt")
         .is_file());
 
-    let report = prune_preserved(&dest.path, Some(1), None, true, false).unwrap();
+    let report = prune_preserved(&dest.path, Some(1), None, true, None, false).unwrap();
     assert_eq!(report.removed.len(), 2);
     assert!(!dest
         .path
@@ -227,7 +227,7 @@ fn prune_max_versions_and_age_with_dry_run() {
         ".syncflow/trash/20200101T000000Z-a/old.txt",
         b"old",
     );
-    let aged = prune_preserved(&dest.path, None, Some(365.0), true, false).unwrap();
+    let aged = prune_preserved(&dest.path, None, Some(365.0), true, None, false).unwrap();
     assert_eq!(aged.removed.len(), 1);
     assert!(aged.bytes_reclaimed >= 3);
 }

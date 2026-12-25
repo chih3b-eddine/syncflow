@@ -113,9 +113,13 @@ protocol SyncEngine {
     /// Per-file failures and cancellation are reported inside the result
     /// rather than thrown, so the run is always recorded in history.
     /// Throws only for setup errors (bad roots, unreadable source).
+    ///
+    /// A non-empty `selection` of paths relative to `source` limits the
+    /// run to those files and folders.
     func sync(source: URL,
               destination: URL,
               mode: SyncMode,
+              selection: [String],
               progress: @escaping @Sendable (SyncProgress) -> Void,
               cancellation: CancellationToken) throws -> SyncRunResult
 
@@ -134,6 +138,15 @@ protocol SyncEngine {
 }
 
 extension SyncEngine {
+    /// Sync everything under `source`.
+    func sync(source: URL, destination: URL, mode: SyncMode,
+              progress: @escaping @Sendable (SyncProgress) -> Void,
+              cancellation: CancellationToken) throws -> SyncRunResult {
+        try sync(source: source, destination: destination, mode: mode,
+                 selection: [], progress: progress,
+                 cancellation: cancellation)
+    }
+
     /// Convenience for callers that do not need progress/cancellation.
     func sync(source: URL, destination: URL,
               mode: SyncMode) throws -> SyncRunResult {

@@ -49,6 +49,7 @@ final class RustSyncEngine: SyncEngine {
     func sync(source: URL,
               destination: URL,
               mode: SyncMode,
+              selection: [String],
               progress: @escaping @Sendable (SyncProgress) -> Void,
               cancellation: CancellationToken) throws -> SyncRunResult {
         let handle = SyncFlowEngine.SyncCancelHandle()
@@ -62,11 +63,12 @@ final class RustSyncEngine: SyncEngine {
         cancellation.onCancel = { handle.cancel() }
         defer { cancellation.onCancel = nil }
 
-        let result = try engine.syncDirectoriesWithProgress(
+        let result = try engine.syncSelection(
             sourceDir: source.path,
             destDir: destination.path,
             mode: Self.mapMode(mode),
             exclusions: [],
+            selection: selection,
             listener: ProgressListener(handler: progress),
             cancelHandle: handle)
         return Self.mapResult(result)

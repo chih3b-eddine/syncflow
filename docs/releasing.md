@@ -4,6 +4,23 @@ How versions work, how a release is cut, what gets published, and how
 auto-update behaves. The packaging entry point is
 `scripts/package-release.py`; CI is `.github/workflows/release.yml`.
 
+## Android APK
+
+The release workflow builds an arm64 APK. To sign it with your own key,
+create one once and keep a backup: losing it means users must uninstall
+before updating.
+
+```sh
+keytool -genkeypair -v -keystore release.keystore -alias syncflow \
+  -keyalg RSA -keysize 4096 -validity 10000
+base64 < release.keystore   # value for ANDROID_KEYSTORE_BASE64
+```
+
+Add the repository secrets `ANDROID_KEYSTORE_BASE64`,
+`ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and
+`ANDROID_KEY_PASSWORD`. Never commit the keystore. Without them the APK
+is debug-signed, named `-debug`, and cannot be updated in place.
+
 ## Versioning: one source of truth
 
 The repo-root **`VERSION`** file holds the version (currently `0.2.0` —

@@ -6,7 +6,7 @@
 //! dry-run; SyncFlow never prunes silently, and a report lists exactly
 //! what was removed.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -151,11 +151,12 @@ pub fn prune_preserved(
     max_versions_per_file: Option<usize>,
     max_age_days: Option<f64>,
     include_trash: bool,
+    max_total_bytes: Option<u64>,
     dry_run: bool,
 ) -> Result<PruneReport> {
-    if max_versions_per_file.is_none() && max_age_days.is_none() {
+    if max_versions_per_file.is_none() && max_age_days.is_none() && max_total_bytes.is_none() {
         return Err(Error::InvalidInput(
-            "specify max_versions_per_file and/or max_age_days; \
+            "specify a version count, maximum age or size quota; \
              refusing to prune without a retention policy"
                 .to_string(),
         ));
@@ -180,12 +181,67 @@ pub fn prune_preserved(
             &mut report,
         )?;
     }
+    if let Some(quota) = max_total_bytes {
+        let mut roots = vec![metadata.join("versions")];
+        if include_trash {
+            roots.push(metadata.join("trash"));
+        }
+        apply_quota(&roots, quota, &mut report)?;
+    }
     Ok(report)
+}
+
+/// Drop the oldest surviving copies until those left fit in `quota` bytes.
+fn apply_quota(roots: &[PathBuf], quota: u64, report: &mut PruneReport) -> Result<()> {
+    // Already listed by the age/count rules (still on disk in a dry run).
+    let gone: BTreeSet<String> = report.removed.iter().cloned().collect();
+    let mut copies: Vec<(String, PathBuf, u64)> = Vec::new();
+    for root in roots {
+        for (stamp, path) in collect(root).into_values().flatten() {
+            if !gone.contains(&util::path_string(&path)) {
+                let size = fs::metadata(&path)?.len();
+                copies.push((stamp, path, size));
+            }
+        }
+    }
+    copies.sort();
+    let mut total: u64 = copies.iter().map(|copy| copy.2).sum();
+    for (_, path, size) in copies {
+        if total <= quota {
+            break;
+        }
+        total -= size;
+        report.removed.push(util::path_string(&path));
+        report.bytes_reclaimed += size;
+        report.kept = report.kept.saturating_sub(1);
+        if !report.dry_run {
+            fs::remove_file(path)?;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::stamp_epoch;
+    use super::*;
+
+    #[test]
+    fn quota_drops_oldest_copies_first() {
+        let dir = std::env::temp_dir().join(format!("sf-quota-{}", util::generate_uuid_v4()));
+        for stamp in ["20260101T000000Z-a", "20260201T000000Z-b"] {
+            let stamp_dir = dir.join(".syncflow/versions").join(stamp);
+            fs::create_dir_all(&stamp_dir).unwrap();
+            fs::write(stamp_dir.join("f.txt"), "12345").unwrap();
+        }
+        let dry = prune_preserved(&dir, None, None, true, Some(5), true).unwrap();
+        assert_eq!((dry.removed.len(), dry.kept), (1, 1));
+        let real = prune_preserved(&dir, None, None, true, Some(5), false).unwrap();
+        assert!(real.removed[0].contains("20260101"));
+        assert!(dir
+            .join(".syncflow/versions/20260201T000000Z-b/f.txt")
+            .is_file());
+        fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn stamp_epoch_parses_known_timestamp() {

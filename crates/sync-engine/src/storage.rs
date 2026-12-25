@@ -76,6 +76,31 @@ pub fn storage_info(path: &Path) -> Result<StorageInfo> {
         })
 }
 
+/// Free bytes left untouched by any sync, for metadata and journals.
+const SPACE_RESERVE: u64 = 16 * 1024 * 1024;
+
+/// Refuse to start writing `needed` bytes that cannot fit on the volume
+/// holding `path`. Best effort: where free space cannot be read, the
+/// write proceeds and fails safely in staging if the disk fills up.
+pub fn ensure_free_space(path: &Path, needed: u64) -> Result<()> {
+    if needed == 0 {
+        return Ok(());
+    }
+    match storage_info(path) {
+        Ok(info) => check_space(info.free_bytes, needed),
+        Err(_) => Ok(()),
+    }
+}
+
+fn check_space(free: u64, needed: u64) -> Result<()> {
+    if needed.saturating_add(SPACE_RESERVE) <= free {
+        return Ok(());
+    }
+    Err(Error::InvalidInput(format!(
+        "not enough free space: {needed} bytes needed, {free} available"
+    )))
+}
+
 /// Parse POSIX `df -k -P` output: header line, then
 /// `filesystem 1024-blocks used available capacity mountpoint`.
 /// Returns (total, used, free) in KiB. The filesystem field may contain
@@ -118,6 +143,13 @@ pub fn format_bytes(count: u64) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn space_check_keeps_a_reserve() {
+        assert!(super::check_space(super::SPACE_RESERVE + 10, 10).is_ok());
+        assert!(super::check_space(super::SPACE_RESERVE + 9, 10).is_err());
+        assert!(super::check_space(u64::MAX, u64::MAX).is_ok());
+    }
+
     use super::{format_bytes, parse_df_output};
 
     #[test]

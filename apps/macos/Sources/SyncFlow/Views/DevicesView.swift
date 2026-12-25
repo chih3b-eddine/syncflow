@@ -26,6 +26,8 @@ struct DevicesView: View {
                 if !appState.revokedDevices.isEmpty {
                     revokedCard
                 }
+                PeerSyncCard()
+                PeerHostCard()
                 volumesCard
             }
             .padding(20)
