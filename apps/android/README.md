@@ -1,7 +1,8 @@
 # SyncFlow for Android
 
-**Not yet built with the Android SDK or run on a device.** Test with copies of
-your files. How to use it: [user guide](../../docs/user-guide.md).
+**Not yet built with the Android SDK or run on a device by the author of the
+current screens.** CI builds it. Test with copies of your files. How to use it:
+[user guide](../../docs/user-guide.md).
 
 The app needs "All files access", so it is for sideloading only.
 
@@ -11,14 +12,17 @@ All in `app/src/main/java/com/syncflow/app/`:
 
 | File | Holds |
 |---|---|
-| `MainActivity.kt`, `*Screen.kt`, `Common.kt`, `FolderPicker.kt` | Compose UI |
+| `MainActivity.kt`, `AppShell.kt` | Entry point, header, bottom dock |
+| `*Screen.kt`, `Sheets.kt`, `FolderPicker.kt` | Home, Files, Duplicates, Dashboard, Settings, panels |
+| `Theme.kt`, `Widgets.kt`, `Icons.kt`, `Format.kt` | Look, shared controls, text formatting |
 | `AppViewModel.kt` | UI state and actions |
-| `SyncWorker.kt`, `SyncJob.kt` | Foreground sync jobs, queue and daily backup |
-| `TokenStore.kt` | Pairing tokens, encrypted with the Android Keystore |
-| `ActivityLog.kt` | History file |
+| `SyncWorker.kt` | Foreground sync jobs and the daily drive sync |
+| `Network.kt` | Server for paired devices while the app is open |
+| `Settings.kt`, `Updates.kt` | Preferences, update check |
 
-Sync behaviour lives in the Rust engine, called through the generated bindings
-in `crates/sync-engine/bindings/kotlin`.
+The screens mirror the [Mac app](../macos/README.md). Sync behaviour lives in
+the Rust engine, called through the generated bindings in
+`crates/sync-engine/bindings/kotlin`.
 
 ## Build
 

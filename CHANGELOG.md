@@ -11,6 +11,21 @@ matching section below as the GitHub release notes.
 
 First packaged release.
 
+**The apps were redesigned around one sync folder per device.** Where later
+entries describe libraries, sync modes, saved folder pairs, the activity log,
+certificate import or USB through `adb reverse` in the apps, those are gone
+from the apps; the command line still has them.
+
+- One sync folder per device; everything inside it syncs both ways. Empty
+  folders are not synced.
+- A deletion is applied elsewhere only after you approve it.
+- Pairing works both ways; connections between the apps are always encrypted.
+- New Home, Files, Duplicates, Dashboard and Settings screens, the same on
+  Android and macOS.
+- Deleted files can be restored for 30 days.
+- Pairing tokens are now stored by the engine in the app's private data, not in
+  the Android Keystore or macOS Keychain.
+
 - A sync stops before writing when the destination does not have enough free
   space.
 - Engine and apps can sync a selection of files and folders.

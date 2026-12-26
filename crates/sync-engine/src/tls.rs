@@ -3,11 +3,15 @@
 //! a certificate identical to one in the file is accepted as pinned (which
 //! covers self-signed certificates), otherwise normal chain and name
 //! validation applies. There is no plaintext fallback.
+//!
+//! The apps need no certificate files: each device makes its own
+//! ([`device_identity`]) and partners pin its fingerprint at pairing.
 
+use std::fs;
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::client::WebPkiServerVerifier;
@@ -19,7 +23,9 @@ use rustls::{
     ServerConnection, SignatureScheme, StreamOwned,
 };
 
+use crate::hash::hash_bytes;
 use crate::network::{PeerError, PeerResult, PeerTlsConfig};
+use crate::util::write_bytes_atomic;
 
 /// A plain or encrypted connection.
 pub(crate) trait Stream: Read + Write + Send {}
@@ -32,6 +38,36 @@ fn tls_error(err: impl std::fmt::Display) -> PeerError {
 #[allow(deprecated)] // ring avoids the aws-lc C/CMake toolchain
 fn provider() -> Arc<CryptoProvider> {
     Arc::new(ring::default_provider())
+}
+
+/// This device's own certificate and key, created on first use.
+pub fn device_identity(state_dir: &Path) -> PeerResult<PeerTlsConfig> {
+    let directory = state_dir.join("tls");
+    let (cert_file, key_file) = (directory.join("cert.pem"), directory.join("key.pem"));
+    if !cert_file.is_file() || !key_file.is_file() {
+        let identity = rcgen::generate_simple_self_signed(vec!["syncflow.local".to_string()])
+            .map_err(tls_error)?;
+        fs::create_dir_all(&directory)?;
+        write_bytes_atomic(&key_file, identity.key_pair.serialize_pem().as_bytes())?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&key_file, fs::Permissions::from_mode(0o600))?;
+        }
+        write_bytes_atomic(&cert_file, identity.cert.pem().as_bytes())?;
+    }
+    Ok(PeerTlsConfig {
+        cert_file: Some(cert_file),
+        key_file: Some(key_file),
+        ..PeerTlsConfig::default()
+    })
+}
+
+/// The fingerprint partners pin, as carried in the pairing QR code.
+pub fn device_fingerprint(state_dir: &Path) -> PeerResult<String> {
+    let identity = device_identity(state_dir)?;
+    let cert_file = identity.cert_file.unwrap_or_default();
+    Ok(hash_bytes(certificates(&cert_file)?[0].as_ref()))
 }
 
 fn certificates(path: &Path) -> PeerResult<Vec<CertificateDer<'static>>> {
@@ -64,8 +100,13 @@ struct Verifier {
     pinned: Vec<CertificateDer<'static>>,
     webpki: Option<Arc<WebPkiServerVerifier>>,
     insecure: bool,
+    fingerprint: Option<String>,
+    seen: SeenCertificate,
     provider: Arc<CryptoProvider>,
 }
+
+/// Filled with the server's fingerprint during the handshake.
+pub(crate) type SeenCertificate = Arc<Mutex<Option<String>>>;
 
 impl ServerCertVerifier for Verifier {
     fn verify_server_cert(
@@ -76,6 +117,20 @@ impl ServerCertVerifier for Verifier {
         ocsp: &[u8],
         now: UnixTime,
     ) -> Result<ServerCertVerified, rustls::Error> {
+        let actual = hash_bytes(end_entity.as_ref());
+        if let Ok(mut seen) = self.seen.lock() {
+            *seen = Some(actual.clone());
+        }
+        // A pinned fingerprint is the only acceptable answer.
+        if let Some(expected) = &self.fingerprint {
+            return if *expected == actual {
+                Ok(ServerCertVerified::assertion())
+            } else {
+                Err(rustls::Error::General(
+                    "this is not the device that was paired".into(),
+                ))
+            };
+        }
         if self.insecure || self.pinned.iter().any(|cert| cert == end_entity) {
             return Ok(ServerCertVerified::assertion());
         }
@@ -128,6 +183,7 @@ pub(crate) fn connect(
     tcp: TcpStream,
     host: &str,
     tls: &PeerTlsConfig,
+    seen: SeenCertificate,
 ) -> PeerResult<Box<dyn Stream>> {
     let pinned = match &tls.ca_file {
         Some(path) => certificates(path)?,
@@ -150,6 +206,8 @@ pub(crate) fn connect(
         pinned,
         webpki,
         insecure: tls.insecure,
+        fingerprint: tls.fingerprint.clone(),
+        seen,
         provider: provider(),
     };
     let config = ClientConfig::builder_with_provider(provider())

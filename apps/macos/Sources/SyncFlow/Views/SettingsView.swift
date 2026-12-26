@@ -1,0 +1,83 @@
+import SwiftUI
+
+struct SettingsView: View {
+    @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var updates: UpdateChecker
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        ScreenScroll {
+            LazyVGrid(columns: cardColumns, spacing: 16) {
+                appearance
+                syncing
+                storage
+            }
+        }
+    }
+
+    private var appearance: some View {
+        GlassCard {
+            Heading("Appearance")
+            Picker("Theme", selection: $model.theme) {
+                ForEach(ThemeChoice.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            Note("Device name")
+            Field(placeholder: "Name other devices see", text: $model.deviceName)
+        }
+    }
+
+    private var syncing: some View {
+        GlassCard(index: 1) {
+            Heading("Syncing")
+            SwitchRow(title: "Reachable while open", help: "Other devices can start a sync",
+                      isOn: $model.reachable)
+            SwitchRow(title: "Daily SSD sync", help: "While SyncFlow runs, if plugged in",
+                      isOn: $model.dailyDriveSync)
+            SwitchRow(title: "Check for updates", help: "Once a day", isOn: $updates.checkEnabled)
+            fact("Encryption", "Set up by the pairing code", "Always on")
+            fact("Deletions", "You approve them at each sync", "Always ask")
+        }
+    }
+
+    private var storage: some View {
+        GlassCard(index: 2) {
+            Heading("Storage and app")
+            Note("Ignored files, for example *.tmp, *.part")
+            Field(placeholder: "Nothing is ignored", text: $model.ignored)
+            ItemRow(action: { model.showDeleted() }) {
+                Text("Recently deleted")
+                Spacer()
+                Note("Kept 30 days", color: palette.accentText)
+            }
+            ItemRow(action: {
+                Task {
+                    await updates.checkIfNeeded(force: true)
+                    if updates.availableUpdate == nil {
+                        model.message = "No newer version found."
+                    }
+                }
+            }) {
+                Text("Check for updates now")
+                Spacer()
+                Note("v\(SyncFlowVersion.current)")
+            }
+            if let update = updates.availableUpdate {
+                Link("Get version \(update.version)", destination: update.releaseURL)
+                    .foregroundColor(palette.accentText)
+            }
+        }
+    }
+
+    private func fact(_ title: String, _ help: String, _ value: String) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                Note(help)
+            }
+            Spacer()
+            Chip(value)
+        }
+    }
+}

@@ -55,11 +55,12 @@
 
 use crate::storage::ensure_free_space;
 use crate::tls::{self, Stream};
+use crate::{folder, folder_net};
 use std::collections::BTreeMap;
 use std::fmt;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
-use std::net::{TcpListener, TcpStream, ToSocketAddrs, UdpSocket};
+use std::net::{IpAddr, TcpListener, TcpStream, ToSocketAddrs, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -202,6 +203,8 @@ pub struct PeerTlsConfig {
     /// Disable certificate verification (encryption without
     /// authentication). Only ever for testing, never a default;
     pub insecure: bool,
+    /// Accept only the certificate with this fingerprint.
+    pub fingerprint: Option<String>,
 }
 
 /// A progress event, mirroring the Python progress dicts
@@ -648,7 +651,7 @@ pub fn load_peer_credentials(
 // their header as raw bytes. Identical to the Python `_FrameIO`.
 // ---------------------------------------------------------------------------
 
-struct FrameIo {
+pub(crate) struct FrameIo {
     stream: Box<dyn Stream>,
 }
 
@@ -657,7 +660,7 @@ impl FrameIo {
         FrameIo { stream }
     }
 
-    fn send_msg(&mut self, message: &Value) -> PeerResult<()> {
+    pub(crate) fn send_msg(&mut self, message: &Value) -> PeerResult<()> {
         let payload = serde_json::to_vec(message)?;
         let length = u32::try_from(payload.len())
             .map_err(|_| PeerError::Protocol("protocol header too large to send".to_string()))?;
@@ -668,7 +671,7 @@ impl FrameIo {
             .map_err(|err| PeerError::Protocol(format!("connection closed by peer: {err}")))
     }
 
-    fn send_chunk(&mut self, path: &str, offset: u64, data: &[u8]) -> PeerResult<()> {
+    pub(crate) fn send_chunk(&mut self, path: &str, offset: u64, data: &[u8]) -> PeerResult<()> {
         self.send_msg(&json!({
             "type": "chunk",
             "path": path,
@@ -689,7 +692,7 @@ impl FrameIo {
         Ok(buffer)
     }
 
-    fn recv_msg(&mut self) -> PeerResult<Value> {
+    pub(crate) fn recv_msg(&mut self) -> PeerResult<Value> {
         let header = self.recv_exact(4)?;
         let length = u32::from_be_bytes([header[0], header[1], header[2], header[3]]);
         if length > MAX_HEADER_BYTES {
@@ -708,7 +711,7 @@ impl FrameIo {
         Ok(message)
     }
 
-    fn recv_chunk_data(&mut self, length: u64) -> PeerResult<Vec<u8>> {
+    pub(crate) fn recv_chunk_data(&mut self, length: u64) -> PeerResult<Vec<u8>> {
         if length > MAX_CHUNK_BYTES {
             return Err(PeerError::Protocol(format!(
                 "oversized chunk payload: {length} bytes"
@@ -718,15 +721,15 @@ impl FrameIo {
     }
 }
 
-fn msg_type(message: &Value) -> &str {
+pub(crate) fn msg_type(message: &Value) -> &str {
     message.get("type").and_then(Value::as_str).unwrap_or("")
 }
 
-fn msg_str<'a>(message: &'a Value, key: &str) -> &'a str {
+pub(crate) fn msg_str<'a>(message: &'a Value, key: &str) -> &'a str {
     message.get(key).and_then(Value::as_str).unwrap_or("")
 }
 
-fn msg_u64(message: &Value, key: &str) -> Option<u64> {
+pub(crate) fn msg_u64(message: &Value, key: &str) -> Option<u64> {
     message.get(key).and_then(Value::as_u64)
 }
 
@@ -1147,7 +1150,7 @@ fn validate_relative_path(relative_path: &str) -> PeerResult<()> {
 /// root itself may be a symlink, e.g. macOS `/tmp`). The Python endpoint
 /// gets the symlink property from `Path.resolve()`; local Rust sync is
 /// lexical only, which is not enough for remote input.
-fn resolve_peer_path(root: &Path, relative_path: &str) -> PeerResult<PathBuf> {
+pub(crate) fn resolve_peer_path(root: &Path, relative_path: &str) -> PeerResult<PathBuf> {
     validate_relative_path(relative_path)?;
     let resolved = util::resolve_under(root, relative_path)?;
     let mut current = root.to_path_buf();
@@ -1170,7 +1173,7 @@ fn resolve_peer_path(root: &Path, relative_path: &str) -> PeerResult<PathBuf> {
 /// Validate a manifest received from a peer before planning against it.
 /// The hash-algorithm check is what makes Python↔Rust file sync fail
 /// cleanly instead of comparing BLAKE2b hashes to BLAKE3 hashes.
-fn validate_peer_manifest(manifest: &Manifest) -> PeerResult<()> {
+pub(crate) fn validate_peer_manifest(manifest: &Manifest) -> PeerResult<()> {
     if manifest.schema_version != crate::model::MANIFEST_SCHEMA_VERSION {
         return Err(PeerError::Protocol(format!(
             "unsupported manifest schema version {} (this peer speaks {})",
@@ -1276,6 +1279,7 @@ fn default_device_name() -> String {
 
 struct ServerState {
     root: PathBuf,
+    state_dir: PathBuf,
     registry: Mutex<DeviceRegistry>,
     name: String,
     pairing_code: Arc<Mutex<Option<String>>>,
@@ -1306,6 +1310,7 @@ impl PeerServer {
         let pairing_code = Arc::new(Mutex::new(config.pairing_code.clone()));
         let state = Arc::new(ServerState {
             root: config.root.clone(),
+            state_dir: config.state_dir.clone(),
             registry: Mutex::new(DeviceRegistry::new(config.state_dir.clone())),
             name: config.name.clone(),
             pairing_code: Arc::clone(&pairing_code),
@@ -1391,6 +1396,9 @@ fn handle_connection(
     let _ = stream.set_read_timeout(Some(Duration::from_secs(120)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(120)));
     let _ = stream.set_nodelay(true);
+    let Ok(address) = stream.peer_addr() else {
+        return;
+    };
     let stream: Box<dyn Stream> = match tls {
         Some(config) => match tls::accept(stream, config) {
             Ok(stream) => stream,
@@ -1401,10 +1409,10 @@ fn handle_connection(
     let mut io = FrameIo::new(stream);
     // Connection-level failures end the session quietly, like the Python
     // handler; per-file failures are reported inside the sync itself.
-    let _ = serve_connection(state, &mut io);
+    let _ = serve_connection(state, &mut io, address.ip());
 }
 
-fn serve_connection(state: &ServerState, io: &mut FrameIo) -> PeerResult<()> {
+fn serve_connection(state: &ServerState, io: &mut FrameIo, host: IpAddr) -> PeerResult<()> {
     let hello = io.recv_msg()?;
     if msg_type(&hello) != "hello"
         || hello.get("protocol").and_then(Value::as_u64) != Some(u64::from(PROTOCOL_VERSION))
@@ -1421,8 +1429,9 @@ fn serve_connection(state: &ServerState, io: &mut FrameIo) -> PeerResult<()> {
         "protocol": PROTOCOL_VERSION,
         "pairing_available": lock(&state.pairing_code).is_some(),
         "hash_algorithm": HASH_ALGORITHM,
+        "node_id": folder::node_id(&state.state_dir).ok(),
     }))?;
-    let device = match authenticate(state, io)? {
+    let device = match authenticate(state, io, host)? {
         Some(device) => device,
         None => return Ok(()), // rejection already sent
     };
@@ -1430,6 +1439,21 @@ fn serve_connection(state: &ServerState, io: &mut FrameIo) -> PeerResult<()> {
         let message = io.recv_msg()?;
         match msg_type(&message) {
             "bye" => return Ok(()),
+            "folder_open" => {
+                let _guard = lock(&state.sync_lock);
+                let served = folder_net::serve_folder(
+                    &state.root,
+                    &state.state_dir,
+                    io,
+                    &device.id,
+                    &message,
+                );
+                if let Err(err) = served {
+                    let _ = io.send_msg(&json!({"type": "error", "reason": err.to_string()}));
+                    return Err(err);
+                }
+                emit(&state.progress, PeerEvent::new("folder_synced"));
+            }
             "sync_request" => {
                 let _guard = lock(&state.sync_lock);
                 if let Err(err) = serve_sync(state, io, &device, &message) {
@@ -1457,7 +1481,7 @@ fn serve_connection(state: &ServerState, io: &mut FrameIo) -> PeerResult<()> {
     }
 }
 
-fn authenticate(state: &ServerState, io: &mut FrameIo) -> PeerResult<Option<Device>> {
+fn authenticate(state: &ServerState, io: &mut FrameIo, host: IpAddr) -> PeerResult<Option<Device>> {
     let message = io.recv_msg()?;
     match msg_type(&message) {
         "pair" => {
@@ -1501,8 +1525,17 @@ fn authenticate(state: &ServerState, io: &mut FrameIo) -> PeerResult<Option<Devi
                 let token = registry.issue_token(&device.id)?;
                 (device, token)
             };
+            folder_net::accept_partner(
+                &state.state_dir,
+                &message,
+                device_name,
+                platform,
+                host,
+                &device.id,
+            )?;
             io.send_msg(&json!({
                 "type": "paired",
+                "platform": std::env::consts::OS,
                 "device_id": device.id,
                 "token": token,
             }))?;
@@ -1520,6 +1553,7 @@ fn authenticate(state: &ServerState, io: &mut FrameIo) -> PeerResult<Option<Devi
             };
             if verified {
                 let device = lock(&state.registry).get(&device_id)?;
+                folder_net::note_address(&state.state_dir, &device.id, host);
                 io.send_msg(&json!({
                     "type": "auth_ok",
                     "device_id": device_id,
@@ -2284,6 +2318,8 @@ pub struct PeerSyncReport {
 pub struct PeerClient {
     config: PeerClientConfig,
     server_name: Mutex<Option<String>>,
+    server_node_id: Mutex<Option<String>>,
+    server_fingerprint: tls::SeenCertificate,
     pairing_available: Mutex<bool>,
 }
 
@@ -2292,6 +2328,8 @@ impl PeerClient {
         PeerClient {
             config,
             server_name: Mutex::new(None),
+            server_node_id: Mutex::new(None),
+            server_fingerprint: Default::default(),
             pairing_available: Mutex::new(false),
         }
     }
@@ -2301,12 +2339,22 @@ impl PeerClient {
         lock(&self.server_name).clone()
     }
 
+    /// Folder-sync identity from the most recent handshake, if any.
+    pub fn server_node_id(&self) -> Option<String> {
+        lock(&self.server_node_id).clone()
+    }
+
+    /// The server's certificate fingerprint, when connected over TLS.
+    pub fn server_fingerprint(&self) -> Option<String> {
+        lock(&self.server_fingerprint).clone()
+    }
+
     /// Whether the most recent handshake said pairing was offered.
     pub fn pairing_available(&self) -> bool {
         *lock(&self.pairing_available)
     }
 
-    fn open(&self) -> PeerResult<FrameIo> {
+    pub(crate) fn open(&self) -> PeerResult<FrameIo> {
         let mut last_error: Option<std::io::Error> = None;
         let mut stream: Option<TcpStream> = None;
         for address in (self.config.host.as_str(), self.config.port).to_socket_addrs()? {
@@ -2333,7 +2381,12 @@ impl PeerClient {
         stream.set_write_timeout(Some(self.config.timeout))?;
         let _ = stream.set_nodelay(true);
         let stream: Box<dyn Stream> = match &self.config.tls {
-            Some(config) => tls::connect(stream, &self.config.host, config)?,
+            Some(config) => tls::connect(
+                stream,
+                &self.config.host,
+                config,
+                Arc::clone(&self.server_fingerprint),
+            )?,
             None => Box::new(stream),
         };
         let mut io = FrameIo::new(stream);
@@ -2358,6 +2411,10 @@ impl PeerClient {
         }
         *lock(&self.server_name) = ack
             .get("server_name")
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        *lock(&self.server_node_id) = ack
+            .get("node_id")
             .and_then(Value::as_str)
             .map(str::to_string);
         *lock(&self.pairing_available) = ack

@@ -42,6 +42,28 @@ Python CLI (`syncflow_engine/`):
 | `update.py` | GitHub Releases update checking; stages the platform-matching CLI tarball after SHA-256 verification, never self-replaces. |
 | `_bindings/syncflow.py`, `native/libsync_engine.*` | Staged build artifacts (gitignored), placed by `scripts/build-python-cli.py` or bundled by `scripts/package-release.py`. |
 
+## One sync folder per device
+
+What the apps use; the command line keeps the library and mode based sync.
+
+| File | Holds |
+|---|---|
+| `folder.rs` | Two-way planning and execution between two folders, deletion approval, per-link history |
+| `folder_net.rs` | Two-way pairing and the same operations over the network |
+| `home.rs` | Drives, the overview the screens show, duplicate removal, recently deleted |
+| `ffi_folder.rs` | The UniFFI functions the apps call |
+
+Each pair of folders remembers the files they agreed on at their last sync.
+Both sides store it, and the newer copy wins, so an interrupted sync does not
+invent deletions. Without that history nothing is deleted. A deletion is only
+carried out with an explicit decision; duplicate cleaning records that decision
+in advance, for exactly the content shown.
+
+Each device makes its own TLS certificate. The pairing QR code carries its
+fingerprint, which the other device pins; with a typed code the certificate
+seen at pairing is pinned. Partner tokens are in `partners.json` (mode 0600)
+in the app's private state directory.
+
 ## Data model
 
 ### Library layout

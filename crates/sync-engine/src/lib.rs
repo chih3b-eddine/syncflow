@@ -82,7 +82,11 @@ pub mod control;
 pub mod duplicates;
 pub mod error;
 pub mod ffi;
+pub mod ffi_folder;
+pub mod folder;
+pub mod folder_net;
 pub mod hash;
+pub mod home;
 pub mod lease;
 pub mod library;
 pub mod model;
@@ -105,7 +109,16 @@ pub use conflicts::{list_conflicts, parse_conflict_name, resolve_conflict, Confl
 pub use control::{CancellationToken, SyncProgress};
 pub use duplicates::{find_exact_duplicates, find_name_collisions, DuplicateGroup, NameCollision};
 pub use error::{Error, Result};
+pub use folder::{
+    link_status, load_base, node_id, sync_folders, Decision, FailedFile, Folder, FolderSyncOptions,
+    FolderSyncReport, LinkBase, LinkStatus, LocalFolder, PendingDeletion, Side, StoredBase,
+};
+pub use folder_net::{list_partners, pair_partner, unpair, Identity, Partner, RemoteFolder};
 pub use hash::{hash_bytes, hash_file, HASH_ALGORITHM};
+pub use home::{
+    add_drive, list_drives, list_trash, overview, remove_drive, remove_duplicates, restore_trashed,
+    DeviceKind, DeviceSummary, Drive, Overview, OverviewFile, TrashedFile,
+};
 pub use lease::{
     acquire_lease, DestinationLease, DEFAULT_LEASE_TTL, LEASE_FILE_NAME, LEASE_HEARTBEAT_FILE_NAME,
 };
@@ -143,6 +156,7 @@ pub use sync::{
     sync_directories_with_chunk_size, sync_directories_with_control, SyncOptions,
     CHECKPOINT_SCHEMA_VERSION, PLAIN_METADATA_DIR_NAME,
 };
+pub use tls::{device_fingerprint, device_identity};
 pub use transfer::{
     copy_resumable, copy_resumable_with_control, move_into_place, preserve_file, staging_paths,
     DEFAULT_CHUNK_SIZE,

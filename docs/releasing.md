@@ -169,9 +169,8 @@ with exit code 2.
 **macOS app**
 
 `UpdateChecker` checks at most **once per day** (throttled via
-`UserDefaults`), shows a dismissible banner with the new version and a
-link to the release page, and remembers dismissals per version. The
-**Check for Updates** toggle in the menu-bar extra opts out entirely.
+`UserDefaults`) and shows a link to the release page in **Settings**, which
+also has a check-now button. The **Check for updates** switch there opts out.
 
 **Privacy.** A check is one unauthenticated GET to
 `api.github.com/repos/chih3b-eddine/syncflow/releases/latest` with a

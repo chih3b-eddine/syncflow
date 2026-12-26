@@ -14,8 +14,8 @@
 // - `SyncFlowEngine`: the checked-in generated UniFFI Swift bindings
 //   (Sources/SyncFlowEngine/SyncFlowEngine.swift, copied there by
 //   crates/generate-bindings.sh — never edit by hand).
-// - `SyncFlow`: the SwiftUI app. It depends only on the app-level
-//   `SyncEngine` protocol; `RustSyncEngine` is the sole conformance.
+// - `SyncFlow`: the SwiftUI app. It calls the bindings directly; there is
+//   no second implementation of any engine behaviour in Swift.
 //
 // The CI-verifiable form of the app is this SwiftPM executable target:
 // GitHub Actions builds it with `swift build` (and runs `swift test`)

@@ -1,0 +1,52 @@
+import Foundation
+
+/// What the Settings screen and the folder picker store.
+struct Preferences {
+    let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        defaults.register(defaults: ["reachable": true, "theme": ThemeChoice.system.rawValue])
+    }
+
+    var folder: String {
+        get {
+            defaults.string(forKey: "syncFolder")
+                ?? FileManager.default.homeDirectoryForCurrentUser
+                    .appendingPathComponent("SyncFlow").path
+        }
+        nonmutating set { defaults.set(newValue, forKey: "syncFolder") }
+    }
+
+    var theme: ThemeChoice {
+        get { ThemeChoice(rawValue: defaults.string(forKey: "theme") ?? "") ?? .system }
+        nonmutating set { defaults.set(newValue.rawValue, forKey: "theme") }
+    }
+
+    var deviceName: String {
+        get { defaults.string(forKey: "deviceName") ?? Host.current().localizedName ?? "Mac" }
+        nonmutating set { defaults.set(newValue, forKey: "deviceName") }
+    }
+
+    var reachable: Bool {
+        get { defaults.bool(forKey: "reachable") }
+        nonmutating set { defaults.set(newValue, forKey: "reachable") }
+    }
+
+    var dailyDriveSync: Bool {
+        get { defaults.bool(forKey: "dailyDriveSync") }
+        nonmutating set { defaults.set(newValue, forKey: "dailyDriveSync") }
+    }
+
+    /// Glob patterns separated by commas.
+    var ignored: String {
+        get { defaults.string(forKey: "exclusions") ?? "" }
+        nonmutating set { defaults.set(newValue, forKey: "exclusions") }
+    }
+
+    var exclusions: [String] {
+        ignored.split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+    }
+}

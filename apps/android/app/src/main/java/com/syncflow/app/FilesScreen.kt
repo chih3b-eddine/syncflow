@@ -1,123 +1,108 @@
 package com.syncflow.app
 
-import androidx.compose.foundation.clickable
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import java.io.File
+import com.syncflow.engine.DeviceSummary
+import com.syncflow.engine.OverviewFile
 
-/** SyncFlow's own metadata, hidden at the root as the engine ignores it. */
-private val METADATA = setOf("SyncFlow", ".syncflow")
+/** A file or folder as listed, with where it has been synced. */
+private data class Entry(
+    val name: String,
+    val path: String,
+    val folder: Boolean,
+    val files: List<OverviewFile>,
+)
 
-/** Lists are capped so a huge folder cannot freeze the screen. */
-private const val MAX_ROWS = 300
-
-@Composable
-private fun FileRow(
-    model: AppViewModel,
-    path: String,
-    title: String,
-    onOpen: (() -> Unit)? = null,
-) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked = path in model.selected, onCheckedChange = { model.toggle(path) })
-        Text(
-            title,
-            Modifier
-                .weight(1f)
-                .clickable { if (onOpen != null) onOpen() else model.toggle(path) }
-                .padding(vertical = 10.dp),
-        )
+private fun entries(files: List<OverviewFile>, directory: String, query: String): List<Entry> {
+    if (query.isNotBlank()) {
+        return files
+            .filter { it.path.substringAfterLast('/').contains(query.trim(), ignoreCase = true) }
+            .map { Entry(it.path.substringAfterLast('/'), it.path, false, listOf(it)) }
     }
+    val prefix = if (directory.isEmpty()) "" else "$directory/"
+    return files
+        .filter { it.path.startsWith(prefix) }
+        .groupBy { it.path.removePrefix(prefix).substringBefore('/') }
+        .map { (name, inside) ->
+            val path = prefix + name
+            Entry(name, path, inside.first().path != path, inside)
+        }
+        .sortedWith(compareBy({ !it.folder }, { it.name.lowercase() }))
 }
 
 @Composable
-private fun Truncated(total: Int) {
-    if (total > MAX_ROWS) Text("Showing $MAX_ROWS of $total. Search to narrow the list.")
-}
+fun FilesScreen(model: AppViewModel, withAccess: Access) {
+    var directory by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf("") }
+    BackHandler(enabled = directory.isNotEmpty()) { directory = directory.substringBeforeLast('/', "") }
 
-@Composable
-fun FilesScreen(model: AppViewModel, access: Access) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Side.entries.forEach { side ->
-            FilterChip(
-                selected = model.side == side,
-                onClick = { access { model.show(side) } },
-                label = { Text(if (side == Side.PHONE) "Phone folder" else "SSD folder") },
-            )
-        }
+    val overview = model.overview
+    val listed = remember(overview, directory, query) {
+        entries(overview?.files.orEmpty(), directory, query)
     }
-    OutlinedTextField(
-        value = model.query,
-        onValueChange = { model.query = it },
-        label = { Text("Search by name") },
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
-    )
-    Row {
-        TextButton(enabled = !model.busy, onClick = { access { model.search() } }) {
-            Text("Search")
-        }
-        TextButton(enabled = !model.busy, onClick = { access { model.findDuplicates() } }) {
-            Text("Find duplicates")
-        }
-        if (model.results != null || model.duplicates != null) {
-            TextButton(onClick = model::clearResults) { Text("Close") }
-        }
-    }
-    if (model.selected.isNotEmpty()) {
-        Button(onClick = { access { model.copySelected() } }) {
-            val target = if (model.side == Side.PHONE) "SSD" else "phone"
-            Text("Copy ${model.selected.size} to $target")
-        }
-    }
-    val results = model.results
-    val duplicates = model.duplicates
-    when {
-        results != null -> {
-            results.take(MAX_ROWS).forEach { FileRow(model, it.path, it.path) }
-            Truncated(results.size)
-        }
-        duplicates != null -> {
-            Text("Files in one group have identical content. SyncFlow does not delete them.")
-            duplicates.take(MAX_ROWS).forEach { group ->
-                Section("${group.paths.size} copies, ${group.size} bytes each") {
-                    group.paths.forEach { FileRow(model, it, it) }
+    LazyColumn(
+        Modifier.fillMaxSize().navigationBarsPadding(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item { NeedsAccess(withAccess, model) }
+        item { Field(query, "Search in your sync folder") { query = it } }
+        item {
+            val crumbs = listOf("Sync folder") + directory.split('/').filter(String::isNotEmpty)
+            if (directory.isEmpty()) {
+                Note(crumbs.first())
+            } else {
+                ItemRow(onClick = { directory = directory.substringBeforeLast('/', "") }) {
+                    Note("‹  " + crumbs.joinToString(" › "))
                 }
             }
-            Truncated(duplicates.size)
         }
-        else -> Browser(model)
+        if (overview != null && listed.isEmpty()) {
+            item { Note(if (query.isBlank()) "This folder is empty." else "Nothing matches.") }
+        }
+        items(listed, key = { it.path }) { entry ->
+            EntryRow(entry, overview?.devices.orEmpty()) {
+                if (entry.folder) directory = entry.path
+            }
+        }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Browser(model: AppViewModel) {
-    val root = model.browseRoot
-    val directory = if (model.browsing.isEmpty()) root else File(root, model.browsing)
-    val entries = remember(directory, model.busy, model.running == null) {
-        directory.listFiles()
-            ?.filterNot { model.browsing.isEmpty() && it.name in METADATA }
-            ?.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))
-            .orEmpty()
-    }
-    Text(directory.path, style = MaterialTheme.typography.bodySmall)
-    if (model.browsing.isNotEmpty()) {
-        TextButton(onClick = { model.open(model.browsing.substringBeforeLast('/', "")) }) {
-            Text("Up")
+private fun EntryRow(entry: Entry, devices: List<DeviceSummary>, onOpen: () -> Unit) {
+    val palette = LocalPalette.current
+    ItemRow(if (entry.folder) onOpen else null) {
+        IconTile(if (entry.folder) Glyphs.folder else Glyphs.file)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Label(entry.name)
+            val size = formatBytes(entry.files.sumOf { it.size.toLong() })
+            Note(if (entry.folder) "${count(entry.files.size, "file")} · $size" else size)
+            if (devices.isEmpty()) return@Column
+            FlowRow(
+                Modifier.padding(top = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (entry.files.all { it.syncedTo.isEmpty() }) {
+                    Chip("Only here")
+                } else {
+                    devices.forEach { device ->
+                        val have = entry.files.count { device.id in it.syncedTo }
+                        when {
+                            have == entry.files.size -> Chip("✓ ${device.name}", palette.ok)
+                            have > 0 -> Chip("$have of ${entry.files.size} on ${device.name}", palette.warn)
+                            else -> Chip("Not on ${device.name}", palette.warn)
+                        }
+                    }
+                }
+            }
         }
     }
-    if (entries.isEmpty()) Text("Nothing here, or SyncFlow cannot read this folder.")
-    entries.take(MAX_ROWS).forEach { file ->
-        val relative = file.relativeTo(root).invariantSeparatorsPath
-        if (file.isDirectory) {
-            FileRow(model, relative, "${file.name}/") { model.open(relative) }
-        } else {
-            FileRow(model, relative, file.name)
-        }
-    }
-    Truncated(entries.size)
 }

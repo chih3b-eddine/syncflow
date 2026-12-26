@@ -1,0 +1,199 @@
+import SwiftUI
+import SyncFlowEngine
+
+/// Panels that slide up over a dimmed window.
+struct SheetHost: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            if let sheet = model.sheet {
+                Color.black.opacity(0.45)
+                    .ignoresSafeArea()
+                    .onTapGesture { model.close() }
+                    .transition(.opacity)
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Heading(title(sheet))
+                        Spacer()
+                        RoundButton(symbol: "xmark", label: "Close") { model.close() }
+                            .keyboardShortcut(.cancelAction)
+                    }
+                    SheetContent(sheet: sheet)
+                }
+                .padding(20)
+                .frame(maxWidth: 480)
+                .glass(34, fill: palette.sheet)
+                .padding(16)
+                .transition(.move(edge: .bottom))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .animation(.spring(response: 0.4, dampingFraction: 0.78), value: model.sheet)
+    }
+
+    private func title(_ sheet: Sheet) -> String {
+        switch sheet {
+        case .add: return "Add a device"
+        case .addComputer: return "Computer or phone"
+        case .showCode: return "Scan this code"
+        case .typeCode: return "Type a code"
+        case .addDrive: return "SSD or USB drive"
+        case .remove(let device): return "Remove \(device.name)?"
+        case .approve(let approval):
+            return "\(count(approval.pending.count, "deletion")) to approve"
+        case .deleted: return "Recently deleted"
+        }
+    }
+}
+
+private struct SheetContent: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.palette) private var palette
+    let sheet: Sheet
+
+    var body: some View {
+        switch sheet {
+        case .add:
+            choice("Computer or phone", "Show your code, or type theirs") {
+                model.sheet = .addComputer
+            }
+            choice("SSD or USB drive", "Plug it in and choose a folder on it") {
+                model.sheet = .addDrive
+            }
+        case .addComputer:
+            choice("Show my QR code", "Scan it with SyncFlow on your phone") { model.showCode() }
+            choice("Type a code", "Shown by SyncFlow on the other device") {
+                model.sheet = .typeCode
+            }
+        case let .showCode(link, address, code):
+            codeView(link: link, address: address, code: code)
+        case .typeCode:
+            TypeCodeView()
+        case .addDrive:
+            let volumes = model.volumes()
+            if volumes.isEmpty { Note("Plug in a drive, then open this again.") }
+            ForEach(volumes, id: \.path) { volume in
+                choice(volume.lastPathComponent, "Choose or create a folder on it") {
+                    model.addDrive(volume)
+                }
+            }
+        case .remove(let device):
+            let kind = device.kind == .drive ? "drive" : "device"
+            Note("It stops syncing with this \(kind). No files are deleted on either side.")
+            PillButton(title: "Remove \(kind)", primary: false, wide: true, color: palette.bad) {
+                model.forget(device)
+            }
+        case .approve(let approval):
+            ApproveView(approval: approval)
+        case .deleted(let files):
+            if files.isEmpty { Note("Nothing was deleted in the last 30 days.") }
+            scrolling(files.count) {
+                ForEach(files.prefix(200)) { file in
+                    ItemRow {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(file.path).lineLimit(2)
+                            Note(formatBytes(file.size))
+                        }
+                        Spacer()
+                        PillButton(title: "Restore", primary: false) { model.restore(file) }
+                    }
+                }
+            }
+        }
+    }
+
+    private func choice(_ title: String, _ help: String, action: @escaping () -> Void) -> some View {
+        ItemRow(action: action) {
+            VStack(alignment: .leading, spacing: 2) {
+                Heading(title)
+                Note(help)
+            }
+        }
+    }
+
+    private func codeView(link: String, address: String, code: String) -> some View {
+        VStack(spacing: 10) {
+            if let image = qrImage(link) {
+                // Cameras need dark on white, whatever the theme.
+                Image(nsImage: image)
+                    .interpolation(.none)
+                    .resizable()
+                    .frame(width: 220, height: 220)
+                    .padding(8)
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: 20))
+                    .accessibilityLabel("Pairing QR code")
+            }
+            Note("Or type address \(address) and code \(code)")
+            Note("Keep this open until the other device says it is paired.")
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// Long lists scroll inside the sheet; short ones keep it small.
+@ViewBuilder
+private func scrolling<Content: View>(_ rows: Int,
+                                      @ViewBuilder content: () -> Content) -> some View {
+    if rows > 5 {
+        ScrollView { VStack(spacing: 10, content: content) }.frame(height: 340)
+    } else {
+        VStack(spacing: 10, content: content)
+    }
+}
+
+private struct TypeCodeView: View {
+    @EnvironmentObject private var model: AppModel
+    @State private var address = ""
+    @State private var code = ""
+
+    var body: some View {
+        Field(placeholder: "Address, for example 192.168.1.20", text: $address)
+        Field(placeholder: "Pairing code", text: $code)
+        Note("Scanning a QR code is safer: it also proves you reached the right device.")
+        PillButton(title: "Pair", wide: true) { model.pair(address: address, code: code) }
+            .disabled(address.isEmpty || code.isEmpty)
+    }
+}
+
+private struct ApproveView: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.palette) private var palette
+    let approval: Approval
+    @State private var kept: Set<String> = []
+
+    /// Only what was shown is answered.
+    private var shown: [PendingDeletion] { Array(approval.pending.prefix(200)) }
+
+    var body: some View {
+        Note("These were deleted on one device. Nothing is removed until you confirm. "
+            + "Keep puts a file back where it was deleted.")
+        scrolling(shown.count) {
+            ForEach(shown, id: \.path) { item in
+                let keep = kept.contains(item.path)
+                ItemRow(action: {
+                    if keep { kept.remove(item.path) } else { kept.insert(item.path) }
+                }) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.path).lineLimit(2)
+                        Note(item.deletedOn == .thisDevice
+                            ? "Deleted on this Mac" : "Deleted on \(approval.deviceName)")
+                    }
+                    Spacer()
+                    Chip(keep ? "Keep" : "Delete", color: keep ? palette.ok : palette.bad)
+                }
+            }
+        }
+        if approval.pending.count > shown.count {
+            Note("The other \(approval.pending.count - shown.count) are asked about after these.")
+        }
+        PillButton(title: "Confirm and finish sync", wide: true) {
+            let decisions = Dictionary(uniqueKeysWithValues: shown.map {
+                ($0.path, kept.contains($0.path) ? Decision.keep : Decision.delete)
+            })
+            model.confirm(approval, decisions: decisions)
+        }
+        PillButton(title: "Keep all for now", primary: false, wide: true) { model.close() }
+    }
+}
