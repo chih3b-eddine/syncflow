@@ -31,7 +31,7 @@ You can also type the address and code shown under the QR code. Scanning is
 safer, because the code also proves which device you reached. Pairing works
 both ways, so either device can then start a sync.
 
-**SSD or USB drive.** Plug it in, press **+ → SSD or USB drive**, and choose or
+**SSD or USB drive.** Plug it in, press **+** at the top of Devices → **SSD or USB drive**, and choose or
 create a folder on it. Add it once on the phone and once on the Mac, choosing
 the same folder, to carry files between them on the drive.
 
@@ -59,26 +59,40 @@ but different content on each side is kept in both versions.
 
 ## The screens
 
-| Screen | Shows |
+The tabs at the bottom are:
+
+| Tab | Shows |
 |---|---|
-| Home | A card per device: connection, sync state, last sync, sync folder |
+| Devices | A card per device: connection, sync state, last sync, sync folder. **+** at the top adds one |
 | Files | Your sync folder, and which devices have each item |
-| Duplicates | Identical files, and how much space removing the extras frees |
-| Dashboard | Totals, files per device, what is missing, space by type |
-| Settings | Theme, device name, syncing options, ignored files, recently deleted |
+| Clean | Identical files, and how much space removing the extras frees |
+| Stats | A card per device: files, folders, total size, and a bar of file types |
+| Settings | Theme, device name, syncing options, ignored files, recently deleted, updates |
 
-The labels on Files and the counts on the Dashboard describe each device's last
-sync. A device may have changed since.
+The labels on Files and the cards on Stats describe each device's last sync. A
+device may have changed since.
 
-**Duplicates.** SyncFlow suggests keeping the copy with the shortest path. Tap a
-copy to change that; one copy of each file always stays. Turn on *Also remove
-on my other devices* to apply the same removal at their next sync.
+**Files.** Tap a folder to open it, and any step of the path at the top to go
+back. Search by name, **Filter** by file type or by which devices have a file,
+and **Sort** by name, type or date modified. Tap a file to preview it: pictures,
+songs and PDFs open inside the app; other files show their type.
+
+**Clean.** **Scan again** looks for duplicates anew. **Choose for all groups**
+keeps one copy of each by shortest path, newest, oldest, or outside a folder,
+or keeps everything. Then adjust any copy by tapping it, or a whole group with
+**Keep all**. One copy of each file always stays. Turn on *Also remove on my
+other devices* to apply the same removal at their next sync.
+
+**Stats.** Tap a colour in a device's bar to see the file type, the number of
+files and their size.
 
 ## Settings worth knowing
 
 - **Reachable while open** lets paired devices start a sync with this one. On
   Android this stops when you leave the app. On the Mac it continues from the
   menu bar after you close the window.
+- **Vibrate on tap** gives a short buzz when you press something (on the Mac,
+  a tap on a Force Touch trackpad).
 - **Daily SSD sync** syncs a plugged-in drive once a day. Android does it while
   charging; the Mac while SyncFlow is running.
 - **Ignored files** are patterns such as `*.tmp` or `cache/*`, separated by

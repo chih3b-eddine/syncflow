@@ -25,6 +25,8 @@ struct SettingsView: View {
             .labelsHidden()
             Note("Device name")
             Field(placeholder: "Name other devices see", text: $model.deviceName)
+            SwitchRow(title: "Vibrate on tap", help: "Felt on a Force Touch trackpad",
+                      isOn: $model.vibrate)
         }
     }
 
@@ -51,17 +53,14 @@ struct SettingsView: View {
                 Spacer()
                 Note("Kept 30 days", color: palette.accentText)
             }
-            ItemRow(action: {
-                Task {
-                    await updates.checkIfNeeded(force: true)
-                    if updates.availableUpdate == nil {
-                        model.message = "No newer version found."
-                    }
-                }
-            }) {
+            ItemRow(action: { model.lookForUpdate(updates) }) {
                 Text("Check for updates now")
                 Spacer()
-                Note("v\(SyncFlowVersion.current)")
+                if model.checkingUpdate {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Note("v\(SyncFlowVersion.current)")
+                }
             }
             if let update = updates.availableUpdate {
                 Link("Get version \(update.version)", destination: update.releaseURL)

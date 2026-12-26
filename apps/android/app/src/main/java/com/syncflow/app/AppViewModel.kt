@@ -18,7 +18,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 enum class Screen(val title: String) {
-    HOME("SyncFlow"),
+    DEVICES("Devices"),
     FILES("Files"),
     CLEAN("Duplicates"),
     STATS("Dashboard"),
@@ -39,6 +39,11 @@ sealed interface Sheet {
     data class Folder(val start: String, val drive: String? = null) : Sheet
     data class Approve(val outcome: Outcome) : Sheet
     data class Deleted(val files: List<TrashedFile>) : Sheet
+    data class Preview(val file: OverviewFile) : Sheet
+    data object Filter : Sheet
+    data object Sort : Sheet
+    /** The answer to "check now": a newer [update], none, or a [failed] check. */
+    data class Checked(val update: Update?, val failed: Boolean) : Sheet
 }
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -46,7 +51,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val stateDir = app.filesDir.path
     private val server = PhoneServer(app)
 
-    var screen by mutableStateOf(Screen.HOME)
+    var screen by mutableStateOf(Screen.DEVICES)
+        private set
+    var fileView by mutableStateOf(FileView())
+    var scanning by mutableStateOf(false)
+        private set
+    /** When the folder was last read, for the Duplicates screen. */
+    var scannedAt by mutableStateOf(0L)
+        private set
+    var checking by mutableStateOf(false)
+        private set
     var sheet by mutableStateOf<Sheet?>(null)
         private set
     var message by mutableStateOf("")
@@ -75,6 +89,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var checkUpdates by mutableStateOf(preferences.checkUpdates)
         private set
     var ignored by mutableStateOf(preferences.ignored)
+        private set
+    var vibrate by mutableStateOf(preferences.vibrate)
         private set
 
     val version: String =
@@ -111,6 +127,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun onHidden() {
         visible = false
         server.stop()
+        // A song must not keep playing unseen.
+        if (sheet is Sheet.Preview) close()
     }
 
     override fun onCleared() = server.stop()
@@ -137,15 +155,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 withContext(Dispatchers.IO) { folderOverview(folder, stateDir) }
             }.onFailure { message = it.message.orEmpty() }.getOrNull() ?: return@launch
             overview = seen
+            scannedAt = System.currentTimeMillis()
             checkConnections(seen.devices)
         }
     }
 
-    private var checking = false
+    /** "Scan again": re-reads the folder, showing that it did. */
+    fun rescan() {
+        if (scanning) return
+        scanning = true
+        viewModelScope.launch {
+            refresh()
+            delay(900)
+            scanning = false
+        }
+    }
+
+    fun show(next: Screen) {
+        // A message belongs to the screen it appeared on.
+        if (next != screen) message = ""
+        screen = next
+    }
+
+    private var probing = false
 
     private fun checkConnections(devices: List<DeviceSummary>) {
-        if (checking) return
-        checking = true
+        if (probing) return
+        probing = true
         viewModelScope.launch {
             val online = withContext(Dispatchers.IO) {
                 devices.filter {
@@ -157,7 +193,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }.map { it.id }.toSet()
             }
             connected = online
-            checking = false
+            probing = false
         }
     }
 
@@ -301,6 +337,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         close()
         folder = path
         preferences.folder = path
+        fileView = FileView()
         overview = null
         restartServer()
         refresh()
@@ -364,21 +401,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         preferences.checkUpdates = value
     }
 
+    fun updateVibrate(value: Boolean) {
+        vibrate = value
+        preferences.vibrate = value
+    }
+
     fun updateIgnored(text: String) {
         ignored = text
         preferences.ignored = text
     }
 
+    /** The daily check says nothing; "check now" answers in a popup. */
     fun lookForUpdate(quiet: Boolean = false) {
-        var found: Update? = null
+        if (checking) return
+        if (!quiet) checking = true
         viewModelScope.launch {
-            runCatching { found = withContext(Dispatchers.IO) { findUpdate(version) } }
-                .onSuccess {
-                    preferences.lastUpdateCheck = System.currentTimeMillis()
-                    update = found
-                    if (found == null && !quiet) message = "SyncFlow is up to date."
-                }
-                .onFailure { if (!quiet) message = "Could not check for updates." }
+            // Long enough for the spinner to be seen.
+            if (!quiet) delay(700)
+            var found: Update? = null
+            val failed = runCatching { found = withContext(Dispatchers.IO) { findUpdate(version) } }.isFailure
+            if (!failed) {
+                preferences.lastUpdateCheck = System.currentTimeMillis()
+                update = found
+            }
+            if (!quiet) {
+                checking = false
+                if (sheet == null) open(Sheet.Checked(found, failed))
+            }
         }
     }
 }

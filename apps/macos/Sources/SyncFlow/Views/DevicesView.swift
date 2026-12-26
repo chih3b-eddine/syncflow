@@ -10,7 +10,7 @@ struct ScreenScroll<Content: View>: View {
             VStack(spacing: 16, content: content)
                 .padding(.horizontal, 24)
                 .padding(.top, 8)
-                .padding(.bottom, 110)
+                .padding(.bottom, 130)
         }
     }
 }
@@ -23,7 +23,7 @@ func deviceSymbol(_ device: DeviceSummary) -> String {
     return device.platform == "android" ? "iphone" : "laptopcomputer"
 }
 
-struct HomeView: View {
+struct DevicesView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.palette) private var palette
 
@@ -37,8 +37,8 @@ struct HomeView: View {
                 if model.overview?.devices.isEmpty == true {
                     GlassCard(index: 1) {
                         Heading("Add your first device")
-                        Note("Press + to pair your phone, or to add an SSD. Everything in your "
-                            + "sync folder is then kept the same on both.")
+                        Note("Press + at the top to pair your phone, or to add an SSD. Everything in "
+                            + "your sync folder is then kept the same on both.")
                     }
                 }
             }

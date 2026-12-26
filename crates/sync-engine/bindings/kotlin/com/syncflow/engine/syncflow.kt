@@ -4021,6 +4021,44 @@ public object FfiConverterTypeDevice: FfiConverterRustBuffer<Device> {
 
 
 
+data class DeviceFile (
+    var `path`: kotlin.String
+    , 
+    var `size`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDeviceFile: FfiConverterRustBuffer<DeviceFile> {
+    override fun read(buf: ByteBuffer): DeviceFile {
+        return DeviceFile(
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DeviceFile) = (
+            FfiConverterString.allocationSize(value.`path`) +
+            FfiConverterULong.allocationSize(value.`size`)
+    )
+
+    override fun write(value: DeviceFile, buf: ByteBuffer) {
+            FfiConverterString.write(value.`path`, buf)
+            FfiConverterULong.write(value.`size`, buf)
+    }
+}
+
+
+
 data class DeviceSummary (
     var `id`: kotlin.String
     , 
@@ -4051,6 +4089,11 @@ data class DeviceSummary (
      * Changes made here that it does not have yet.
      */
     var `waiting`: kotlin.ULong
+    , 
+    /**
+     * The files it held after the last sync.
+     */
+    var `contents`: List<DeviceFile>
     
 ){
     
@@ -4076,6 +4119,7 @@ public object FfiConverterTypeDeviceSummary: FfiConverterRustBuffer<DeviceSummar
             FfiConverterULong.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterULong.read(buf),
+            FfiConverterSequenceTypeDeviceFile.read(buf),
         )
     }
 
@@ -4088,7 +4132,8 @@ public object FfiConverterTypeDeviceSummary: FfiConverterRustBuffer<DeviceSummar
             FfiConverterString.allocationSize(value.`syncedAt`) +
             FfiConverterULong.allocationSize(value.`sharedFiles`) +
             FfiConverterULong.allocationSize(value.`sharedBytes`) +
-            FfiConverterULong.allocationSize(value.`waiting`)
+            FfiConverterULong.allocationSize(value.`waiting`) +
+            FfiConverterSequenceTypeDeviceFile.allocationSize(value.`contents`)
     )
 
     override fun write(value: DeviceSummary, buf: ByteBuffer) {
@@ -4101,6 +4146,7 @@ public object FfiConverterTypeDeviceSummary: FfiConverterRustBuffer<DeviceSummar
             FfiConverterULong.write(value.`sharedFiles`, buf)
             FfiConverterULong.write(value.`sharedBytes`, buf)
             FfiConverterULong.write(value.`waiting`, buf)
+            FfiConverterSequenceTypeDeviceFile.write(value.`contents`, buf)
     }
 }
 
@@ -7393,6 +7439,34 @@ public object FfiConverterSequenceTypeDevice: FfiConverterRustBuffer<List<Device
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeDevice.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeDeviceFile: FfiConverterRustBuffer<List<DeviceFile>> {
+    override fun read(buf: ByteBuffer): List<DeviceFile> {
+        val len = buf.getInt()
+        return List<DeviceFile>(len) {
+            FfiConverterTypeDeviceFile.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<DeviceFile>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeDeviceFile.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<DeviceFile>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeDeviceFile.write(it, buf)
         }
     }
 }

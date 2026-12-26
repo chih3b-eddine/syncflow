@@ -4,24 +4,26 @@ import SyncFlowEngine
 struct FilesView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.palette) private var palette
-    @State private var directory = ""
-    @State private var query = ""
 
     var body: some View {
-        let listed = entries(model.overview?.files ?? [], in: directory, matching: query)
+        let view = model.fileView
+        let listed = entries(model.overview?.files ?? [], view)
+        let filters = (view.fileExtension.isEmpty ? 0 : 1) + (view.device == nil ? 0 : 1)
+
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
-                Field(placeholder: "Search in your sync folder", text: $query)
-                if directory.isEmpty {
-                    Note("Sync folder")
-                } else {
-                    ItemRow(action: up) {
-                        Note("‹  Sync folder › "
-                            + directory.split(separator: "/").joined(separator: " › "))
-                    }
+                PathBar(root: (model.folder as NSString).lastPathComponent,
+                        directory: view.directory, open: open)
+                Field(placeholder: "Search by name", text: $model.fileView.query)
+                HStack(spacing: 8) {
+                    ToolChip(title: filters == 0 ? "Filter" : "Filtered (\(filters))",
+                             selected: filters > 0,
+                             symbol: "line.3.horizontal.decrease") { model.sheet = .filter }
+                    ToolChip(title: "Sort: \(view.sort.rawValue)",
+                             symbol: "arrow.up.arrow.down") { model.sheet = .sort }
                 }
                 if model.overview != nil && listed.isEmpty {
-                    Note(query.isEmpty ? "This folder is empty." : "Nothing matches.")
+                    Note(view.filtering ? "Nothing matches." : "This folder is empty.")
                 }
                 ForEach(listed) { entry in
                     row(entry)
@@ -29,28 +31,53 @@ struct FilesView: View {
             }
             .padding(.horizontal, 24)
             .padding(.top, 8)
-            .padding(.bottom, 110)
+            .padding(.bottom, 130)
         }
-        // A different sync folder has different subfolders.
-        .onChange(of: model.folder) { _ in directory = "" }
     }
 
-    private func up() {
-        directory = (directory as NSString).deletingLastPathComponent
+    private func open(_ directory: String) {
+        model.fileView = FileView(directory: directory, sort: model.fileView.sort)
     }
 
     private func row(_ entry: Entry) -> some View {
-        ItemRow(action: entry.isFolder ? { directory = entry.path } : nil) {
-            IconTile(symbol: entry.isFolder ? "folder" : "doc")
+        ItemRow(action: {
+            if entry.isFolder {
+                open(entry.path)
+            } else if let file = entry.files.first {
+                model.sheet = .preview(file)
+            }
+        }, folder: entry.isFolder) {
+            if entry.isFolder {
+                Image(systemName: "folder.fill")
+                    .font(.system(size: 19))
+                    .foregroundColor(.white)
+                    .frame(width: 46, height: 46)
+                    .background(Brand.button, in: RoundedRectangle(cornerRadius: 16,
+                                                                   style: .continuous))
+            } else {
+                IconTile(symbol: symbol(entry.name))
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.name).lineLimit(1)
-                Note(entry.isFolder
-                    ? "\(count(entry.files.count, "file")) · \(formatBytes(entry.size))"
-                    : formatBytes(entry.size))
+                Note(detail(entry))
             }
             Spacer()
             tags(entry)
         }
+    }
+
+    private func symbol(_ name: String) -> String {
+        switch Category.of(name) {
+        case .photos: return "photo"
+        case .music: return "music.note"
+        case .videos: return "film"
+        default: return "doc"
+        }
+    }
+
+    private func detail(_ entry: Entry) -> String {
+        let rest = "\(formatBytes(entry.size)) · \(day(entry.modified))"
+        return entry.isFolder ? "\(count(entry.files.count, "file")) · \(rest)" : rest
     }
 
     @ViewBuilder
@@ -76,5 +103,37 @@ struct FilesView: View {
             return Chip("\(have) of \(entry.files.count) on \(device.name)", color: palette.warn)
         }
         return Chip("Not on \(device.name)", color: palette.warn)
+    }
+}
+
+/// Where you are; every step can be clicked. No background, to set it apart.
+private struct PathBar: View {
+    @Environment(\.palette) var palette
+    let root: String
+    let directory: String
+    let open: (String) -> Void
+
+    var body: some View {
+        let parts = directory.split(separator: "/").map(String.init)
+        let names = [root] + parts
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 2) {
+                ForEach(Array(names.enumerated()), id: \.offset) { index, name in
+                    if index > 0 { Note("›") }
+                    Button {
+                        open(parts.prefix(index).joined(separator: "/"))
+                    } label: {
+                        Text(name)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(index == parts.count
+                                ? palette.text : palette.accentText)
+                            .lineLimit(1)
+                            .padding(.horizontal, 6)
+                            .frame(minHeight: 28)
+                    }
+                    .buttonStyle(Bounce(corner: 10))
+                }
+            }
+        }
     }
 }

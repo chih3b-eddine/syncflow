@@ -4,73 +4,99 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.background
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.syncflow.engine.DeviceSummary
-import com.syncflow.engine.OverviewFile
+import java.io.File
 
-/** A file or folder as listed, with where it has been synced. */
-private data class Entry(
-    val name: String,
-    val path: String,
-    val folder: Boolean,
-    val files: List<OverviewFile>,
-)
-
-private fun entries(files: List<OverviewFile>, directory: String, query: String): List<Entry> {
-    if (query.isNotBlank()) {
-        return files
-            .filter { it.path.substringAfterLast('/').contains(query.trim(), ignoreCase = true) }
-            .map { Entry(it.path.substringAfterLast('/'), it.path, false, listOf(it)) }
-    }
-    val prefix = if (directory.isEmpty()) "" else "$directory/"
-    return files
-        .filter { it.path.startsWith(prefix) }
-        .groupBy { it.path.removePrefix(prefix).substringBefore('/') }
-        .map { (name, inside) ->
-            val path = prefix + name
-            Entry(name, path, inside.first().path != path, inside)
-        }
-        .sortedWith(compareBy({ !it.folder }, { it.name.lowercase() }))
-}
-
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FilesScreen(model: AppViewModel, withAccess: Access) {
-    var directory by remember { mutableStateOf("") }
-    var query by remember { mutableStateOf("") }
-    BackHandler(enabled = directory.isNotEmpty()) { directory = directory.substringBeforeLast('/', "") }
+    val view = model.fileView
+    fun goTo(directory: String) {
+        model.fileView = view.copy(directory = directory, query = "", extension = "", device = null)
+    }
+    BackHandler(enabled = view.directory.isNotEmpty()) { goTo(view.directory.substringBeforeLast('/', "")) }
 
     val overview = model.overview
-    val listed = remember(overview, directory, query) {
-        entries(overview?.files.orEmpty(), directory, query)
-    }
+    val listed = remember(overview, view) { entries(overview?.files.orEmpty(), view) }
+    val filters = listOf(view.extension.isNotEmpty(), view.device != null).count { it }
     LazyColumn(
         Modifier.fillMaxSize().navigationBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 130.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item { NeedsAccess(withAccess, model) }
-        item { Field(query, "Search in your sync folder") { query = it } }
+        item { PathBar(File(model.folder).name, view.directory, ::goTo) }
+        item { Field(view.query, "Search by name") { model.fileView = view.copy(query = it) } }
         item {
-            val crumbs = listOf("Sync folder") + directory.split('/').filter(String::isNotEmpty)
-            if (directory.isEmpty()) {
-                Note(crumbs.first())
-            } else {
-                ItemRow(onClick = { directory = directory.substringBeforeLast('/', "") }) {
-                    Note("‹  " + crumbs.joinToString(" › "))
-                }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ToolChip(
+                    if (filters == 0) "Filter" else "Filtered ($filters)",
+                    selected = filters > 0,
+                    icon = Glyphs.filter,
+                ) { model.open(Sheet.Filter) }
+                ToolChip("Sort: ${view.sort.label}", icon = Glyphs.sort) { model.open(Sheet.Sort) }
             }
         }
         if (overview != null && listed.isEmpty()) {
-            item { Note(if (query.isBlank()) "This folder is empty." else "Nothing matches.") }
+            item { Note(if (view.filtering) "Nothing matches." else "This folder is empty.") }
         }
         items(listed, key = { it.path }) { entry ->
             EntryRow(entry, overview?.devices.orEmpty()) {
-                if (entry.folder) directory = entry.path
+                if (entry.folder) {
+                    goTo(entry.path)
+                } else {
+                    withAccess { model.open(Sheet.Preview(entry.files.first())) }
+                }
             }
         }
+    }
+}
+
+/** Where you are; every step can be tapped. No background, to set it apart. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PathBar(root: String, directory: String, goTo: (String) -> Unit) {
+    val palette = LocalPalette.current
+    val parts = directory.split('/').filter(String::isNotEmpty)
+    FlowRow(Modifier.fillMaxWidth()) {
+        (listOf(root) + parts).forEachIndexed { index, name ->
+            val current = index == parts.size
+            if (index > 0) Note("›", Modifier.align(Alignment.CenterVertically))
+            Box(
+                Modifier
+                    .heightIn(min = 36.dp)
+                    .bounce(corner = 10.dp) { goTo(parts.take(index).joinToString("/")) }
+                    .padding(horizontal = 6.dp),
+                Alignment.Center,
+            ) {
+                Label(
+                    name,
+                    size = 13.sp,
+                    weight = FontWeight.SemiBold,
+                    color = if (current) palette.text else palette.accentText,
+                    lines = 1,
+                )
+            }
+        }
+    }
+}
+
+private fun icon(entry: Entry) = when {
+    entry.folder -> Glyphs.folder
+    else -> when (Category.of(entry.name)) {
+        Category.PHOTOS -> Glyphs.image
+        Category.MUSIC -> Glyphs.music
+        else -> Glyphs.file
     }
 }
 
@@ -78,12 +104,19 @@ fun FilesScreen(model: AppViewModel, withAccess: Access) {
 @Composable
 private fun EntryRow(entry: Entry, devices: List<DeviceSummary>, onOpen: () -> Unit) {
     val palette = LocalPalette.current
-    ItemRow(if (entry.folder) onOpen else null) {
-        IconTile(if (entry.folder) Glyphs.folder else Glyphs.file)
+    ItemRow(onOpen, folder = entry.folder) {
+        if (entry.folder) {
+            Box(Modifier.size(46.dp).clip(RoundedCornerShape(16.dp)).background(ButtonBrush), Alignment.Center) {
+                Symbol(Glyphs.folder, color = Color.White)
+            }
+        } else {
+            IconTile(icon(entry))
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Label(entry.name)
             val size = formatBytes(entry.files.sumOf { it.size.toLong() })
-            Note(if (entry.folder) "${count(entry.files.size, "file")} · $size" else size)
+            val date = day(entry.files.maxOf { it.mtime })
+            Note(if (entry.folder) "${count(entry.files.size, "file")} · $size · $date" else "$size · $date")
             if (devices.isEmpty()) return@Column
             FlowRow(
                 Modifier.padding(top = 2.dp),
@@ -104,5 +137,6 @@ private fun EntryRow(entry: Entry, devices: List<DeviceSummary>, onOpen: () -> U
                 }
             }
         }
+        if (entry.folder) Label("›", color = palette.accentText, size = 18.sp)
     }
 }

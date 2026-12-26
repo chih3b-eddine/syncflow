@@ -6,7 +6,8 @@ struct Preferences {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        defaults.register(defaults: ["reachable": true, "theme": ThemeChoice.system.rawValue])
+        defaults.register(defaults: ["reachable": true, "vibrate": true,
+                                     "theme": ThemeChoice.system.rawValue])
     }
 
     var folder: String {
@@ -36,6 +37,12 @@ struct Preferences {
     var dailyDriveSync: Bool {
         get { defaults.bool(forKey: "dailyDriveSync") }
         nonmutating set { defaults.set(newValue, forKey: "dailyDriveSync") }
+    }
+
+    /// A tap on the trackpad when something is pressed.
+    var vibrate: Bool {
+        get { defaults.bool(forKey: "vibrate") }
+        nonmutating set { defaults.set(newValue, forKey: "vibrate") }
     }
 
     /// Glob patterns separated by commas.

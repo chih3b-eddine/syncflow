@@ -19,7 +19,7 @@ fun ScreenColumn(content: @Composable ColumnScope.() -> Unit) {
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 130.dp)
             .navigationBarsPadding(),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         content = content,
@@ -33,7 +33,7 @@ fun platformIcon(device: DeviceSummary) = when {
 }
 
 @Composable
-fun HomeScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
+fun DevicesScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
     val palette = LocalPalette.current
     NeedsAccess(withAccess, model)
     val overview = model.overview
@@ -63,7 +63,7 @@ fun HomeScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
     if (overview != null && overview.devices.isEmpty()) {
         GlassCard(1) {
             Heading("Add your first device")
-            Note("Tap + to pair your Mac, or to add an SSD. Everything in your sync folder is then kept the same on both.")
+            Note("Tap + at the top to pair your Mac, or to add an SSD. Everything in your sync folder is then kept the same on both.")
         }
     }
 }

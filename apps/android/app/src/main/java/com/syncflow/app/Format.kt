@@ -37,15 +37,7 @@ fun ago(timestamp: String, now: Instant = Instant.now()): String {
     }
 }
 
-private val KINDS = listOf(
-    "Videos" to setOf("mp4", "mov", "mkv", "avi", "webm", "m4v", "3gp"),
-    "Photos" to setOf("jpg", "jpeg", "png", "heic", "heif", "gif", "webp", "raw", "dng"),
-    "Documents" to setOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md", "csv", "pages", "key", "numbers"),
-)
-
-val CATEGORIES = KINDS.map { it.first } + "Other"
-
-fun category(path: String): String {
-    val extension = path.substringAfterLast('.', "").lowercase()
-    return KINDS.firstOrNull { extension in it.second }?.first ?: "Other"
-}
+/** A file's modification day, from seconds since 1970. */
+fun day(seconds: Double): String =
+    DateTimeFormatter.ofPattern("d MMM yyyy")
+        .format(Instant.ofEpochSecond(seconds.toLong()).atZone(ZoneId.systemDefault()))

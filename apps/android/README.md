@@ -12,8 +12,10 @@ All in `app/src/main/java/com/syncflow/app/`:
 
 | File | Holds |
 |---|---|
-| `MainActivity.kt`, `AppShell.kt` | Entry point, header, bottom dock |
-| `*Screen.kt`, `Sheets.kt`, `FolderPicker.kt` | Home, Files, Duplicates, Dashboard, Settings, panels |
+| `MainActivity.kt`, `AppShell.kt` | Entry point, header, bottom tabs |
+| `*Screen.kt`, `Sheets.kt`, `FolderPicker.kt` | Devices, Files, Duplicates, Dashboard, Settings, panels |
+| `Listing.kt` | Filters, sorting, file types and duplicate rules |
+| `Preview.kt` | Picture, song and PDF previews |
 | `Theme.kt`, `Widgets.kt`, `Icons.kt`, `Format.kt` | Look, shared controls, text formatting |
 | `AppViewModel.kt` | UI state and actions |
 | `SyncWorker.kt` | Foreground sync jobs and the daily drive sync |

@@ -40,8 +40,8 @@ val DarkPalette = Palette(
     sheet = Color(0xF01E1F24),
     line = Color(0x29FFFFFF),
     shine = Color(0x38FFFFFF),
-    accent = Color(0xFF4F7DFF),
-    accentText = Color(0xFF9DB7FF),
+    accent = Color(0xFF8A3FA6),
+    accentText = Color(0xFFCFA9FF),
     ok = Color(0xFF4BE0A8),
     warn = Color(0xFFFFC266),
     bad = Color(0xFFFF8F8F),
@@ -57,8 +57,8 @@ val LightPalette = Palette(
     sheet = Color(0xF5FFFFFF),
     line = Color(0x1F141E46),
     shine = Color(0xF2FFFFFF),
-    accent = Color(0xFF2F5BE8),
-    accentText = Color(0xFF1F47C4),
+    accent = Color(0xFF8A3FA6),
+    accentText = Color(0xFF76298F),
     ok = Color(0xFF08734F),
     warn = Color(0xFF8A5200),
     bad = Color(0xFFB3242C),
@@ -66,6 +66,12 @@ val LightPalette = Palette(
 )
 
 val LocalPalette = staticCompositionLocalOf { DarkPalette }
+
+/** The icon's blue, purple and pink, deep enough for white text on top. */
+val ButtonBrush = Brush.linearGradient(listOf(Color(0xFF1F6FA8), Color(0xFF8A3FA6), Color(0xFFC41D5F)))
+
+/** The same colours at full strength, for bars and highlights. */
+val BrightBrush = Brush.linearGradient(listOf(Color(0xFF4FA8E0), Color(0xFF9B50B5), Color(0xFFF0307A)))
 
 @Composable
 fun SyncFlowTheme(choice: ThemeChoice, content: @Composable () -> Unit) {

@@ -343,6 +343,13 @@ fn overview_duplicates_and_trash() {
     assert_eq!(seen.devices.len(), 1);
     assert_eq!(seen.devices[0].shared_files, 2);
     assert_eq!(seen.files[0].synced_to, std::slice::from_ref(&added.id));
+    // What the drive held, for its dashboard card.
+    let held: Vec<_> = seen.devices[0]
+        .contents
+        .iter()
+        .map(|f| (f.path.as_str(), f.size))
+        .collect();
+    assert_eq!(held, [("copies/report.pdf", 10), ("docs/report.pdf", 10)]);
 
     let both = ["docs/report.pdf", "copies/report.pdf"].map(String::from);
     assert!(remove_duplicates(&a.root, &a.state, &both, &[]).is_err());

@@ -52,7 +52,7 @@ verification pending · ⏳ decision needed (plan §19)
 | GitHub releases + auto-update | 🟡 | `VERSION` 0.2.0 single source of truth, `release.yml` (tag-triggered, dry-run dispatch) publishing the macOS arm64 app (unsigned) + `python-macos-arm64` CLI tarball (bundles the native library) + `SHA256SUMS`; packaging verified locally, Python `check-update`/`update` stages the platform-matching tarball + update check in both apps; workflow not yet run, builds unsigned (signing needs certs) |
 | UniFFI bindings for Kotlin/Swift/Python | 🟡 | `crates/sync-engine/src/ffi.rs` + generated bindings checked in under `crates/sync-engine/bindings/`; Python CLI, macOS and Android apps consume theirs |
 | One sync folder per device (two-way, deletions approved, encrypted) | ✅ | Rust `folder.rs`, `folder_net.rs`, `home.rs`; tested between folders and over localhost |
-| Android app (`apps/android/`) | 🟡 | Home, Files, Duplicates, Dashboard and Settings around the sync folder; built by CI, not device-tested |
+| Android app (`apps/android/`) | 🟡 | Devices, Files, Duplicates, Dashboard and Settings around the sync folder; built by CI, not device-tested |
 | macOS app (`apps/macos/`) | 🟡 | The same screens in SwiftUI, plus a menu-bar item; compiled by CI, not device-tested |
 | Direct S25 ↔ SSD USB, SSD filesystem, background backup | ⏳ | Needs the actual S25, Mac and SSD (plan §19–§20) |
 | Signed/notarized releases, app-store distribution | ⏳ | Unsigned GitHub releases automated; signing/notarization needs Developer ID certs (Phase 6) |
