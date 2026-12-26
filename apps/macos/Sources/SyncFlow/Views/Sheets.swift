@@ -23,7 +23,7 @@ struct SheetHost: View {
                     SheetContent(sheet: sheet)
                 }
                 .padding(20)
-                .frame(maxWidth: 480)
+                .frame(maxWidth: isPreview(sheet) ? 640 : 480)
                 .glass(34, fill: palette.sheet)
                 .padding(16)
                 .transition(.move(edge: .bottom))
@@ -31,6 +31,11 @@ struct SheetHost: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .animation(.spring(response: 0.4, dampingFraction: 0.78), value: model.sheet)
+    }
+
+    private func isPreview(_ sheet: Sheet) -> Bool {
+        if case .preview = sheet { return true }
+        return false
     }
 
     private func title(_ sheet: Sheet) -> String {
@@ -44,6 +49,10 @@ struct SheetHost: View {
         case .approve(let approval):
             return "\(count(approval.pending.count, "deletion")) to approve"
         case .deleted: return "Recently deleted"
+        case .preview(let file): return (file.path as NSString).lastPathComponent
+        case .filter: return "Filter"
+        case .sort: return "Sort by"
+        case .checked: return "Updates"
         }
     }
 }
@@ -55,6 +64,26 @@ private struct SheetContent: View {
 
     var body: some View {
         switch sheet {
+        case .preview(let file):
+            FilePreview(url: model.location(of: file.path), file: file)
+                .id(file.path)
+        case .filter:
+            FilterSheet()
+        case .sort:
+            ForEach(SortBy.allCases, id: \.self) { sort in
+                ItemRow(action: {
+                    model.fileView.sort = sort
+                    model.close()
+                }) {
+                    Text(sort.help)
+                    Spacer()
+                    if model.fileView.sort == sort {
+                        Image(systemName: "checkmark").foregroundColor(palette.accentText)
+                    }
+                }
+            }
+        case let .checked(update, failed):
+            checked(update, failed: failed)
         case .add:
             choice("Computer or phone", "Show your code, or type theirs") {
                 model.sheet = .addComputer
@@ -102,6 +131,32 @@ private struct SheetContent: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private func checked(_ update: AvailableUpdate?, failed: Bool) -> some View {
+        VStack(spacing: 10) {
+            Image(nsImage: Logo.image)
+                .resizable()
+                .frame(width: 84, height: 84)
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .accessibilityHidden(true)
+            if failed {
+                Heading("Could not check for updates")
+                Note("Check your connection and try again.")
+            } else if let update {
+                Heading("Version \(update.version) is available")
+            } else {
+                Heading("SyncFlow is up to date")
+                Note("You have version \(SyncFlowVersion.current).")
+            }
+        }
+        .frame(maxWidth: .infinity)
+        if let update, !failed {
+            Link("Get version \(update.version)", destination: update.releaseURL)
+                .foregroundColor(palette.accentText)
+        }
+        PillButton(title: update == nil || failed ? "OK" : "Later", wide: true) { model.close() }
     }
 
     private func choice(_ title: String, _ help: String, action: @escaping () -> Void) -> some View {
@@ -195,5 +250,54 @@ private struct ApproveView: View {
             model.confirm(approval, decisions: decisions)
         }
         PillButton(title: "Keep all for now", primary: false, wide: true) { model.close() }
+    }
+}
+
+private struct FilterSheet: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        let files = model.overview?.files ?? []
+        let devices = model.overview?.devices ?? []
+        let matching = entries(files, model.fileView).count
+
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Note("File type")
+                FlowLayout {
+                    ForEach(Array(extensions(files).prefix(30)), id: \.self) { name in
+                        let on = model.fileView.fileExtension == name
+                        ToolChip(title: ".\(name)", selected: on) {
+                            model.fileView.fileExtension = on ? "" : name
+                        }
+                    }
+                }
+                if !devices.isEmpty {
+                    Note("Synced devices")
+                    FlowLayout {
+                        ForEach(devices) { device in
+                            chip("On \(device.name)", .on(device.id))
+                            chip("Not on \(device.name)", .notOn(device.id))
+                        }
+                        chip("Only here", .onlyHere)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(2)
+        }
+        .frame(maxHeight: 300)
+        PillButton(title: "Show \(count(matching, "result"))", wide: true) { model.close() }
+        PillButton(title: "Clear filters", primary: false, wide: true) {
+            model.fileView = FileView(directory: model.fileView.directory,
+                                      sort: model.fileView.sort)
+        }
+    }
+
+    private func chip(_ title: String, _ filter: DeviceFilter) -> ToolChip {
+        let on = model.fileView.device == filter
+        return ToolChip(title: title, selected: on) {
+            model.fileView.device = on ? nil : filter
+        }
     }
 }

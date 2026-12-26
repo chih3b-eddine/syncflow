@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 
 @Composable
 fun SettingsScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
@@ -28,6 +29,7 @@ fun SettingsScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
         Toggle("Wi-Fi only", "Never use mobile data", model.wifiOnly, model::updateWifiOnly)
         Toggle("Daily SSD sync", "While charging, if plugged in", model.dailyDriveSync, model::updateDaily)
         Toggle("Check for updates", "Once a day", model.checkUpdates, model::updateCheckUpdates)
+        Toggle("Vibrate on tap", "A short buzz when you press something", model.vibrate, model::updateVibrate)
         Fact("Encryption", "Set up by the pairing code", "Always on")
         Fact("Deletions", "You approve them at each sync", "Always ask")
     }
@@ -42,6 +44,7 @@ fun SettingsScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
         }
         ItemRow(onClick = { model.lookForUpdate() }) {
             Label("Check for updates now", Modifier.weight(1f))
+            if (model.checking) Symbol(Glyphs.spinner, Modifier.spin(), 18.dp, palette.accentText)
             Note("v${model.version}")
         }
         model.update?.let { update ->

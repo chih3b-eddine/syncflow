@@ -16,17 +16,33 @@ final class FolderSyncTests: XCTestCase {
         return url
     }
 
-    private func file(_ path: String, _ hash: String, size: UInt64 = 1) -> OverviewFile {
-        OverviewFile(path: path, size: size, mtime: 0, hash: hash, syncedTo: [])
+    private func file(_ path: String, _ hash: String, size: UInt64 = 1, mtime: Double = 0,
+                      syncedTo: [String] = []) -> OverviewFile {
+        OverviewFile(path: path, size: size, mtime: mtime, hash: hash, syncedTo: syncedTo)
     }
 
     func testListingGroupsFoldersFirst() {
         let files = [file("b.txt", "1"), file("docs/a.txt", "2"), file("docs/sub/c.txt", "3")]
-        let top = entries(files, in: "", matching: "")
+        let top = entries(files, FileView())
         XCTAssertEqual(top.map(\.name), ["docs", "b.txt"])
         XCTAssertEqual(top.first?.files.count, 2)
-        XCTAssertEqual(entries(files, in: "docs", matching: "").map(\.name), ["sub", "a.txt"])
-        XCTAssertEqual(entries(files, in: "", matching: "C.T").map(\.path), ["docs/sub/c.txt"])
+        XCTAssertEqual(entries(files, FileView(directory: "docs")).map(\.name), ["sub", "a.txt"])
+        XCTAssertEqual(entries(files, FileView(query: "C.T")).map(\.path), ["docs/sub/c.txt"])
+    }
+
+    func testListingFiltersAndSorts() {
+        let files = [file("a.txt", "1", mtime: 1), file("b.mp3", "2", mtime: 2),
+                     file("c.txt", "3", mtime: 3, syncedTo: ["ssd"])]
+        XCTAssertEqual(entries(files, FileView(fileExtension: "txt")).map(\.name),
+                       ["a.txt", "c.txt"])
+        XCTAssertEqual(entries(files, FileView(device: .on("ssd"))).map(\.name), ["c.txt"])
+        XCTAssertEqual(entries(files, FileView(device: .notOn("ssd"))).map(\.name),
+                       ["a.txt", "b.mp3"])
+        XCTAssertEqual(entries(files, FileView(sort: .type)).map(\.name),
+                       ["b.mp3", "a.txt", "c.txt"])
+        XCTAssertEqual(entries(files, FileView(sort: .date)).map(\.name),
+                       ["c.txt", "b.mp3", "a.txt"])
+        XCTAssertEqual(extensions(files), ["txt", "mp3"])
     }
 
     func testDuplicatesSuggestTheShortestPath() {
@@ -35,6 +51,17 @@ final class FolderSyncTests: XCTestCase {
         let groups = duplicateGroups(files)
         XCTAssertEqual(groups.count, 1)
         XCTAssertEqual(groups.first?.map(\.path), ["a.txt", "copies/a.txt"])
+    }
+
+    func testKeepRulesAlwaysKeepOneCopy() {
+        let groups = duplicateGroups([file("a.txt", "same", mtime: 1),
+                                      file("copies/a.txt", "same", mtime: 2)])
+        XCTAssertEqual(removals(groups, .shortest), ["copies/a.txt"])
+        XCTAssertEqual(removals(groups, .newest), ["a.txt"])
+        XCTAssertEqual(removals(groups, .oldest), ["copies/a.txt"])
+        XCTAssertEqual(removals(groups, .outside("copies")), ["copies/a.txt"])
+        XCTAssertEqual(removals(groups, .everything), [])
+        XCTAssertEqual(duplicateFolders(groups), ["copies"])
     }
 
     func testSyncWithDriveThroughTheEngine() throws {

@@ -8,7 +8,7 @@ let serverPort: UInt16 = 49320
 private let discoveryPort: UInt16 = 49321
 
 enum Screen: String, CaseIterable {
-    case home = "SyncFlow"
+    case devices = "Devices"
     case files = "Files"
     case clean = "Duplicates"
     case stats = "Dashboard"
@@ -31,6 +31,10 @@ enum Sheet: Equatable {
     case remove(DeviceSummary)
     case approve(Approval)
     case deleted([TrashedFile])
+    case preview(OverviewFile)
+    case filter
+    case sort
+    case checked(AvailableUpdate?, failed: Bool)
 }
 
 /// The sync running right now. `progress` is nil while folders are compared.
@@ -73,13 +77,16 @@ final class AppModel: ObservableObject {
     private let preferences: Preferences
     private let stateDirectory: String
 
-    @Published var screen = Screen.home
+    @Published var screen = Screen.devices
     @Published var sheet: Sheet?
     @Published var message = ""
     @Published private(set) var overview: Overview?
     /// Ids of devices that answered, and drives that are plugged in.
     @Published private(set) var connected: Set<String> = []
     @Published private(set) var running: RunState?
+    @Published var fileView = FileView()
+    @Published private(set) var scanning = false
+    @Published private(set) var checkingUpdate = false
 
     @Published private(set) var folder: String
     @Published var theme: ThemeChoice {
@@ -96,6 +103,9 @@ final class AppModel: ObservableObject {
     }
     @Published var dailyDriveSync: Bool {
         didSet { preferences.dailyDriveSync = dailyDriveSync }
+    }
+    @Published var vibrate: Bool {
+        didSet { preferences.vibrate = vibrate }
     }
     @Published var ignored: String {
         didSet { preferences.ignored = ignored }
@@ -119,6 +129,7 @@ final class AppModel: ObservableObject {
         reachable = preferences.reachable
         dailyDriveSync = preferences.dailyDriveSync
         ignored = preferences.ignored
+        vibrate = preferences.vibrate
     }
 
     /// Called once the window appears.
@@ -219,6 +230,43 @@ final class AppModel: ObservableObject {
             connected = online
             checking = false
         }
+    }
+
+    func show(_ next: Screen) {
+        // A message belongs to the screen it appeared on.
+        if next != screen { message = "" }
+        screen = next
+    }
+
+    /// Reads the folder again, to look for duplicates anew.
+    func rescan() {
+        guard !scanning else { return }
+        scanning = true
+        Task {
+            refresh()
+            // Long enough for the spinner to be seen.
+            try? await Task.sleep(nanoseconds: 900_000_000)
+            scanning = false
+        }
+    }
+
+    /// The "check now" button: the answer comes as a popup.
+    func lookForUpdate(_ updates: UpdateChecker) {
+        guard !checkingUpdate else { return }
+        checkingUpdate = true
+        Task {
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            let reached = await updates.checkIfNeeded(force: true)
+            checkingUpdate = false
+            if sheet == nil {
+                sheet = .checked(updates.availableUpdate, failed: !reached)
+            }
+        }
+    }
+
+    /// Where a file of the sync folder is on disk.
+    func location(of path: String) -> URL {
+        URL(fileURLWithPath: folder).appendingPathComponent(path)
     }
 
     func close() {
@@ -442,6 +490,7 @@ final class AppModel: ObservableObject {
         folder = chosen.path
         preferences.folder = chosen.path
         overview = nil
+        fileView = FileView(sort: fileView.sort)
         restartServer()
         refresh()
     }

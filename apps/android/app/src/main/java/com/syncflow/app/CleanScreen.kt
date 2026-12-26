@@ -5,52 +5,82 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.syncflow.engine.OverviewFile
 
-/** Groups of identical files, largest saving first; the first of each is the suggested keeper. */
-private fun duplicates(files: List<OverviewFile>): List<List<OverviewFile>> =
-    files
-        .filter { it.size > 0uL }
-        .groupBy { it.hash }
-        .values
-        .filter { it.size > 1 }
-        .map { group -> group.sortedWith(compareBy({ it.path.length }, { it.path })) }
-        .sortedByDescending { it.first().size.toLong() * (it.size - 1) }
+/** A phone screen cannot usefully show thousands of groups at once. */
+private const val SHOWN_GROUPS = 50
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CleanScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
     val palette = LocalPalette.current
     NeedsAccess(withAccess, model)
     val files = model.overview?.files.orEmpty()
-    val groups = remember(files) { duplicates(files) }
-    // What the user changed from the suggestion.
-    var choices by remember(files) { mutableStateOf(mapOf<String, Boolean>()) }
+    val groups = remember(files) { duplicateGroups(files) }
+    var rule by remember { mutableStateOf<KeepRule>(KeepRule.Shortest) }
+    // What the user changed after applying the rule.
+    var choices by remember(files, rule) { mutableStateOf(mapOf<String, Boolean>()) }
     var everywhere by remember { mutableStateOf(false) }
 
-    val suggested = remember(groups) { groups.flatMap { it.drop(1) }.map { it.path }.toSet() }
+    val suggested = remember(groups, rule) { removals(groups, rule) }
     fun removing(path: String) = choices[path] ?: (path in suggested)
 
     val selected = groups.flatten().filter { removing(it.path) }
+    val noun = if (selected.size == 1) "copy" else "copies"
+
     GlassCard {
-        Note("You can free up")
-        Label(formatBytes(selected.sumOf { it.size.toLong() }), size = 34.sp, weight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Note("You can free up")
+                Label(formatBytes(selected.sumOf { it.size.toLong() }), size = 32.sp, weight = FontWeight.Bold)
+            }
+            ToolChip(
+                if (model.scanning) "Scanning" else "Scan again",
+                icon = Glyphs.sync,
+                spinning = model.scanning,
+            ) { withAccess { model.rescan() } }
+        }
         Note(
             if (groups.isEmpty()) {
                 "No duplicates found."
             } else {
-                "${selected.size} extra ${if (selected.size == 1) "copy" else "copies"} selected. " +
-                    "Tap a copy to keep or remove it."
+                "${selected.size} extra $noun selected in ${count(groups.size, "group")}."
             },
         )
     }
+    if (groups.isEmpty()) return@ScreenColumn
 
-    // A phone screen cannot usefully show thousands of groups at once.
-    groups.take(50).forEachIndexed { index, group ->
-        GlassCard(index + 1) {
+    GlassCard(1) {
+        Heading("Choose for all groups")
+        Note("Keep one copy of each:")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val rules = listOf(
+                KeepRule.Shortest to "Shortest path",
+                KeepRule.Newest to "Newest",
+                KeepRule.Oldest to "Oldest",
+            ) + duplicateFolders(groups).map { KeepRule.Outside(it) to "Not in $it" } +
+                (KeepRule.Everything to "Keep everything")
+            rules.forEach { (choice, label) ->
+                ToolChip(label, selected = rule == choice) {
+                    rule = choice
+                    choices = emptyMap()
+                }
+            }
+        }
+        if (groups.size > SHOWN_GROUPS) {
+            Note("The $SHOWN_GROUPS largest groups are listed below; your choice applies to all of them.")
+        }
+    }
+
+    groups.take(SHOWN_GROUPS).forEachIndexed { index, group ->
+        GlassCard(index + 2) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Heading(group.first().path.substringAfterLast('/'), Modifier.weight(1f))
-                Note("${formatBytes(group.first().size.toLong())} each")
+                Column(Modifier.weight(1f)) {
+                    Heading(group.first().path.substringAfterLast('/'))
+                    Note("${formatBytes(group.first().size.toLong())} each")
+                }
+                ToolChip("Keep all") { choices = choices + group.associate { it.path to false } }
             }
             group.forEach { file ->
                 val remove = removing(file.path)
@@ -61,27 +91,28 @@ fun CleanScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
                         if (remove || kept > 1) choices = choices + (file.path to !remove)
                     },
                 ) {
-                    Note(file.path, Modifier.weight(1f))
+                    Column(Modifier.weight(1f)) {
+                        Note(file.path)
+                        Note("Modified ${day(file.mtime)}")
+                    }
                     Chip(if (remove) "Remove" else "Keep", if (remove) palette.bad else palette.ok)
                 }
             }
         }
     }
 
-    if (groups.isNotEmpty()) {
-        if (model.overview?.devices?.isNotEmpty() == true) {
-            GlassCard {
-                Toggle(
-                    "Also remove on my other devices",
-                    "Each one follows the next time you sync it.",
-                    everywhere,
-                ) { everywhere = it }
-            }
+    if (model.overview?.devices?.isNotEmpty() == true) {
+        GlassCard {
+            Toggle(
+                "Also remove on my other devices",
+                "Each one follows the next time you sync it.",
+                everywhere,
+            ) { everywhere = it }
         }
-        PillButton(
-            "Move ${selected.size} ${if (selected.size == 1) "copy" else "copies"} to trash",
-            Modifier.fillMaxWidth(),
-            enabled = selected.isNotEmpty() && model.running == null,
-        ) { withAccess { model.removeDuplicates(selected.map { it.path }, everywhere) } }
     }
+    PillButton(
+        "Move ${selected.size} $noun to trash",
+        Modifier.fillMaxWidth(),
+        enabled = selected.isNotEmpty() && model.running == null,
+    ) { withAccess { model.removeDuplicates(selected.map { it.path }, everywhere) } }
 }

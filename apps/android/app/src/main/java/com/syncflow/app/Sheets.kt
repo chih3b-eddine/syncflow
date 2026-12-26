@@ -1,5 +1,7 @@
 package com.syncflow.app
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Environment
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.Image
@@ -12,6 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.google.zxing.BarcodeFormat
 import com.journeyapps.barcodescanner.BarcodeEncoder
@@ -21,6 +25,7 @@ import com.syncflow.engine.Decision
 import com.syncflow.engine.DeviceKind
 import com.syncflow.engine.PendingDeletion
 import com.syncflow.engine.Side
+import java.io.File
 
 private fun title(sheet: Sheet): String = when (sheet) {
     Sheet.Add -> "Add a device"
@@ -35,6 +40,10 @@ private fun title(sheet: Sheet): String = when (sheet) {
         "${count(pending, "deletion")} to approve"
     }
     is Sheet.Deleted -> "Recently deleted"
+    is Sheet.Preview -> sheet.file.path.substringAfterLast('/')
+    Sheet.Filter -> "Filter"
+    Sheet.Sort -> "Sort by"
+    is Sheet.Checked -> "Updates"
 }
 
 @Composable
@@ -112,8 +121,91 @@ fun Sheets(model: AppViewModel) {
                         }
                     }
                 }
+                is Sheet.Preview -> Preview(File(model.folder, sheet.file.path), sheet.file)
+                Sheet.Filter -> FilterSheet(model)
+                Sheet.Sort -> SortBy.entries.forEach { sort ->
+                    ItemRow(onClick = {
+                        model.fileView = model.fileView.copy(sort = sort)
+                        model.close()
+                    }) {
+                        Label(sort.help, Modifier.weight(1f))
+                        if (model.fileView.sort == sort) Note("✓", color = LocalPalette.current.accentText)
+                    }
+                }
+                is Sheet.Checked -> CheckedSheet(model, sheet)
             }
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FilterSheet(model: AppViewModel) {
+    val view = model.fileView
+    val files = model.overview?.files.orEmpty()
+    val devices = model.overview?.devices.orEmpty()
+    fun choose(next: FileView) {
+        model.fileView = next
+    }
+    Note("File type")
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        remember(files) { extensions(files).take(30) }.forEach { extension ->
+            val on = view.extension == extension
+            ToolChip(".$extension", on) { choose(view.copy(extension = if (on) "" else extension)) }
+        }
+    }
+    if (devices.isNotEmpty()) {
+        Note("Synced devices")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val choices = devices.flatMap {
+                listOf(DeviceFilter.On(it.id) to "On ${it.name}", DeviceFilter.NotOn(it.id) to "Not on ${it.name}")
+            } + (DeviceFilter.OnlyHere to "Only here")
+            choices.forEach { (filter, label) ->
+                val on = view.device == filter
+                ToolChip(label, on) { choose(view.copy(device = if (on) null else filter)) }
+            }
+        }
+    }
+    val matching = remember(files, view) { entries(files, view).size }
+    PillButton("Show ${count(matching, "result")}", Modifier.fillMaxWidth()) { model.close() }
+    PillButton("Clear filters", Modifier.fillMaxWidth(), primary = false) {
+        choose(view.copy(query = "", extension = "", device = null))
+    }
+}
+
+@Composable
+private fun CheckedSheet(model: AppViewModel, sheet: Sheet.Checked) {
+    val context = LocalContext.current
+    Column(
+        Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Image(
+            painterResource(R.drawable.logo),
+            contentDescription = null,
+            modifier = Modifier.size(84.dp).clip(RoundedCornerShape(22.dp)),
+        )
+        when {
+            sheet.failed -> {
+                Heading("Could not check for updates")
+                Note("Check your connection and try again.")
+            }
+            sheet.update != null -> Heading("Version ${sheet.update.version} is available")
+            else -> {
+                Heading("SyncFlow is up to date")
+                Note("You have version ${model.version}.")
+            }
+        }
+    }
+    val update = sheet.update
+    if (update != null) {
+        PillButton("Get version ${update.version}", Modifier.fillMaxWidth()) {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.page)))
+        }
+    }
+    PillButton(if (update != null) "Later" else "OK", Modifier.fillMaxWidth(), primary = update == null) {
+        model.close()
     }
 }
 

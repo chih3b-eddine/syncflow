@@ -34,6 +34,10 @@ class Preferences(context: Context) {
         get() = prefs.getBoolean("dailyDriveSync", false)
         set(value) = prefs.edit().putBoolean("dailyDriveSync", value).apply()
 
+    var vibrate: Boolean
+        get() = prefs.getBoolean("vibrate", true)
+        set(value) = prefs.edit().putBoolean("vibrate", value).apply()
+
     var checkUpdates: Boolean
         get() = prefs.getBoolean("checkUpdates", true)
         set(value) = prefs.edit().putBoolean("checkUpdates", value).apply()

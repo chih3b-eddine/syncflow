@@ -1,7 +1,21 @@
 import SwiftUI
 
 // The same colours as the Android app: glass surfaces over slowly drifting
-// grey shapes, with a blue accent.
+// grey shapes, with accents taken from the app icon.
+
+/// The blue, purple and pink of the logo.
+enum Brand {
+    /// For bars, glows and highlights.
+    static let bright = LinearGradient(
+        colors: [Color(hex: 0x4FA8E0), Color(hex: 0x9B50B5), Color(hex: 0xF0307A)],
+        startPoint: .leading, endPoint: .trailing)
+    /// Darker, so white text on it stays readable.
+    static let button = LinearGradient(
+        colors: [Color(hex: 0x1F6FA8), Color(hex: 0x8A3FA6), Color(hex: 0xC41D5F)],
+        startPoint: .leading, endPoint: .trailing)
+    /// The same kind of style, for "no fill".
+    static let none = LinearGradient(colors: [.clear], startPoint: .leading, endPoint: .trailing)
+}
 
 struct Palette {
     let background: Color
@@ -26,8 +40,8 @@ struct Palette {
         sheet: Color(hex: 0x1E1F24).opacity(0.94),
         line: Color.white.opacity(0.16),
         shine: Color.white.opacity(0.22),
-        accent: Color(hex: 0x4F7DFF),
-        accentText: Color(hex: 0x9DB7FF),
+        accent: Color(hex: 0x8A3FA6),
+        accentText: Color(hex: 0xCFA9FF),
         ok: Color(hex: 0x4BE0A8),
         warn: Color(hex: 0xFFC266),
         bad: Color(hex: 0xFF8F8F),
@@ -41,8 +55,8 @@ struct Palette {
         sheet: Color.white.opacity(0.96),
         line: Color(hex: 0x141E46).opacity(0.12),
         shine: Color.white.opacity(0.95),
-        accent: Color(hex: 0x2F5BE8),
-        accentText: Color(hex: 0x1F47C4),
+        accent: Color(hex: 0x8A3FA6),
+        accentText: Color(hex: 0x76298F),
         ok: Color(hex: 0x08734F),
         warn: Color(hex: 0x8A5200),
         bad: Color(hex: 0xB3242C),

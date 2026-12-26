@@ -2136,6 +2136,60 @@ public func FfiConverterTypeDevice_lift(_ buf: RustBuffer) throws -> Device {
 }
 
 
+public struct DeviceFile: Equatable, Hashable {
+    public var path: String
+    public var size: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(path: String, size: UInt64) {
+        self.path = path
+        self.size = size
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DeviceFile: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDeviceFile: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DeviceFile {
+        return
+            try DeviceFile(
+                path: FfiConverterString.read(from: &buf), 
+                size: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DeviceFile, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.path, into: &buf)
+        FfiConverterUInt64.write(value.size, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDeviceFile_lift(_ buf: RustBuffer) throws -> DeviceFile {
+    return try FfiConverterTypeDeviceFile.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDeviceFile_lower(_ value: DeviceFile) -> RustBuffer {
+    return FfiConverterTypeDeviceFile.lower(value)
+}
+
+
 public struct DeviceSummary: Equatable, Hashable {
     public var id: String
     public var name: String
@@ -2158,6 +2212,10 @@ public struct DeviceSummary: Equatable, Hashable {
      * Changes made here that it does not have yet.
      */
     public var waiting: UInt64
+    /**
+     * The files it held after the last sync.
+     */
+    public var contents: [DeviceFile]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -2173,7 +2231,10 @@ public struct DeviceSummary: Equatable, Hashable {
          */sharedFiles: UInt64, sharedBytes: UInt64, 
         /**
          * Changes made here that it does not have yet.
-         */waiting: UInt64) {
+         */waiting: UInt64, 
+        /**
+         * The files it held after the last sync.
+         */contents: [DeviceFile]) {
         self.id = id
         self.name = name
         self.kind = kind
@@ -2183,6 +2244,7 @@ public struct DeviceSummary: Equatable, Hashable {
         self.sharedFiles = sharedFiles
         self.sharedBytes = sharedBytes
         self.waiting = waiting
+        self.contents = contents
     }
 
     
@@ -2209,7 +2271,8 @@ public struct FfiConverterTypeDeviceSummary: FfiConverterRustBuffer {
                 syncedAt: FfiConverterString.read(from: &buf), 
                 sharedFiles: FfiConverterUInt64.read(from: &buf), 
                 sharedBytes: FfiConverterUInt64.read(from: &buf), 
-                waiting: FfiConverterUInt64.read(from: &buf)
+                waiting: FfiConverterUInt64.read(from: &buf), 
+                contents: FfiConverterSequenceTypeDeviceFile.read(from: &buf)
         )
     }
 
@@ -2223,6 +2286,7 @@ public struct FfiConverterTypeDeviceSummary: FfiConverterRustBuffer {
         FfiConverterUInt64.write(value.sharedFiles, into: &buf)
         FfiConverterUInt64.write(value.sharedBytes, into: &buf)
         FfiConverterUInt64.write(value.waiting, into: &buf)
+        FfiConverterSequenceTypeDeviceFile.write(value.contents, into: &buf)
     }
 }
 
@@ -6089,6 +6153,31 @@ fileprivate struct FfiConverterSequenceTypeDevice: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeDevice.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeDeviceFile: FfiConverterRustBuffer {
+    typealias SwiftType = [DeviceFile]
+
+    public static func write(_ value: [DeviceFile], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDeviceFile.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DeviceFile] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [DeviceFile]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDeviceFile.read(from: &buf))
         }
         return seq
     }

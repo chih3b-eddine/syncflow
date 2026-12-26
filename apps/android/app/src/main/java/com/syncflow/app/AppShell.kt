@@ -3,7 +3,8 @@ package com.syncflow.app
 import android.os.Environment
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -14,117 +15,154 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 
 /** Runs an action once file access is granted. */
 typealias Access = (() -> Unit) -> Unit
+
+private val TABS = listOf(
+    Triple(Screen.DEVICES, "Devices", Glyphs.devices),
+    Triple(Screen.FILES, "Files", Glyphs.folder),
+    Triple(Screen.CLEAN, "Clean", Glyphs.copies),
+    Triple(Screen.STATS, "Stats", Glyphs.stats),
+    Triple(Screen.SETTINGS, "Settings", Glyphs.settings),
+)
 
 /** The header, the current screen, the floating dock and the sheets. */
 @Composable
 fun AppShell(model: AppViewModel, withAccess: Access) {
     val palette = LocalPalette.current
-    BackHandler(enabled = model.screen != Screen.HOME) { model.screen = Screen.HOME }
-    Box(Modifier.fillMaxSize().background(palette.background)) {
-        MovingBackground()
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            Header(model)
-            if (model.message.isNotEmpty()) {
-                Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                    ItemRow(onClick = { model.message = "" }) { Note(model.message, color = palette.text) }
-                }
-            }
-            AnimatedContent(
-                targetState = model.screen,
-                modifier = Modifier.weight(1f),
-                transitionSpec = {
-                    (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 20 }) togetherWith
-                        fadeOut(tween(120))
-                },
-                label = "screen",
-            ) { screen ->
-                when (screen) {
-                    Screen.HOME -> HomeScreen(model, withAccess)
-                    Screen.FILES -> FilesScreen(model, withAccess)
-                    Screen.CLEAN -> CleanScreen(model, withAccess)
-                    Screen.STATS -> StatsScreen(model)
-                    Screen.SETTINGS -> SettingsScreen(model, withAccess)
-                }
-            }
+    BackHandler(enabled = model.screen != Screen.DEVICES) { model.show(Screen.DEVICES) }
+    // Messages do not linger.
+    LaunchedEffect(model.message) {
+        if (model.message.isNotEmpty()) {
+            delay(6_000)
+            model.message = ""
         }
-        Dock(model, withAccess, Modifier.align(Alignment.BottomCenter))
-        Sheets(model)
+    }
+    CompositionLocalProvider(LocalBuzz provides model.vibrate) {
+        Box(Modifier.fillMaxSize().background(palette.background)) {
+            MovingBackground()
+            Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                Header(model, withAccess)
+                if (model.message.isNotEmpty()) {
+                    Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                        ItemRow(onClick = { model.message = "" }) { Note(model.message, color = palette.text) }
+                    }
+                }
+                AnimatedContent(
+                    targetState = model.screen,
+                    modifier = Modifier.weight(1f),
+                    transitionSpec = {
+                        (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 20 }) togetherWith
+                            fadeOut(tween(120))
+                    },
+                    label = "screen",
+                ) { screen ->
+                    when (screen) {
+                        Screen.DEVICES -> DevicesScreen(model, withAccess)
+                        Screen.FILES -> FilesScreen(model, withAccess)
+                        Screen.CLEAN -> CleanScreen(model, withAccess)
+                        Screen.STATS -> StatsScreen(model)
+                        Screen.SETTINGS -> SettingsScreen(model, withAccess)
+                    }
+                }
+            }
+            Column(
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Dock(model)
+                Label("SyncFlow · v${model.version}", size = 11.sp, color = palette.mute)
+            }
+            Sheets(model)
+        }
     }
 }
 
 @Composable
-private fun Header(model: AppViewModel) {
+private fun Header(model: AppViewModel, withAccess: Access) {
     val devices = model.overview?.devices.orEmpty()
     val subtitle = when (model.screen) {
-        Screen.HOME -> "${count(devices.size + 1, "device")} · ${model.connected.size} connected"
+        Screen.DEVICES -> "${count(devices.size + 1, "device")} · ${model.connected.size} connected"
         Screen.FILES -> "On this phone, with where each item is synced"
         Screen.CLEAN -> "Identical files in your sync folder"
-        Screen.STATS -> "Your sync folder"
+        Screen.STATS -> "What each device holds"
         Screen.SETTINGS -> "This phone"
     }
     Row(
-        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 10.dp),
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        Image(
+            painterResource(R.drawable.logo),
+            contentDescription = "SyncFlow",
+            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)),
+        )
         Column(Modifier.weight(1f)) {
-            Label(model.screen.title, size = 30.sp, weight = FontWeight.Bold)
+            Label(model.screen.title, size = 28.sp, weight = FontWeight.Bold)
             Note(subtitle)
         }
-        RoundButton(Glyphs.settings, "Settings") { model.screen = Screen.SETTINGS }
+        if (model.screen == Screen.DEVICES) {
+            Box(
+                Modifier
+                    .size(46.dp)
+                    .bounce { withAccess { model.open(Sheet.Add) } }
+                    .clip(CircleShape)
+                    .background(ButtonBrush),
+                Alignment.Center,
+            ) {
+                Icon(Glyphs.plus, "Add a device", Modifier.size(24.dp), tint = Color.White)
+            }
+        }
     }
 }
 
+/** The tabs, with a highlight that slides to the selected one. */
 @Composable
-private fun Dock(model: AppViewModel, withAccess: Access, modifier: Modifier) {
+private fun Dock(model: AppViewModel) {
     val palette = LocalPalette.current
-    Row(
-        modifier
-            .navigationBarsPadding()
-            .padding(start = 14.dp, end = 14.dp, bottom = 12.dp)
+    BoxWithConstraints(
+        Modifier
+            .padding(horizontal = 14.dp)
             .widthIn(max = 500.dp)
             .fillMaxWidth()
             .height(72.dp)
             .glass(RoundedCornerShape(36.dp), palette.sheet),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        DockTab(model, Screen.HOME, "Home", Glyphs.home)
-        DockTab(model, Screen.FILES, "Files", Glyphs.folder)
+        val slot = maxWidth / TABS.size
+        val selected = TABS.indexOfFirst { it.first == model.screen }
+        val position by animateDpAsState(
+            slot * selected + (slot - 62.dp) / 2,
+            spring(dampingRatio = 0.65f, stiffness = 380f),
+            label = "tab",
+        )
         Box(
             Modifier
-                .size(58.dp)
-                .bounce { withAccess { model.open(Sheet.Add) } }
-                .clip(CircleShape)
-                .background(palette.accent),
-            Alignment.Center,
-        ) {
-            Icon(Glyphs.plus, "Add a device", Modifier.size(26.dp), tint = Color.White)
+                .offset(x = position, y = 9.dp)
+                .size(62.dp, 54.dp)
+                .clip(RoundedCornerShape(26.dp))
+                .background(BrightBrush, alpha = 0.34f),
+        )
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            TABS.forEach { (screen, name, icon) ->
+                val ink = if (model.screen == screen) palette.text else palette.mute
+                Column(
+                    Modifier.weight(1f).height(54.dp).bounce(corner = 26.dp) { model.show(screen) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Symbol(icon, color = ink)
+                    Label(name, size = 11.sp, weight = FontWeight.SemiBold, color = ink, lines = 1)
+                }
+            }
         }
-        DockTab(model, Screen.CLEAN, "Clean", Glyphs.copies)
-        DockTab(model, Screen.STATS, "Stats", Glyphs.stats)
-    }
-}
-
-@Composable
-private fun DockTab(model: AppViewModel, screen: Screen, name: String, icon: ImageVector) {
-    val palette = LocalPalette.current
-    val on = model.screen == screen
-    val ink = if (on) palette.text else palette.mute
-    val surface = if (on) Modifier.glass(RoundedCornerShape(26.dp)) else Modifier
-    Column(
-        Modifier.size(62.dp, 54.dp).bounce { model.screen = screen }.then(surface),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Symbol(icon, color = ink)
-        Label(name, size = 11.sp, weight = FontWeight.SemiBold, color = ink, lines = 1)
     }
 }
 

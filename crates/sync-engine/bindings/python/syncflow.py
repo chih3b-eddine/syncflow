@@ -2155,6 +2155,42 @@ class _UniffiFfiConverterTypeDevice(_UniffiConverterRustBuffer):
         _UniffiFfiConverterString.write(value.created_at, buf)
         _UniffiFfiConverterOptionalString.write(value.last_seen_at, buf)
 
+@dataclass
+class DeviceFile:
+    def __init__(self, *, path:str, size:int):
+        self.path = path
+        self.size = size
+        
+        
+
+    
+    def __str__(self):
+        return "DeviceFile(path={}, size={})".format(self.path, self.size)
+    def __eq__(self, other):
+        if self.path != other.path:
+            return False
+        if self.size != other.size:
+            return False
+        return True
+
+class _UniffiFfiConverterTypeDeviceFile(_UniffiConverterRustBuffer):
+    @staticmethod
+    def read(buf):
+        return DeviceFile(
+            path=_UniffiFfiConverterString.read(buf),
+            size=_UniffiFfiConverterUInt64.read(buf),
+        )
+
+    @staticmethod
+    def check_lower(value):
+        _UniffiFfiConverterString.check_lower(value.path)
+        _UniffiFfiConverterUInt64.check_lower(value.size)
+
+    @staticmethod
+    def write(value, buf):
+        _UniffiFfiConverterString.write(value.path, buf)
+        _UniffiFfiConverterUInt64.write(value.size, buf)
+
 
 
 
@@ -2195,9 +2231,32 @@ class _UniffiFfiConverterTypeDeviceKind(_UniffiConverterRustBuffer):
 
 
 
+class _UniffiFfiConverterSequenceTypeDeviceFile(_UniffiConverterRustBuffer):
+    @classmethod
+    def check_lower(cls, value):
+        for item in value:
+            _UniffiFfiConverterTypeDeviceFile.check_lower(item)
+
+    @classmethod
+    def write(cls, value, buf):
+        items = len(value)
+        buf.write_i32(items)
+        for item in value:
+            _UniffiFfiConverterTypeDeviceFile.write(item, buf)
+
+    @classmethod
+    def read(cls, buf):
+        count = buf.read_i32()
+        if count < 0:
+            raise InternalError("Unexpected negative sequence length")
+
+        return [
+            _UniffiFfiConverterTypeDeviceFile.read(buf) for i in range(count)
+        ]
+
 @dataclass
 class DeviceSummary:
-    def __init__(self, *, id:str, name:str, kind:DeviceKind, platform:str, folder:str, synced_at:str, shared_files:int, shared_bytes:int, waiting:int):
+    def __init__(self, *, id:str, name:str, kind:DeviceKind, platform:str, folder:str, synced_at:str, shared_files:int, shared_bytes:int, waiting:int, contents:typing.List[DeviceFile]):
         self.id = id
         self.name = name
         self.kind = kind
@@ -2207,12 +2266,13 @@ class DeviceSummary:
         self.shared_files = shared_files
         self.shared_bytes = shared_bytes
         self.waiting = waiting
+        self.contents = contents
         
         
 
     
     def __str__(self):
-        return "DeviceSummary(id={}, name={}, kind={}, platform={}, folder={}, synced_at={}, shared_files={}, shared_bytes={}, waiting={})".format(self.id, self.name, self.kind, self.platform, self.folder, self.synced_at, self.shared_files, self.shared_bytes, self.waiting)
+        return "DeviceSummary(id={}, name={}, kind={}, platform={}, folder={}, synced_at={}, shared_files={}, shared_bytes={}, waiting={}, contents={})".format(self.id, self.name, self.kind, self.platform, self.folder, self.synced_at, self.shared_files, self.shared_bytes, self.waiting, self.contents)
     def __eq__(self, other):
         if self.id != other.id:
             return False
@@ -2232,6 +2292,8 @@ class DeviceSummary:
             return False
         if self.waiting != other.waiting:
             return False
+        if self.contents != other.contents:
+            return False
         return True
 
 class _UniffiFfiConverterTypeDeviceSummary(_UniffiConverterRustBuffer):
@@ -2247,6 +2309,7 @@ class _UniffiFfiConverterTypeDeviceSummary(_UniffiConverterRustBuffer):
             shared_files=_UniffiFfiConverterUInt64.read(buf),
             shared_bytes=_UniffiFfiConverterUInt64.read(buf),
             waiting=_UniffiFfiConverterUInt64.read(buf),
+            contents=_UniffiFfiConverterSequenceTypeDeviceFile.read(buf),
         )
 
     @staticmethod
@@ -2260,6 +2323,7 @@ class _UniffiFfiConverterTypeDeviceSummary(_UniffiConverterRustBuffer):
         _UniffiFfiConverterUInt64.check_lower(value.shared_files)
         _UniffiFfiConverterUInt64.check_lower(value.shared_bytes)
         _UniffiFfiConverterUInt64.check_lower(value.waiting)
+        _UniffiFfiConverterSequenceTypeDeviceFile.check_lower(value.contents)
 
     @staticmethod
     def write(value, buf):
@@ -2272,6 +2336,7 @@ class _UniffiFfiConverterTypeDeviceSummary(_UniffiConverterRustBuffer):
         _UniffiFfiConverterUInt64.write(value.shared_files, buf)
         _UniffiFfiConverterUInt64.write(value.shared_bytes, buf)
         _UniffiFfiConverterUInt64.write(value.waiting, buf)
+        _UniffiFfiConverterSequenceTypeDeviceFile.write(value.contents, buf)
 
 class _UniffiFfiConverterUInt16(_UniffiConverterPrimitiveInt):
     CLASS_NAME = "u16"
@@ -7605,6 +7670,7 @@ __all__ = [
     "ActionResult",
     "ConflictInfo",
     "Device",
+    "DeviceFile",
     "DeviceSummary",
     "DiscoveredPeer",
     "Drive",

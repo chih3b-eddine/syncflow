@@ -71,13 +71,14 @@ final class UpdateChecker: ObservableObject {
     /// Failures (offline, rate-limited, malformed payload) are silent:
     /// the next launch simply tries again after the throttle window.
     /// `force` is the "check now" button: it ignores the opt-out and the
-    /// daily limit.
-    func checkIfNeeded(now: Date = Date(), force: Bool = false) async {
+    /// daily limit. Returns false if GitHub could not be asked.
+    @discardableResult
+    func checkIfNeeded(now: Date = Date(), force: Bool = false) async -> Bool {
         if !force {
-            guard checkEnabled else { return }
+            guard checkEnabled else { return true }
             if let last = defaults.object(forKey: Keys.lastCheck) as? Date,
                now.timeIntervalSince(last) < Self.throttleInterval {
-                return
+                return true
             }
         }
         defaults.set(now, forKey: Keys.lastCheck)
@@ -90,13 +91,17 @@ final class UpdateChecker: ObservableObject {
                          forHTTPHeaderField: "User-Agent")
 
         guard let (data, response) = try? await session.data(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 200,
-              let release = try? JSONDecoder().decode(
-                GitHubRelease.self, from: data),
-              let update = Self.availableUpdate(
-                from: release, currentVersion: currentVersion)
-        else { return }
-        availableUpdate = update
+              let status = (response as? HTTPURLResponse)?.statusCode
+        else { return false }
+        // No release has been published yet.
+        if status == 404 { return true }
+        guard status == 200,
+              let release = try? JSONDecoder().decode(GitHubRelease.self, from: data)
+        else { return false }
+        if let update = Self.availableUpdate(from: release, currentVersion: currentVersion) {
+            availableUpdate = update
+        }
+        return true
     }
 
     /// Pure decision logic, unit-tested without the network.

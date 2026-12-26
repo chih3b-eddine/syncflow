@@ -7,6 +7,19 @@ matching section below as the GitHub release notes.
 
 ## [Unreleased]
 
+- Tabs are now Devices, Files, Clean, Stats and Settings, with a sliding
+  highlight and the app name and version under them. Adding a device moved to
+  a button at the top of Devices.
+- App icon, accent colours taken from it, and press feedback (glow, bounce and
+  an optional vibration).
+- Files: a clickable path bar, filters by file type and synced devices, sorting
+  by name, type or date modified, tinted folders, and previews of pictures,
+  songs and PDFs.
+- Clean: scan again, and choose which copy to keep for all groups at once.
+- Stats: one card per device with a bar of file types.
+- "Check for updates now" shows progress and answers in a popup. Panel titles
+  and close buttons stay in place while their content scrolls.
+
 ## [0.2.0]
 
 First packaged release.

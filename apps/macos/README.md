@@ -23,11 +23,12 @@ All in `Sources/SyncFlow/`:
 | File | Holds |
 |---|---|
 | `SyncFlowApp.swift` | Window and menu-bar item |
-| `Views/` | Home, Files, Duplicates, Dashboard, Settings, panels, shared controls |
+| `Views/` | Devices, Files, Duplicates, Dashboard, Settings, panels, previews, shared controls |
 | `AppModel.swift` | UI state and actions, server for paired devices |
 | `Theme.swift` | Colours, glass surfaces, moving background |
 | `Listing.swift`, `Formatting.swift` | What the screens derive from the engine |
 | `Settings.swift`, `UpdateChecker.swift` | Preferences, update check |
+| `Logo.swift` | The app icon, embedded because there is no app bundle |
 
 The glass look is drawn by the app (a blur material with a bright edge);
 Apple's Liquid Glass needs a newer macOS than this targets. Pairing

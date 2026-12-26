@@ -86,6 +86,14 @@ pub struct DeviceSummary {
     pub shared_bytes: u64,
     /// Changes made here that it does not have yet.
     pub waiting: u64,
+    /// The files it held after the last sync.
+    pub contents: Vec<DeviceFile>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct DeviceFile {
+    pub path: String,
+    pub size: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, uniffi::Record)]
@@ -142,6 +150,14 @@ pub fn overview(root: &Path, state_dir: &Path) -> PeerResult<Overview> {
         device.shared_bytes = status.shared_bytes;
         device.waiting = (status.waiting.len() + status.deleted.len()) as u64;
         if let StoredBase::Current(base) = base {
+            device.contents = base
+                .entries
+                .values()
+                .map(|entry| DeviceFile {
+                    path: entry.path.clone(),
+                    size: entry.size,
+                })
+                .collect();
             for (path, entry) in &manifest.entries {
                 if base.entries.get(path).map(|b| &b.hash) == Some(&entry.hash) {
                     synced_to.entry(path).or_default().push(device.id.clone());
@@ -185,6 +201,7 @@ fn summary(
         shared_files: 0,
         shared_bytes: 0,
         waiting: 0,
+        contents: Vec::new(),
     }
 }
 
