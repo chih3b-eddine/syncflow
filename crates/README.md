@@ -68,6 +68,9 @@ a platform dependency.
 | `discovery/` | `src/network.rs` (discovery + pairing sections) | Implemented: UDP broadcast discovery (never authentication), short-code pairing, device registry with salted-hash tokens. mDNS discovery too. |
 | `protocol/` | `src/network.rs` (framing/server/client sections) | Implemented for Wi-Fi/LAN TCP: manifest exchange, shared planning, chunked resumable hash-verified transfer both directions, server-held checkpoint/journal/history. Optional TLS; remote/USB adapters not started. |
 
+The apps use `folder.rs`, `folder_net.rs`, `home.rs` and `ffi_folder.rs`; see
+[architecture](../docs/architecture.md#one-sync-folder-per-device).
+
 ## Behavior summary
 
 - **Modes (plan §4), per relationship:** `backup` is send-only and source

@@ -448,7 +448,7 @@ pub trait SyncProgressListener: Send + Sync {
 /// One-shot: create a fresh handle per run.
 #[derive(Debug, Default, uniffi::Object)]
 pub struct SyncCancelHandle {
-    token: CancellationToken,
+    pub(crate) token: CancellationToken,
 }
 
 #[uniffi::export]
@@ -1095,6 +1095,7 @@ fn peer_tls(tls: Option<PeerTlsFiles>) -> Option<network::PeerTlsConfig> {
         key_file: tls.key_file.map(PathBuf::from),
         ca_file: tls.ca_file.map(PathBuf::from),
         insecure: tls.insecure,
+        fingerprint: None,
     })
 }
 
@@ -1111,11 +1112,15 @@ pub struct PeerConnectionConfig {
 
 impl PeerConnectionConfig {
     fn client(&self) -> network::PeerClient {
+        network::PeerClient::new(self.client_config())
+    }
+
+    pub(crate) fn client_config(&self) -> network::PeerClientConfig {
         let mut config =
             network::PeerClientConfig::new(self.host.clone(), self.port, self.device_name.clone());
         config.platform = self.platform.clone();
         config.tls = peer_tls(self.tls.clone());
-        network::PeerClient::new(config)
+        config
     }
 }
 
@@ -1249,10 +1254,15 @@ pub fn start_peer_server(
     config.name = name;
     config.pairing_code = pairing_code;
     config.tls = peer_tls(tls);
-    let server = network::PeerServer::start(config)?;
-    Ok(Arc::new(PeerServerHandle {
-        inner: Mutex::new(Some(server)),
-    }))
+    Ok(PeerServerHandle::wrap(network::PeerServer::start(config)?))
+}
+
+impl PeerServerHandle {
+    pub(crate) fn wrap(server: network::PeerServer) -> Arc<Self> {
+        Arc::new(PeerServerHandle {
+            inner: Mutex::new(Some(server)),
+        })
+    }
 }
 
 /// Handle to a running discovery responder. Created by

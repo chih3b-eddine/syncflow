@@ -49,10 +49,11 @@ verification pending · ⏳ decision needed (plan §19)
 | Python CLI (`syncflow_engine/`) | ✅ | Thin UniFFI wrapper, no sync logic of its own; build/stage the native library with `python3 scripts/build-python-cli.py` (`--version`/`check-update`/`update` work without it) |
 | Progress, pause/cancel, crash recovery, destination lease | ✅ | Rust engine + UniFFI callback/cancel handle; cancelled runs never advance the checkpoint; lease heartbeat/expiry takeover tested |
 | Performance benchmark | 🟡 | `scripts/benchmark.py` measures the Rust engine via the bindings; `docs/performance.md` Python-vs-Rust numbers are pre-migration history — full 50k-file profile still to run on real SSD hardware |
-| GitHub releases + auto-update | 🟡 | `VERSION` 0.2.0 single source of truth, `release.yml` (tag-triggered, dry-run dispatch) publishing the macOS arm64 app (unsigned) + `python-macos-arm64` CLI tarball (bundles the native library) + `SHA256SUMS`; packaging verified locally, Python `check-update`/`update` stages the platform-matching tarball + macOS update banner; workflow not yet run, builds unsigned (signing needs certs) |
+| GitHub releases + auto-update | 🟡 | `VERSION` 0.2.0 single source of truth, `release.yml` (tag-triggered, dry-run dispatch) publishing the macOS arm64 app (unsigned) + `python-macos-arm64` CLI tarball (bundles the native library) + `SHA256SUMS`; packaging verified locally, Python `check-update`/`update` stages the platform-matching tarball + update check in both apps; workflow not yet run, builds unsigned (signing needs certs) |
 | UniFFI bindings for Kotlin/Swift/Python | 🟡 | `crates/sync-engine/src/ffi.rs` + generated bindings checked in under `crates/sync-engine/bindings/`; Python CLI, macOS and Android apps consume theirs |
-| Android app (`apps/android/`) | 🟡 | Library setup, foreground sync queue with pause/cancel, saved pairs, exclusions, file browsing, search, duplicate review, Keystore tokens; Kotlin type-checked with stand-in Android libraries, not built with the SDK or device-tested |
-| macOS app (`apps/macos/`) | 🟡 | Rust engine statically linked via XCFramework + UniFFI (Swift engine deleted 2026-12-24); first compile is macOS CI, not yet run on the MacBook Air M4 — see its README |
+| One sync folder per device (two-way, deletions approved, encrypted) | ✅ | Rust `folder.rs`, `folder_net.rs`, `home.rs`; tested between folders and over localhost |
+| Android app (`apps/android/`) | 🟡 | Home, Files, Duplicates, Dashboard and Settings around the sync folder; built by CI, not device-tested |
+| macOS app (`apps/macos/`) | 🟡 | The same screens in SwiftUI, plus a menu-bar item; compiled by CI, not device-tested |
 | Direct S25 ↔ SSD USB, SSD filesystem, background backup | ⏳ | Needs the actual S25, Mac and SSD (plan §19–§20) |
 | Signed/notarized releases, app-store distribution | ⏳ | Unsigned GitHub releases automated; signing/notarization needs Developer ID certs (Phase 6) |
 
@@ -187,12 +188,11 @@ Details: [`docs/architecture.md`](docs/architecture.md).
 ## Next steps (plan §19–§20)
 
 1. Run the macOS app on the MacBook Air M4, first against throwaway folders,
-   then against a test folder on the SSD. (Also first real compile/run of
-   the auto-update checker.)
+   then against a test folder on the SSD.
 2. Dry-run the release workflow, then cut the first `v0.2.0` tag — see
    `docs/releasing.md`.
-3. Build the Android app and test it on the S25, including background
-   backup under Samsung One UI.
+3. Test the Android app on the S25, including pairing over Wi-Fi and the
+   daily SSD sync under Samsung One UI.
 4. Re-run the full performance profile (50k files, multi-GB video) on the
    real SSD/S25; abrupt-unplug test on hardware.
 

@@ -1,7 +1,7 @@
 # User guide
 
-SyncFlow copies files between an Android phone, a Mac and a portable SSD.
-There is no cloud: files move directly between your own devices.
+SyncFlow keeps one folder the same on your Android phone, your Mac and a
+portable SSD. There is no cloud: files move directly between your own devices.
 
 > The Android and macOS apps have not been tested on real devices. Try them on
 > copies of your files first, and keep a second backup of anything important.
@@ -9,88 +9,90 @@ There is no cloud: files move directly between your own devices.
 See also [recovering files](recovery.md) and
 [replacing a device](device-replacement.md).
 
-## Modes
+## The sync folder
 
-| Mode | What it does | Removes files? |
-|---|---|---|
-| Backup | Copies new and changed files to the destination | Never |
-| Two-way | Updates both sides, including deletions | Yes, to the trash |
-| Mirror | Makes the destination match the source | Yes, destination only, to the trash |
+Each device has one sync folder. It is `SyncFlow` in your home folder (Mac) or
+in internal storage (phone) until you choose another: tap **Change** on the
+card of the device you are holding. Everything inside is synced, subfolders
+included. Empty folders are not.
 
-Start with Backup. Before a two-way or mirror run, check the preview.
+On Android, grant *All files access* when asked.
 
-A replaced or removed file is kept in SyncFlow's metadata folder, so it can be
-[recovered](recovery.md). If a file changed on both sides since the last
-two-way sync, both versions are kept as a *conflict* for you to settle.
+## Add a device
 
-A sync stops before writing if the destination drive is too full.
+Press **+**.
 
-## The SSD library
+**Phone and Mac.** Both must be on the same network with SyncFlow open.
 
-A *library* is a drive or folder with a `SyncFlow/` folder inside. It gives the
-drive an identity that survives renaming, and holds the sync history. Creating
-one does not move or change your files.
+1. On the Mac: **+ → Computer or phone → Show my QR code**.
+2. On the phone: **+ → Computer or phone**, then scan the code.
 
-- **Phone:** Home tab, choose the SSD folder, then *Create a SyncFlow library
-  here*.
-- **Command line:** `python3 -m syncflow_engine init-library <folder>`
+You can also type the address and code shown under the QR code. Scanning is
+safer, because the code also proves which device you reached. Pairing works
+both ways, so either device can then start a sync.
 
-A plain folder also works; its history goes in a hidden `.syncflow/` folder.
+**SSD or USB drive.** Plug it in, press **+ → SSD or USB drive**, and choose or
+create a folder on it. Add it once on the phone and once on the Mac, choosing
+the same folder, to carry files between them on the drive.
 
-## Android
+## Sync
 
-Grant *All files access* when asked. Allow notifications to see progress.
+Press **Sync** on a device's card. A phone or computer must be open and on the
+same network; a drive must be plugged in.
 
-| Tab | Use it to |
+A sync goes both ways:
+
+| What changed since the last sync | What happens |
 |---|---|
-| Home | Choose the phone and SSD folders, see drives, create a library |
-| Files | Browse either side, search, review duplicates, copy selected items |
-| Sync | Pick a mode, exclude patterns, sync, save folder pairs, schedule a daily backup |
-| Activity | Read the history and settle SSD conflicts |
-| Devices | Pair a computer, import its TLS certificate, forget it |
+| Added or edited on one side | Copied to the other |
+| Renamed or moved | Renamed on the other side |
+| Deleted on one side | **You are asked** |
+| Edited on both sides | Both versions are kept |
+| Deleted on one side, edited on the other | The edited file is kept |
 
-- **Queue:** syncs run one at a time. While one runs you can add more, pause
-  or cancel an SSD sync, or clear the queue. A network sync cannot be paused
-  or cancelled once it has started.
-- **Long backups** show a notification and continue with the app closed.
-  Android 15 limits this kind of background work to about six hours a day; an
-  interrupted copy continues on the next run.
-- **Daily backup** runs while charging, at a time Android chooses, and does
-  nothing when the SSD is not connected.
-- **Exclusions** are patterns such as `*.tmp` or `cache/*`, separated by commas.
-- **Duplicates** are listed for review only. Delete them yourself if you wish.
+For each deleted file choose **Delete** or **Keep**. Keep puts it back where it
+was deleted. Closing the question keeps everything for now; you are asked again
+at the next sync.
 
-## macOS
+The first sync between two folders only adds files. A file with the same name
+but different content on each side is kept in both versions.
 
-| Tab | Use it to |
+## The screens
+
+| Screen | Shows |
 |---|---|
-| Home | See connected libraries and recent runs |
-| Files | Browse, search, check duplicates, copy selected items to a folder |
-| Sync | Save folder pairs, preview and run them |
-| Activity | Read the history and settle conflicts |
-| Devices | Sync with another computer, receive from the phone, revoke paired devices |
+| Home | A card per device: connection, sync state, last sync, sync folder |
+| Files | Your sync folder, and which devices have each item |
+| Duplicates | Identical files, and how much space removing the extras frees |
+| Dashboard | Totals, files per device, what is missing, space by type |
+| Settings | Theme, device name, syncing options, ignored files, recently deleted |
 
-## Connect the phone to the Mac
+The labels on Files and the counts on the Dashboard describe each device's last
+sync. A device may have changed since.
 
-1. On the Mac, open **Devices → Receive from Phone**, choose a folder and press
-   **Start**.
-2. On the phone, open **Devices**, scan the QR code and tap **Pair**.
-3. On the phone, open **Sync** and tap **Sync with computer**.
+**Duplicates.** SyncFlow suggests keeping the copy with the shortest path. Tap a
+copy to change that; one copy of each file always stays. Turn on *Also remove
+on my other devices* to apply the same removal at their next sync.
 
-**Encryption is off unless you set up a certificate.** Without one, use only a
-network or cable you trust. See the [README](../README.md) for how to create a
-certificate; give the certificate and key to the Mac, and only the certificate
-to the phone.
+## Settings worth knowing
 
-**Over USB:** turn on USB debugging, run `adb reverse tcp:49320 tcp:49320` on
-the computer, then tap **Use USB cable** on the phone.
+- **Reachable while open** lets paired devices start a sync with this one. On
+  Android this stops when you leave the app. On the Mac it continues from the
+  menu bar after you close the window.
+- **Daily SSD sync** syncs a plugged-in drive once a day. Android does it while
+  charging; the Mac while SyncFlow is running.
+- **Ignored files** are patterns such as `*.tmp` or `cache/*`, separated by
+  commas.
+
+## Privacy
+
+Connections between your devices are always encrypted. Files are not encrypted
+where they are stored, including on the SSD.
+
+The apps do not connect to `syncflow serve` from the command line tool, and do
+not need certificate files.
 
 ## Old versions use space
 
-Replaced and deleted files are kept until you prune them:
-
-```sh
-python3 -m syncflow_engine prune <folder> --max-versions 5 --dry-run
-```
-
-Remove `--dry-run` to delete. See `prune --help` for age and size limits.
+Replaced and deleted files are kept for 30 days. They are removed when you next
+open **Recently deleted**. See [recovering files](recovery.md).

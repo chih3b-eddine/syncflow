@@ -1,0 +1,64 @@
+package com.syncflow.app
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+
+@Composable
+fun SettingsScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
+    val palette = LocalPalette.current
+    val context = LocalContext.current
+
+    GlassCard {
+        Heading("Appearance")
+        Segments(listOf("Light", "Dark", "System"), model.theme.ordinal) {
+            model.chooseTheme(ThemeChoice.entries[it])
+        }
+        Note("Device name")
+        Field(model.deviceName, "Name other devices see", model::rename)
+    }
+
+    GlassCard(1) {
+        Heading("Syncing")
+        Toggle("Reachable while open", "Other devices can start a sync", model.reachable, model::updateReachable)
+        Toggle("Wi-Fi only", "Never use mobile data", model.wifiOnly, model::updateWifiOnly)
+        Toggle("Daily SSD sync", "While charging, if plugged in", model.dailyDriveSync, model::updateDaily)
+        Toggle("Check for updates", "Once a day", model.checkUpdates, model::updateCheckUpdates)
+        Fact("Encryption", "Set up by the pairing code", "Always on")
+        Fact("Deletions", "You approve them at each sync", "Always ask")
+    }
+
+    GlassCard(2) {
+        Heading("Storage and app")
+        Note("Ignored files, for example *.tmp, *.part")
+        Field(model.ignored, "Nothing is ignored", model::updateIgnored)
+        ItemRow(onClick = { withAccess { model.showDeleted() } }) {
+            Label("Recently deleted", Modifier.weight(1f))
+            Note("Kept 30 days", color = palette.accentText)
+        }
+        ItemRow(onClick = { model.lookForUpdate() }) {
+            Label("Check for updates now", Modifier.weight(1f))
+            Note("v${model.version}")
+        }
+        model.update?.let { update ->
+            PillButton("Get version ${update.version}", Modifier.fillMaxWidth()) {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.page)))
+            }
+        }
+    }
+}
+
+@Composable
+private fun Fact(name: String, help: String, value: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Label(name)
+            Note(help)
+        }
+        Chip(value)
+    }
+}

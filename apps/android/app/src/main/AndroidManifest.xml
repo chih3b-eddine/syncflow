@@ -1,6 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Show the phone's address, respect "Wi-Fi only" and answer discovery. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <!-- The engine works on real paths, so this sideloaded build needs
          all-files access. Not suitable for Play Store distribution. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />

@@ -1,0 +1,132 @@
+package com.syncflow.app
+
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.syncflow.engine.DeviceKind
+import com.syncflow.engine.DeviceSummary
+
+/** Screens scroll under the floating dock, so they end with room for it. */
+@Composable
+fun ScreenColumn(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp)
+            .navigationBarsPadding(),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        content = content,
+    )
+}
+
+fun platformIcon(device: DeviceSummary) = when {
+    device.kind == DeviceKind.DRIVE -> Glyphs.drive
+    device.platform == "android" -> Glyphs.phone
+    else -> Glyphs.computer
+}
+
+@Composable
+fun HomeScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
+    val palette = LocalPalette.current
+    NeedsAccess(withAccess, model)
+    val overview = model.overview
+
+    GlassCard {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            IconTile(Glyphs.phone)
+            Column(Modifier.weight(1f)) {
+                Heading(model.deviceName)
+                Note("This phone")
+            }
+            Chip("This phone", palette.accentText)
+        }
+        FolderPath(model.folder) { withAccess { model.open(Sheet.Folder(model.folder)) } }
+        if (overview != null) {
+            Note(
+                "${count(overview.files.size, "file")} · ${count(overview.folders.toInt(), "folder")} · " +
+                    formatBytes(overview.totalBytes.toLong()),
+            )
+        }
+    }
+
+    overview?.devices?.forEachIndexed { index, device ->
+        DeviceCard(model, device, index + 1, withAccess)
+    }
+
+    if (overview != null && overview.devices.isEmpty()) {
+        GlassCard(1) {
+            Heading("Add your first device")
+            Note("Tap + to pair your Mac, or to add an SSD. Everything in your sync folder is then kept the same on both.")
+        }
+    }
+}
+
+@Composable
+private fun FolderPath(path: String, onChange: (() -> Unit)?) {
+    val shown = path.replace("/storage/emulated/0", "Internal storage")
+    ItemRow(onChange) {
+        Symbol(Glyphs.folder, size = 18.dp)
+        Label(shown.ifEmpty { "Shown after the first sync" }, Modifier.weight(1f), size = 13.sp, lines = 2)
+        if (onChange != null) Note("Change", color = LocalPalette.current.accentText)
+    }
+}
+
+@Composable
+private fun DeviceCard(model: AppViewModel, device: DeviceSummary, index: Int, withAccess: Access) {
+    val palette = LocalPalette.current
+    val online = device.id in model.connected
+    val isDrive = device.kind == DeviceKind.DRIVE
+    val running = model.running?.takeIf { it.deviceId == device.id }
+    val waiting = device.waiting.toInt()
+
+    GlassCard(index, Modifier.animateContentSize()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            IconTile(platformIcon(device))
+            Column(Modifier.weight(1f)) {
+                Heading(device.name)
+                val status = when {
+                    online && isDrive -> "● Plugged in"
+                    online -> "● Connected over Wi-Fi"
+                    isDrive -> "○ Paired · not plugged in"
+                    else -> "○ Paired · not reachable"
+                }
+                Note(status, color = if (online) palette.ok else palette.mute)
+            }
+            RoundButton(Glyphs.more, "Remove ${device.name}", filled = false) {
+                model.open(Sheet.Remove(device))
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) {
+                val (text, color) = when {
+                    running != null && running.progress == null -> "Comparing folders" to palette.accentText
+                    running != null -> "Copying files" to palette.accentText
+                    device.syncedAt.isEmpty() -> "Never synced" to palette.warn
+                    waiting > 0 -> "${count(waiting, "change")} to sync" to palette.warn
+                    else -> "Synced" to palette.ok
+                }
+                Note(text, color = color)
+                Note("Last sync: ${ago(device.syncedAt)}")
+            }
+            if (running != null) {
+                PillButton("Stop", primary = false, icon = Glyphs.sync, spinning = true) { SyncRunner.cancel() }
+            } else if (isDrive && !online) {
+                Chip("Plug in to sync")
+            } else {
+                PillButton("Sync", enabled = model.running == null, icon = Glyphs.sync) {
+                    withAccess { model.sync(device) }
+                }
+            }
+        }
+        running?.progress?.let { Bar(it) }
+        // A folder is changed on the device that owns it.
+        FolderPath(device.folder, null)
+    }
+}

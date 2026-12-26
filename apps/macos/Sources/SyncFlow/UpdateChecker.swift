@@ -7,8 +7,8 @@ import SwiftUI
 // the app sends one unauthenticated GET to the GitHub API for the latest
 // release of chih3b-eddine/syncflow. No telemetry or identifiers are
 // sent. Nothing is downloaded automatically: when a newer version
-// exists the banner links to the release page and the user installs it
-// manually. The opt-out toggle lives in the menu-bar extra.
+// exists, Settings links to the release page and the user installs it
+// manually. The opt-out toggle lives in Settings.
 
 /// A newer release worth telling the user about.
 struct AvailableUpdate: Equatable {
@@ -36,7 +36,7 @@ struct GitHubRelease: Decodable {
 final class UpdateChecker: ObservableObject {
     @Published private(set) var availableUpdate: AvailableUpdate?
 
-    /// Opt-out setting (menu-bar toggle). Default: checks enabled.
+    /// Opt-out setting (Settings screen). Default: checks enabled.
     @Published var checkEnabled: Bool {
         didSet { defaults.set(checkEnabled, forKey: Keys.enabled) }
     }
@@ -48,7 +48,6 @@ final class UpdateChecker: ObservableObject {
     private enum Keys {
         static let enabled = "updateCheckEnabled"
         static let lastCheck = "lastUpdateCheckDate"
-        static let dismissedVersion = "dismissedUpdateVersion"
     }
 
     private static let latestReleaseURL = URL(
@@ -71,11 +70,15 @@ final class UpdateChecker: ObservableObject {
     /// Check if enabled and the last check was over a day ago.
     /// Failures (offline, rate-limited, malformed payload) are silent:
     /// the next launch simply tries again after the throttle window.
-    func checkIfNeeded(now: Date = Date()) async {
-        guard checkEnabled else { return }
-        if let last = defaults.object(forKey: Keys.lastCheck) as? Date,
-           now.timeIntervalSince(last) < Self.throttleInterval {
-            return
+    /// `force` is the "check now" button: it ignores the opt-out and the
+    /// daily limit.
+    func checkIfNeeded(now: Date = Date(), force: Bool = false) async {
+        if !force {
+            guard checkEnabled else { return }
+            if let last = defaults.object(forKey: Keys.lastCheck) as? Date,
+               now.timeIntervalSince(last) < Self.throttleInterval {
+                return
+            }
         }
         defaults.set(now, forKey: Keys.lastCheck)
 
@@ -91,18 +94,9 @@ final class UpdateChecker: ObservableObject {
               let release = try? JSONDecoder().decode(
                 GitHubRelease.self, from: data),
               let update = Self.availableUpdate(
-                from: release, currentVersion: currentVersion),
-              defaults.string(forKey: Keys.dismissedVersion)
-                != update.version
+                from: release, currentVersion: currentVersion)
         else { return }
         availableUpdate = update
-    }
-
-    func dismiss() {
-        if let version = availableUpdate?.version {
-            defaults.set(version, forKey: Keys.dismissedVersion)
-        }
-        availableUpdate = nil
     }
 
     /// Pure decision logic, unit-tested without the network.
@@ -163,36 +157,5 @@ final class UpdateChecker: ObservableObject {
         let prerelease = halves.count > 1
             ? halves[1].split(separator: ".").map(String.init) : []
         return (core, prerelease)
-    }
-}
-
-/// One-line banner shown above the detail view when an update exists.
-struct UpdateBannerView: View {
-    @ObservedObject var checker: UpdateChecker
-    let update: AvailableUpdate
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "arrow.down.circle.fill")
-                .foregroundColor(Theme.accentSoft)
-            Text("SyncFlow \(update.version) is available "
-                 + "(you have \(SyncFlowVersion.current)).")
-                .font(.callout)
-                .foregroundColor(Theme.textPrimary)
-            Link("View release", destination: update.releaseURL)
-                .font(.callout)
-            Spacer()
-            Button {
-                checker.dismiss()
-            } label: {
-                Image(systemName: "xmark")
-            }
-            .buttonStyle(.plain)
-            .foregroundColor(Theme.textSecondary)
-            .help("Dismiss this update notice")
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(Theme.surface)
     }
 }

@@ -1,0 +1,494 @@
+import AppKit
+import CoreImage.CIFilterBuiltins
+import SwiftUI
+import SyncFlowEngine
+
+/// Where this Mac listens for paired devices.
+let serverPort: UInt16 = 49320
+private let discoveryPort: UInt16 = 49321
+
+enum Screen: String, CaseIterable {
+    case home = "SyncFlow"
+    case files = "Files"
+    case clean = "Duplicates"
+    case stats = "Dashboard"
+    case settings = "Settings"
+}
+
+/// A sync that finished with deletions waiting for an answer.
+struct Approval: Equatable {
+    let deviceId: String
+    let deviceName: String
+    let pending: [PendingDeletion]
+}
+
+enum Sheet: Equatable {
+    case add
+    case addComputer
+    case showCode(link: String, address: String, code: String)
+    case typeCode
+    case addDrive
+    case remove(DeviceSummary)
+    case approve(Approval)
+    case deleted([TrashedFile])
+}
+
+/// The sync running right now. `progress` is nil while folders are compared.
+struct RunState: Equatable {
+    let deviceId: String
+    var progress: Double?
+}
+
+private final class ProgressRelay: SyncProgressListener, @unchecked Sendable {
+    private let report: @Sendable (Double) -> Void
+
+    init(_ report: @escaping @Sendable (Double) -> Void) { self.report = report }
+
+    func onProgress(progress: SyncFlowEngine.SyncProgress) {
+        guard progress.bytesTotal > 0 else { return }
+        report(Double(progress.bytesDone) / Double(progress.bytesTotal))
+    }
+}
+
+/// Runs a blocking engine call off the main thread.
+private func background<T>(_ work: @escaping () throws -> T) async throws -> T {
+    try await Task.detached(priority: .userInitiated) { try work() }.value
+}
+
+private func describe(_ error: Error) -> String {
+    if let error = error as? PeerSyncError {
+        switch error {
+        case .Io(let detail), .Json(let detail), .Integrity(let detail),
+             .InvalidInput(let detail), .Authentication(let detail), .Pairing(let detail),
+             .Protocol(let detail), .Tls(let detail), .Cancelled(let detail),
+             .LeaseHeld(let detail):
+            return detail
+        }
+    }
+    return error.localizedDescription
+}
+
+@MainActor
+final class AppModel: ObservableObject {
+    private let preferences: Preferences
+    private let stateDirectory: String
+
+    @Published var screen = Screen.home
+    @Published var sheet: Sheet?
+    @Published var message = ""
+    @Published private(set) var overview: Overview?
+    /// Ids of devices that answered, and drives that are plugged in.
+    @Published private(set) var connected: Set<String> = []
+    @Published private(set) var running: RunState?
+
+    @Published private(set) var folder: String
+    @Published var theme: ThemeChoice {
+        didSet { preferences.theme = theme }
+    }
+    @Published var deviceName: String {
+        didSet { preferences.deviceName = deviceName }
+    }
+    @Published var reachable: Bool {
+        didSet {
+            preferences.reachable = reachable
+            restartServer()
+        }
+    }
+    @Published var dailyDriveSync: Bool {
+        didSet { preferences.dailyDriveSync = dailyDriveSync }
+    }
+    @Published var ignored: String {
+        didSet { preferences.ignored = ignored }
+    }
+
+    private var server: PeerServerHandle?
+    private var discovery: DiscoveryResponderHandle?
+    private var cancel: SyncCancelHandle?
+    private var timer: Timer?
+    private var checking = false
+    private var ticks = 0
+
+    init(preferences: Preferences = Preferences()) {
+        self.preferences = preferences
+        let support = FileManager.default.urls(for: .applicationSupportDirectory,
+                                               in: .userDomainMask)[0]
+        stateDirectory = support.appendingPathComponent("SyncFlow/state").path
+        folder = preferences.folder
+        theme = preferences.theme
+        deviceName = preferences.deviceName
+        reachable = preferences.reachable
+        dailyDriveSync = preferences.dailyDriveSync
+        ignored = preferences.ignored
+    }
+
+    /// Called once the window appears.
+    func start() {
+        guard timer == nil else { return }
+        // Only the default folder is created; a missing chosen folder (say on
+        // an unplugged disk) must stay missing, not come back empty.
+        if preferences.defaults.string(forKey: "syncFolder") == nil {
+            try? FileManager.default.createDirectory(atPath: folder,
+                                                     withIntermediateDirectories: true)
+        }
+        restartServer()
+        refresh()
+        timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.tick() }
+        }
+    }
+
+    private func tick() {
+        refresh()
+        ticks += 1
+        // Every half hour, sync plugged-in drives that are a day behind.
+        if dailyDriveSync && ticks % 120 == 1 { syncStaleDrives() }
+    }
+
+    private func syncStaleDrives() {
+        let dayAgo = Date().addingTimeInterval(-24 * 60 * 60)
+        let stale = overview?.devices.first { device in
+            guard device.kind == .drive, connected.contains(device.id) else { return false }
+            guard let last = ISO8601DateFormatter().date(from: device.syncedAt) else { return true }
+            return last < dayAgo
+        }
+        if let stale { sync(stale) }
+    }
+
+    private func restartServer() {
+        server?.stop()
+        server = nil
+        discovery?.stop()
+        discovery = nil
+        guard reachable else { return }
+        do {
+            try FileManager.default.createDirectory(atPath: stateDirectory,
+                                                    withIntermediateDirectories: true)
+            server = try startDeviceServer(root: folder, stateDir: stateDirectory,
+                                           port: serverPort, name: deviceName,
+                                           pairingCode: nil)
+            // Being found again after an address change is a convenience only.
+            discovery = try? startDiscoveryResponder(name: deviceName, tcpPort: serverPort,
+                                                     host: "0.0.0.0", udpPort: discoveryPort)
+        } catch {
+            message = "Other devices cannot reach this Mac: \(describe(error))"
+        }
+    }
+
+    private var connection: PeerConnectionConfig {
+        connectionTo(host: "", port: 0)
+    }
+
+    private func connectionTo(host: String, port: UInt16) -> PeerConnectionConfig {
+        PeerConnectionConfig(host: host, port: port, deviceName: deviceName,
+                             platform: "macos", tls: nil)
+    }
+
+    func refresh() {
+        let (root, state) = (folder, stateDirectory)
+        Task {
+            do {
+                let seen = try await background { try folderOverview(root: root, stateDir: state) }
+                if seen != overview { overview = seen }
+                checkConnections(seen.devices)
+            } catch {
+                overview = nil
+                message = describe(error)
+            }
+        }
+    }
+
+    private func checkConnections(_ devices: [DeviceSummary]) {
+        guard !checking else { return }
+        checking = true
+        let (state, config) = (stateDirectory, connection)
+        Task {
+            let online = await Task.detached { () -> Set<String> in
+                var found: Set<String> = []
+                for device in devices {
+                    let answers: Bool
+                    if device.kind == .drive {
+                        answers = FileManager.default.fileExists(atPath: device.folder)
+                    } else {
+                        answers = isDeviceReachable(stateDir: state, deviceId: device.id,
+                                                    connection: config)
+                    }
+                    if answers { found.insert(device.id) }
+                }
+                return found
+            }.value
+            connected = online
+            checking = false
+        }
+    }
+
+    func close() {
+        if case .showCode = sheet { server?.setPairingCode(pairingCode: nil) }
+        sheet = nil
+    }
+
+    // MARK: Syncing
+
+    func sync(_ device: DeviceSummary, decisions: [String: Decision] = [:]) {
+        guard running == nil else { return }
+        message = ""
+        running = RunState(deviceId: device.id)
+        let handle = SyncCancelHandle()
+        cancel = handle
+        let (root, state, config) = (folder, stateDirectory, connection)
+        let options = FolderOptions(decisions: decisions, exclusions: preferences.exclusions,
+                                    dryRun: false)
+        let relay = ProgressRelay { [weak self] fraction in
+            Task { @MainActor in
+                if self?.running?.deviceId == device.id { self?.running?.progress = fraction }
+            }
+        }
+        // Keeps the Mac awake until the copy is done.
+        let activity = ProcessInfo.processInfo.beginActivity(
+            options: [.userInitiated, .idleSystemSleepDisabled], reason: "Syncing files")
+        Task {
+            defer {
+                ProcessInfo.processInfo.endActivity(activity)
+                running = nil
+                cancel = nil
+                refresh()
+            }
+            do {
+                let report = try await background {
+                    device.kind == .drive
+                        ? try syncFolderWithDrive(root: root, stateDir: state, driveId: device.id,
+                                                  options: options, listener: relay,
+                                                  cancel: handle)
+                        : try syncFolderWithDevice(root: root, stateDir: state,
+                                                   deviceId: device.id, connection: config,
+                                                   options: options, listener: relay,
+                                                   cancel: handle)
+                }
+                finished(report, with: device)
+            } catch {
+                message = describe(error)
+            }
+        }
+    }
+
+    private func finished(_ report: FolderSyncReport, with device: DeviceSummary) {
+        if let failure = report.failed.first {
+            message = "\(count(report.failed.count, "file")) could not be synced: \(failure.error)"
+        } else if !report.conflicts.isEmpty {
+            message = "\(count(report.conflicts.count, "file")) changed on both sides; "
+                + "both versions were kept."
+        } else if report.cancelled {
+            message = "Sync stopped."
+        }
+        if !report.pendingDeletions.isEmpty {
+            sheet = .approve(Approval(deviceId: device.id, deviceName: device.name,
+                                      pending: report.pendingDeletions))
+        }
+    }
+
+    func stopSync() {
+        cancel?.cancel()
+    }
+
+    func confirm(_ approval: Approval, decisions: [String: Decision]) {
+        close()
+        if let device = overview?.devices.first(where: { $0.id == approval.deviceId }) {
+            sync(device, decisions: decisions)
+        }
+    }
+
+    // MARK: Devices
+
+    func showCode() {
+        guard let server else {
+            message = "Turn on “Reachable while open” in Settings first."
+            return
+        }
+        guard let address = localAddress() else {
+            message = "Connect to a network first."
+            return
+        }
+        do {
+            let code = try generatePairingCode()
+            server.setPairingCode(pairingCode: code)
+            var link = URLComponents()
+            link.scheme = "syncflow"
+            link.host = "pair"
+            link.queryItems = [
+                URLQueryItem(name: "host", value: address),
+                URLQueryItem(name: "port", value: String(serverPort)),
+                URLQueryItem(name: "code", value: code),
+                URLQueryItem(name: "fp",
+                             value: try pairingFingerprint(stateDir: stateDirectory))
+            ]
+            sheet = .showCode(link: link.string ?? "", address: "\(address):\(serverPort)",
+                              code: code)
+            waitForPairing(devicesBefore: overview?.devices.count ?? 0)
+        } catch {
+            message = describe(error)
+        }
+    }
+
+    private func waitForPairing(devicesBefore: Int) {
+        Task {
+            while case .showCode = sheet {
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                let (root, state) = (folder, stateDirectory)
+                let seen = try? await background {
+                    try folderOverview(root: root, stateDir: state)
+                }
+                if let seen, seen.devices.count > devicesBefore {
+                    overview = seen
+                    close()
+                    message = "Paired."
+                    refresh()
+                }
+            }
+        }
+    }
+
+    private func localAddress() -> String? {
+        let usable = Host.current().addresses.filter {
+            $0.contains(".") && !$0.hasPrefix("127.") && !$0.hasPrefix("169.254.")
+        }
+        return usable.first { $0.hasPrefix("192.168.") || $0.hasPrefix("10.") } ?? usable.first
+    }
+
+    func pair(address: String, code: String) {
+        close()
+        message = "Pairing…"
+        let parts = address.trimmingCharacters(in: .whitespaces).split(separator: ":")
+        guard let host = parts.first else { return }
+        let port = parts.count > 1 ? UInt16(parts[1]) ?? serverPort : serverPort
+        let config = connectionTo(host: String(host), port: port)
+        let state = stateDirectory
+        let code = code.trimmingCharacters(in: .whitespaces)
+        perform {
+            _ = try pairDevice(connection: config, code: code, listenPort: serverPort,
+                               stateDir: state, fingerprint: nil)
+        } then: {
+            self.message = "Paired."
+        }
+    }
+
+    /// Mounted removable volumes.
+    func volumes() -> [URL] {
+        let keys: [URLResourceKey] = [.volumeIsInternalKey, .volumeIsRemovableKey,
+                                      .volumeIsEjectableKey]
+        let urls = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: keys,
+                                                         options: [.skipHiddenVolumes]) ?? []
+        return urls.filter { url in
+            guard let values = try? url.resourceValues(forKeys: Set(keys)) else { return false }
+            return values.volumeIsInternal == false || values.volumeIsRemovable == true
+                || values.volumeIsEjectable == true
+        }
+    }
+
+    /// The system folder browser, which can also create folders.
+    private func chooseFolder(startingAt directory: URL, prompt: String) -> URL? {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.directoryURL = directory
+        panel.prompt = prompt
+        panel.message = "Everything inside the folder you choose is synced, subfolders included."
+        return panel.runModal() == .OK ? panel.url : nil
+    }
+
+    func addDrive(_ volume: URL) {
+        close()
+        guard let chosen = chooseFolder(startingAt: volume, prompt: "Use this folder") else { return }
+        guard chosen.path.hasPrefix(volume.path), chosen.path != volume.path else {
+            message = "Choose or create a folder on the drive, not the whole drive."
+            return
+        }
+        let (state, name) = (stateDirectory, volume.lastPathComponent)
+        perform { _ = try addSyncDrive(stateDir: state, name: name, path: chosen.path) }
+    }
+
+    func forget(_ device: DeviceSummary) {
+        close()
+        let state = stateDirectory
+        perform {
+            try forgetDevice(stateDir: state, id: device.id)
+        } then: {
+            self.message = "Removed \(device.name). No files were deleted."
+        }
+    }
+
+    private func perform(_ work: @escaping () throws -> Void, then: @escaping () -> Void = {}) {
+        Task {
+            do {
+                try await background(work)
+                then()
+                refresh()
+            } catch {
+                message = describe(error)
+            }
+        }
+    }
+
+    // MARK: Files and duplicates
+
+    func changeFolder() {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        guard let chosen = chooseFolder(startingAt: URL(fileURLWithPath: folder),
+                                        prompt: "Sync this folder") else { return }
+        // The whole disk or home folder is never a sync folder.
+        guard chosen.path != "/", chosen.standardizedFileURL != home.standardizedFileURL else {
+            message = "Choose or create a folder to sync, not your whole home folder."
+            return
+        }
+        folder = chosen.path
+        preferences.folder = chosen.path
+        overview = nil
+        restartServer()
+        refresh()
+    }
+
+    func removeDuplicates(_ paths: [String], everywhere: Bool) {
+        let others = everywhere ? (overview?.devices.map(\.id) ?? []) : []
+        let (root, state) = (folder, stateDirectory)
+        perform {
+            _ = try removeDuplicateFiles(root: root, stateDir: state, paths: paths, alsoOn: others)
+        } then: {
+            let noun = paths.count == 1 ? "copy" : "copies"
+            self.message = "Moved \(paths.count) \(noun) to the trash."
+        }
+    }
+
+    func showDeleted() {
+        let (root, state) = (folder, stateDirectory)
+        Task {
+            do {
+                let files = try await background {
+                    try recentlyDeleted(root: root, stateDir: state)
+                }
+                sheet = .deleted(files)
+            } catch {
+                message = describe(error)
+            }
+        }
+    }
+
+    func restore(_ file: TrashedFile) {
+        let (root, state) = (folder, stateDirectory)
+        perform {
+            _ = try restoreDeleted(root: root, stateDir: state, id: file.id)
+        } then: {
+            self.message = "Restored \(file.path)."
+            self.showDeleted()
+        }
+    }
+}
+
+func qrImage(_ text: String) -> NSImage? {
+    let filter = CIFilter.qrCodeGenerator()
+    filter.message = Data(text.utf8)
+    guard let output = filter.outputImage?
+        .transformed(by: CGAffineTransform(scaleX: 8, y: 8)) else { return nil }
+    let representation = NSCIImageRep(ciImage: output)
+    let image = NSImage(size: representation.size)
+    image.addRepresentation(representation)
+    return image
+}

@@ -2136,6 +2136,112 @@ public func FfiConverterTypeDevice_lift(_ buf: RustBuffer) throws -> Device {
 }
 
 
+public struct DeviceSummary: Equatable, Hashable {
+    public var id: String
+    public var name: String
+    public var kind: DeviceKind
+    public var platform: String
+    /**
+     * Its sync folder; empty until first contact.
+     */
+    public var folder: String
+    /**
+     * Empty if never synced.
+     */
+    public var syncedAt: String
+    /**
+     * Files it held after the last sync.
+     */
+    public var sharedFiles: UInt64
+    public var sharedBytes: UInt64
+    /**
+     * Changes made here that it does not have yet.
+     */
+    public var waiting: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, name: String, kind: DeviceKind, platform: String, 
+        /**
+         * Its sync folder; empty until first contact.
+         */folder: String, 
+        /**
+         * Empty if never synced.
+         */syncedAt: String, 
+        /**
+         * Files it held after the last sync.
+         */sharedFiles: UInt64, sharedBytes: UInt64, 
+        /**
+         * Changes made here that it does not have yet.
+         */waiting: UInt64) {
+        self.id = id
+        self.name = name
+        self.kind = kind
+        self.platform = platform
+        self.folder = folder
+        self.syncedAt = syncedAt
+        self.sharedFiles = sharedFiles
+        self.sharedBytes = sharedBytes
+        self.waiting = waiting
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DeviceSummary: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDeviceSummary: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DeviceSummary {
+        return
+            try DeviceSummary(
+                id: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                kind: FfiConverterTypeDeviceKind.read(from: &buf), 
+                platform: FfiConverterString.read(from: &buf), 
+                folder: FfiConverterString.read(from: &buf), 
+                syncedAt: FfiConverterString.read(from: &buf), 
+                sharedFiles: FfiConverterUInt64.read(from: &buf), 
+                sharedBytes: FfiConverterUInt64.read(from: &buf), 
+                waiting: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DeviceSummary, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterTypeDeviceKind.write(value.kind, into: &buf)
+        FfiConverterString.write(value.platform, into: &buf)
+        FfiConverterString.write(value.folder, into: &buf)
+        FfiConverterString.write(value.syncedAt, into: &buf)
+        FfiConverterUInt64.write(value.sharedFiles, into: &buf)
+        FfiConverterUInt64.write(value.sharedBytes, into: &buf)
+        FfiConverterUInt64.write(value.waiting, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDeviceSummary_lift(_ buf: RustBuffer) throws -> DeviceSummary {
+    return try FfiConverterTypeDeviceSummary.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDeviceSummary_lower(_ value: DeviceSummary) -> RustBuffer {
+    return FfiConverterTypeDeviceSummary.lower(value)
+}
+
+
 /**
  * A peer found by discovery. Discovery is never authentication: this
  * only says a SyncFlow device claims to exist at `host:tcp_port`.
@@ -2207,6 +2313,73 @@ public func FfiConverterTypeDiscoveredPeer_lift(_ buf: RustBuffer) throws -> Dis
 
 
 /**
+ * An SSD or USB drive this device syncs with.
+ */
+public struct Drive: Equatable, Hashable {
+    public var id: String
+    public var name: String
+    /**
+     * The sync folder on the drive, as mounted on this device.
+     */
+    public var path: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, name: String, 
+        /**
+         * The sync folder on the drive, as mounted on this device.
+         */path: String) {
+        self.id = id
+        self.name = name
+        self.path = path
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Drive: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDrive: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Drive {
+        return
+            try Drive(
+                id: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                path: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Drive, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.path, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDrive_lift(_ buf: RustBuffer) throws -> Drive {
+    return try FfiConverterTypeDrive.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDrive_lower(_ value: Drive) -> RustBuffer {
+    return FfiConverterTypeDrive.lower(value)
+}
+
+
+/**
  * Files with identical content (same hash and size).
  */
 public struct DuplicateGroup: Equatable, Hashable {
@@ -2264,6 +2437,60 @@ public func FfiConverterTypeDuplicateGroup_lift(_ buf: RustBuffer) throws -> Dup
 #endif
 @Sendable public func FfiConverterTypeDuplicateGroup_lower(_ value: DuplicateGroup) -> RustBuffer {
     return FfiConverterTypeDuplicateGroup.lower(value)
+}
+
+
+public struct FailedFile: Equatable, Hashable {
+    public var path: String
+    public var error: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(path: String, error: String) {
+        self.path = path
+        self.error = error
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FailedFile: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFailedFile: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FailedFile {
+        return
+            try FailedFile(
+                path: FfiConverterString.read(from: &buf), 
+                error: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FailedFile, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.path, into: &buf)
+        FfiConverterString.write(value.error, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFailedFile_lift(_ buf: RustBuffer) throws -> FailedFile {
+    return try FfiConverterTypeFailedFile.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFailedFile_lower(_ value: FailedFile) -> RustBuffer {
+    return FfiConverterTypeFailedFile.lower(value)
 }
 
 
@@ -2330,6 +2557,176 @@ public func FfiConverterTypeFileEntry_lift(_ buf: RustBuffer) throws -> FileEntr
 #endif
 @Sendable public func FfiConverterTypeFileEntry_lower(_ value: FileEntry) -> RustBuffer {
     return FfiConverterTypeFileEntry.lower(value)
+}
+
+
+/**
+ * Choices for one sync run.
+ */
+public struct FolderOptions: Equatable, Hashable {
+    /**
+     * Answers to earlier pending deletions, by path.
+     */
+    public var decisions: [String: Decision]
+    public var exclusions: [String]
+    /**
+     * Only report what would happen.
+     */
+    public var dryRun: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Answers to earlier pending deletions, by path.
+         */decisions: [String: Decision], exclusions: [String], 
+        /**
+         * Only report what would happen.
+         */dryRun: Bool) {
+        self.decisions = decisions
+        self.exclusions = exclusions
+        self.dryRun = dryRun
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FolderOptions: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFolderOptions: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FolderOptions {
+        return
+            try FolderOptions(
+                decisions: FfiConverterDictionaryStringTypeDecision.read(from: &buf), 
+                exclusions: FfiConverterSequenceString.read(from: &buf), 
+                dryRun: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FolderOptions, into buf: inout [UInt8]) {
+        FfiConverterDictionaryStringTypeDecision.write(value.decisions, into: &buf)
+        FfiConverterSequenceString.write(value.exclusions, into: &buf)
+        FfiConverterBool.write(value.dryRun, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFolderOptions_lift(_ buf: RustBuffer) throws -> FolderOptions {
+    return try FfiConverterTypeFolderOptions.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFolderOptions_lower(_ value: FolderOptions) -> RustBuffer {
+    return FfiConverterTypeFolderOptions.lower(value)
+}
+
+
+/**
+ * What a sync did, or with `dry_run` what it would do.
+ */
+public struct FolderSyncReport: Equatable, Hashable {
+    public var sent: [String]
+    public var received: [String]
+    public var deletedHere: [String]
+    public var deletedThere: [String]
+    /**
+     * Files changed on both sides; both versions were kept.
+     */
+    public var conflicts: [String]
+    /**
+     * Deletions waiting for a [`Decision`]; nothing happened to them.
+     */
+    public var pendingDeletions: [PendingDeletion]
+    public var failed: [FailedFile]
+    public var bytesTotal: UInt64
+    public var cancelled: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(sent: [String], received: [String], deletedHere: [String], deletedThere: [String], 
+        /**
+         * Files changed on both sides; both versions were kept.
+         */conflicts: [String], 
+        /**
+         * Deletions waiting for a [`Decision`]; nothing happened to them.
+         */pendingDeletions: [PendingDeletion], failed: [FailedFile], bytesTotal: UInt64, cancelled: Bool) {
+        self.sent = sent
+        self.received = received
+        self.deletedHere = deletedHere
+        self.deletedThere = deletedThere
+        self.conflicts = conflicts
+        self.pendingDeletions = pendingDeletions
+        self.failed = failed
+        self.bytesTotal = bytesTotal
+        self.cancelled = cancelled
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FolderSyncReport: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFolderSyncReport: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FolderSyncReport {
+        return
+            try FolderSyncReport(
+                sent: FfiConverterSequenceString.read(from: &buf), 
+                received: FfiConverterSequenceString.read(from: &buf), 
+                deletedHere: FfiConverterSequenceString.read(from: &buf), 
+                deletedThere: FfiConverterSequenceString.read(from: &buf), 
+                conflicts: FfiConverterSequenceString.read(from: &buf), 
+                pendingDeletions: FfiConverterSequenceTypePendingDeletion.read(from: &buf), 
+                failed: FfiConverterSequenceTypeFailedFile.read(from: &buf), 
+                bytesTotal: FfiConverterUInt64.read(from: &buf), 
+                cancelled: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FolderSyncReport, into buf: inout [UInt8]) {
+        FfiConverterSequenceString.write(value.sent, into: &buf)
+        FfiConverterSequenceString.write(value.received, into: &buf)
+        FfiConverterSequenceString.write(value.deletedHere, into: &buf)
+        FfiConverterSequenceString.write(value.deletedThere, into: &buf)
+        FfiConverterSequenceString.write(value.conflicts, into: &buf)
+        FfiConverterSequenceTypePendingDeletion.write(value.pendingDeletions, into: &buf)
+        FfiConverterSequenceTypeFailedFile.write(value.failed, into: &buf)
+        FfiConverterUInt64.write(value.bytesTotal, into: &buf)
+        FfiConverterBool.write(value.cancelled, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFolderSyncReport_lift(_ buf: RustBuffer) throws -> FolderSyncReport {
+    return try FfiConverterTypeFolderSyncReport.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFolderSyncReport_lower(_ value: FolderSyncReport) -> RustBuffer {
+    return FfiConverterTypeFolderSyncReport.lower(value)
 }
 
 
@@ -2730,6 +3127,151 @@ public func FfiConverterTypeNameCollision_lift(_ buf: RustBuffer) throws -> Name
 #endif
 @Sendable public func FfiConverterTypeNameCollision_lower(_ value: NameCollision) -> RustBuffer {
     return FfiConverterTypeNameCollision.lower(value)
+}
+
+
+/**
+ * Everything the Home, Files, Duplicates and Dashboard screens show.
+ */
+public struct Overview: Equatable, Hashable {
+    public var files: [OverviewFile]
+    public var folders: UInt64
+    public var totalBytes: UInt64
+    public var devices: [DeviceSummary]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(files: [OverviewFile], folders: UInt64, totalBytes: UInt64, devices: [DeviceSummary]) {
+        self.files = files
+        self.folders = folders
+        self.totalBytes = totalBytes
+        self.devices = devices
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Overview: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOverview: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Overview {
+        return
+            try Overview(
+                files: FfiConverterSequenceTypeOverviewFile.read(from: &buf), 
+                folders: FfiConverterUInt64.read(from: &buf), 
+                totalBytes: FfiConverterUInt64.read(from: &buf), 
+                devices: FfiConverterSequenceTypeDeviceSummary.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Overview, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeOverviewFile.write(value.files, into: &buf)
+        FfiConverterUInt64.write(value.folders, into: &buf)
+        FfiConverterUInt64.write(value.totalBytes, into: &buf)
+        FfiConverterSequenceTypeDeviceSummary.write(value.devices, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOverview_lift(_ buf: RustBuffer) throws -> Overview {
+    return try FfiConverterTypeOverview.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeOverview_lower(_ value: Overview) -> RustBuffer {
+    return FfiConverterTypeOverview.lower(value)
+}
+
+
+public struct OverviewFile: Equatable, Hashable {
+    public var path: String
+    public var size: UInt64
+    public var mtime: Double
+    /**
+     * Content hash; equal hashes are duplicates.
+     */
+    public var hash: String
+    /**
+     * Ids of the devices and drives that had this exact content at their
+     * last sync.
+     */
+    public var syncedTo: [String]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(path: String, size: UInt64, mtime: Double, 
+        /**
+         * Content hash; equal hashes are duplicates.
+         */hash: String, 
+        /**
+         * Ids of the devices and drives that had this exact content at their
+         * last sync.
+         */syncedTo: [String]) {
+        self.path = path
+        self.size = size
+        self.mtime = mtime
+        self.hash = hash
+        self.syncedTo = syncedTo
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension OverviewFile: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOverviewFile: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OverviewFile {
+        return
+            try OverviewFile(
+                path: FfiConverterString.read(from: &buf), 
+                size: FfiConverterUInt64.read(from: &buf), 
+                mtime: FfiConverterDouble.read(from: &buf), 
+                hash: FfiConverterString.read(from: &buf), 
+                syncedTo: FfiConverterSequenceString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: OverviewFile, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.path, into: &buf)
+        FfiConverterUInt64.write(value.size, into: &buf)
+        FfiConverterDouble.write(value.mtime, into: &buf)
+        FfiConverterString.write(value.hash, into: &buf)
+        FfiConverterSequenceString.write(value.syncedTo, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOverviewFile_lift(_ buf: RustBuffer) throws -> OverviewFile {
+    return try FfiConverterTypeOverviewFile.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeOverviewFile_lower(_ value: OverviewFile) -> RustBuffer {
+    return FfiConverterTypeOverviewFile.lower(value)
 }
 
 
@@ -3170,6 +3712,64 @@ public func FfiConverterTypePeerTlsFiles_lift(_ buf: RustBuffer) throws -> PeerT
 #endif
 @Sendable public func FfiConverterTypePeerTlsFiles_lower(_ value: PeerTlsFiles) -> RustBuffer {
     return FfiConverterTypePeerTlsFiles.lower(value)
+}
+
+
+public struct PendingDeletion: Equatable, Hashable {
+    public var path: String
+    public var size: UInt64
+    public var deletedOn: Side
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(path: String, size: UInt64, deletedOn: Side) {
+        self.path = path
+        self.size = size
+        self.deletedOn = deletedOn
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension PendingDeletion: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePendingDeletion: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PendingDeletion {
+        return
+            try PendingDeletion(
+                path: FfiConverterString.read(from: &buf), 
+                size: FfiConverterUInt64.read(from: &buf), 
+                deletedOn: FfiConverterTypeSide.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PendingDeletion, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.path, into: &buf)
+        FfiConverterUInt64.write(value.size, into: &buf)
+        FfiConverterTypeSide.write(value.deletedOn, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePendingDeletion_lift(_ buf: RustBuffer) throws -> PendingDeletion {
+    return try FfiConverterTypePendingDeletion.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypePendingDeletion_lower(_ value: PendingDeletion) -> RustBuffer {
+    return FfiConverterTypePendingDeletion.lower(value)
 }
 
 
@@ -4017,6 +4617,73 @@ public func FfiConverterTypeSyncResult_lift(_ buf: RustBuffer) throws -> SyncRes
 
 
 /**
+ * A deleted file that can still be restored.
+ */
+public struct TrashedFile: Equatable, Hashable {
+    /**
+     * Identifies this copy for [`restore_trashed`].
+     */
+    public var id: String
+    public var path: String
+    public var size: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Identifies this copy for [`restore_trashed`].
+         */id: String, path: String, size: UInt64) {
+        self.id = id
+        self.path = path
+        self.size = size
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension TrashedFile: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTrashedFile: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TrashedFile {
+        return
+            try TrashedFile(
+                id: FfiConverterString.read(from: &buf), 
+                path: FfiConverterString.read(from: &buf), 
+                size: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TrashedFile, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.path, into: &buf)
+        FfiConverterUInt64.write(value.size, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTrashedFile_lift(_ buf: RustBuffer) throws -> TrashedFile {
+    return try FfiConverterTypeTrashedFile.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeTrashedFile_lower(_ value: TrashedFile) -> RustBuffer {
+    return FfiConverterTypeTrashedFile.lower(value)
+}
+
+
+/**
  * What planning decided to do with one path.
  */
 
@@ -4192,6 +4859,147 @@ public func FfiConverterTypeActionStatus_lift(_ buf: RustBuffer) throws -> Actio
 #endif
 @Sendable public func FfiConverterTypeActionStatus_lower(_ value: ActionStatus) -> RustBuffer {
     return FfiConverterTypeActionStatus.lower(value)
+}
+
+
+
+/**
+ * The user's answer to "this file was deleted on one side".
+ */
+
+public enum Decision: Equatable, Hashable {
+    
+    /**
+     * Delete it on the other side too (it goes to the trash).
+     */
+    case delete
+    /**
+     * Keep it, and copy it back to where it was deleted.
+     */
+    case keep
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension Decision: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDecision: FfiConverterRustBuffer {
+    typealias SwiftType = Decision
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Decision {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .delete
+        
+        case 2: return .keep
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: Decision, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .delete:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .keep:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDecision_lift(_ buf: RustBuffer) throws -> Decision {
+    return try FfiConverterTypeDecision.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDecision_lower(_ value: Decision) -> RustBuffer {
+    return FfiConverterTypeDecision.lower(value)
+}
+
+
+
+
+public enum DeviceKind: Equatable, Hashable {
+    
+    case device
+    case drive
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension DeviceKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDeviceKind: FfiConverterRustBuffer {
+    typealias SwiftType = DeviceKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DeviceKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .device
+        
+        case 2: return .drive
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: DeviceKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .device:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .drive:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDeviceKind_lift(_ buf: RustBuffer) throws -> DeviceKind {
+    return try FfiConverterTypeDeviceKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDeviceKind_lower(_ value: DeviceKind) -> RustBuffer {
+    return FfiConverterTypeDeviceKind.lower(value)
 }
 
 
@@ -4448,6 +5256,75 @@ public func FfiConverterTypePeerSyncError_lift(_ buf: RustBuffer) throws -> Peer
 @Sendable public func FfiConverterTypePeerSyncError_lower(_ value: PeerSyncError) -> RustBuffer {
     return FfiConverterTypePeerSyncError.lower(value)
 }
+
+
+/**
+ * Which side of the sync, seen from the device running it.
+ */
+
+public enum Side: Equatable, Hashable {
+    
+    case thisDevice
+    case otherDevice
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension Side: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSide: FfiConverterRustBuffer {
+    typealias SwiftType = Side
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Side {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .thisDevice
+        
+        case 2: return .otherDevice
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: Side, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .thisDevice:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .otherDevice:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSide_lift(_ buf: RustBuffer) throws -> Side {
+    return try FfiConverterTypeSide.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeSide_lower(_ value: Side) -> RustBuffer {
+    return FfiConverterTypeSide.lower(value)
+}
+
 
 
 /**
@@ -5220,6 +6097,31 @@ fileprivate struct FfiConverterSequenceTypeDevice: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeDeviceSummary: FfiConverterRustBuffer {
+    typealias SwiftType = [DeviceSummary]
+
+    public static func write(_ value: [DeviceSummary], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDeviceSummary.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DeviceSummary] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [DeviceSummary]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDeviceSummary.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeDiscoveredPeer: FfiConverterRustBuffer {
     typealias SwiftType = [DiscoveredPeer]
 
@@ -5262,6 +6164,31 @@ fileprivate struct FfiConverterSequenceTypeDuplicateGroup: FfiConverterRustBuffe
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeDuplicateGroup.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeFailedFile: FfiConverterRustBuffer {
+    typealias SwiftType = [FailedFile]
+
+    public static func write(_ value: [FailedFile], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFailedFile.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FailedFile] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FailedFile]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFailedFile.read(from: &buf))
         }
         return seq
     }
@@ -5345,6 +6272,31 @@ fileprivate struct FfiConverterSequenceTypeNameCollision: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeOverviewFile: FfiConverterRustBuffer {
+    typealias SwiftType = [OverviewFile]
+
+    public static func write(_ value: [OverviewFile], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeOverviewFile.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [OverviewFile] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [OverviewFile]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeOverviewFile.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypePeerActionResult: FfiConverterRustBuffer {
     typealias SwiftType = [PeerActionResult]
 
@@ -5362,6 +6314,31 @@ fileprivate struct FfiConverterSequenceTypePeerActionResult: FfiConverterRustBuf
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypePeerActionResult.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypePendingDeletion: FfiConverterRustBuffer {
+    typealias SwiftType = [PendingDeletion]
+
+    public static func write(_ value: [PendingDeletion], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePendingDeletion.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PendingDeletion] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PendingDeletion]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePendingDeletion.read(from: &buf))
         }
         return seq
     }
@@ -5470,6 +6447,31 @@ fileprivate struct FfiConverterSequenceTypeStagingRecovery: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeTrashedFile: FfiConverterRustBuffer {
+    typealias SwiftType = [TrashedFile]
+
+    public static func write(_ value: [TrashedFile], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeTrashedFile.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [TrashedFile] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [TrashedFile]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeTrashedFile.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterDictionaryStringUInt64: FfiConverterRustBuffer {
     public static func write(_ value: [String: UInt64], into buf: inout [UInt8]) {
         let len = Int32(value.count)
@@ -5513,6 +6515,32 @@ fileprivate struct FfiConverterDictionaryStringTypeFileEntry: FfiConverterRustBu
         for _ in 0..<len {
             let key = try FfiConverterString.read(from: &buf)
             let value = try FfiConverterTypeFileEntry.read(from: &buf)
+            dict[key] = value
+        }
+        return dict
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterDictionaryStringTypeDecision: FfiConverterRustBuffer {
+    public static func write(_ value: [String: Decision], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for (key, value) in value {
+            FfiConverterString.write(key, into: &buf)
+            FfiConverterTypeDecision.write(value, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [String: Decision] {
+        let len: Int32 = try readInt(&buf)
+        var dict = [String: Decision]()
+        dict.reserveCapacity(Int(len))
+        for _ in 0..<len {
+            let key = try FfiConverterString.read(from: &buf)
+            let value = try FfiConverterTypeDecision.read(from: &buf)
             dict[key] = value
         }
         return dict
@@ -5655,6 +6683,181 @@ public func syncWithPeer(connection: PeerConnectionConfig, sourceDir: String, mo
     )
 })
 }
+/**
+ * Add the sync folder chosen on an SSD or USB drive.
+ */
+public func addSyncDrive(stateDir: String, name: String, path: String)throws  -> Drive  {
+    return try  FfiConverterTypeDrive_lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_add_sync_drive(
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(name),
+        FfiConverterString.lower(path),uniffiCallStatus
+    )
+})
+}
+/**
+ * This device's id, shown to nobody but needed to tell devices apart.
+ */
+public func deviceNodeId(stateDir: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_device_node_id(
+        FfiConverterString.lower(stateDir),uniffiCallStatus
+    )
+})
+}
+/**
+ * Files, their sync state and every device. Works offline.
+ */
+public func folderOverview(root: String, stateDir: String)throws  -> Overview  {
+    return try  FfiConverterTypeOverview_lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_folder_overview(
+        FfiConverterString.lower(root),
+        FfiConverterString.lower(stateDir),uniffiCallStatus
+    )
+})
+}
+/**
+ * Unpair a device or forget a drive. No files are deleted.
+ */
+public func forgetDevice(stateDir: String, id: String)throws   {try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_forget_device(
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+}
+}
+/**
+ * Whether a paired device answers right now. Blocks for a few seconds
+ * when it does not.
+ */
+public func isDeviceReachable(stateDir: String, deviceId: String, connection: PeerConnectionConfig) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_is_device_reachable(
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(deviceId),
+        FfiConverterTypePeerConnectionConfig_lower(connection),uniffiCallStatus
+    )
+})
+}
+/**
+ * Pair with a device showing `code`; afterwards either side can sync.
+ * `fingerprint` comes from its QR code; without one (typed by hand) the
+ * certificate seen now is trusted.
+ * `listen_port` is where this device's own server answers. Returns the
+ * new device's id.
+ */
+public func pairDevice(connection: PeerConnectionConfig, code: String, listenPort: UInt16, stateDir: String, fingerprint: String?)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_pair_device(
+        FfiConverterTypePeerConnectionConfig_lower(connection),
+        FfiConverterString.lower(code),
+        FfiConverterUInt16.lower(listenPort),
+        FfiConverterString.lower(stateDir),
+        FfiConverterOptionString.lower(fingerprint),uniffiCallStatus
+    )
+})
+}
+/**
+ * The fingerprint to put in this device's pairing QR code.
+ */
+public func pairingFingerprint(stateDir: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_pairing_fingerprint(
+        FfiConverterString.lower(stateDir),uniffiCallStatus
+    )
+})
+}
+public func recentlyDeleted(root: String, stateDir: String)throws  -> [TrashedFile]  {
+    return try  FfiConverterSequenceTypeTrashedFile.lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_recently_deleted(
+        FfiConverterString.lower(root),
+        FfiConverterString.lower(stateDir),uniffiCallStatus
+    )
+})
+}
+/**
+ * Trash duplicate copies here, and approve deleting them on `also_on`.
+ */
+public func removeDuplicateFiles(root: String, stateDir: String, paths: [String], alsoOn: [String])throws  -> UInt64  {
+    return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_remove_duplicate_files(
+        FfiConverterString.lower(root),
+        FfiConverterString.lower(stateDir),
+        FfiConverterSequenceString.lower(paths),
+        FfiConverterSequenceString.lower(alsoOn),uniffiCallStatus
+    )
+})
+}
+/**
+ * Restore a recently deleted file; returns where it went.
+ */
+public func restoreDeleted(root: String, stateDir: String, id: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_restore_deleted(
+        FfiConverterString.lower(root),
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+/**
+ * Answer paired devices, encrypted with this device's own certificate.
+ */
+public func startDeviceServer(root: String, stateDir: String, port: UInt16, name: String, pairingCode: String?)throws  -> PeerServerHandle  {
+    return try  FfiConverterTypePeerServerHandle_lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_start_device_server(
+        FfiConverterString.lower(root),
+        FfiConverterString.lower(stateDir),
+        FfiConverterUInt16.lower(port),
+        FfiConverterString.lower(name),
+        FfiConverterOptionString.lower(pairingCode),uniffiCallStatus
+    )
+})
+}
+/**
+ * Sync this device's folder with a paired device's.
+ */
+public func syncFolderWithDevice(root: String, stateDir: String, deviceId: String, connection: PeerConnectionConfig, options: FolderOptions, listener: SyncProgressListener?, cancel: SyncCancelHandle?)throws  -> FolderSyncReport  {
+    return try  FfiConverterTypeFolderSyncReport_lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_sync_folder_with_device(
+        FfiConverterString.lower(root),
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(deviceId),
+        FfiConverterTypePeerConnectionConfig_lower(connection),
+        FfiConverterTypeFolderOptions_lower(options),
+        FfiConverterOptionCallbackInterfaceSyncProgressListener.lower(listener),
+        FfiConverterOptionTypeSyncCancelHandle.lower(cancel),uniffiCallStatus
+    )
+})
+}
+/**
+ * Sync this device's folder with the folder on a plugged-in drive.
+ */
+public func syncFolderWithDrive(root: String, stateDir: String, driveId: String, options: FolderOptions, listener: SyncProgressListener?, cancel: SyncCancelHandle?)throws  -> FolderSyncReport  {
+    return try  FfiConverterTypeFolderSyncReport_lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_sync_folder_with_drive(
+        FfiConverterString.lower(root),
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(driveId),
+        FfiConverterTypeFolderOptions_lower(options),
+        FfiConverterOptionCallbackInterfaceSyncProgressListener.lower(listener),
+        FfiConverterOptionTypeSyncCancelHandle.lower(cancel),uniffiCallStatus
+    )
+})
+}
 
 private enum InitializationResult {
     case ok
@@ -5696,6 +6899,45 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_sync_with_peer() != 38415) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_add_sync_drive() != 23141) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_device_node_id() != 31945) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_folder_overview() != 54662) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_forget_device() != 10036) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_is_device_reachable() != 16175) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_pair_device() != 20126) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_pairing_fingerprint() != 11854) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_recently_deleted() != 30812) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_remove_duplicate_files() != 59845) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_restore_deleted() != 597) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_start_device_server() != 16367) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_sync_folder_with_device() != 10564) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_sync_folder_with_drive() != 45376) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_method_discoveryresponderhandle_port() != 65448) {

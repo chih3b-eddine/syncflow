@@ -1,6 +1,16 @@
 # Recovering files
 
-SyncFlow keeps a copy of every file it replaces or removes, until you prune it.
+SyncFlow keeps a copy of every file it replaces or removes.
+
+## In the apps
+
+Open **Settings → Recently deleted** on the device where the file was removed,
+and press **Restore**. If something else now has that name, the file comes back
+beside it with `restored` in its name. Copies older than 30 days are removed
+when you open this list.
+
+Replaced versions are not listed there; find them as described below. The
+command line keeps its copies until you prune them.
 
 ## Where the copies are
 
@@ -14,7 +24,7 @@ Inside the folder that was changed:
 | Inside it | Holds |
 |---|---|
 | `versions/<time>/<path>` | Files as they were before being replaced |
-| `trash/<time>/<path>` | Files removed by mirror or two-way |
+| `trash/<time>/<path>` | Files removed by a sync or duplicate cleaning |
 | `history/` | A record of each run |
 | `journal/` | What each run intended to do |
 | `staging/` | Partly copied files |
@@ -51,7 +61,8 @@ files at the destination that the source lacks.
 The destination keeps its version under the original name. The other version is
 next to it, named `name.syncflow-conflict-<time>.ext`.
 
-Settle it in the **Activity** tab, or:
+In the apps, open both files, delete the one you do not want and sync. From the
+command line:
 
 ```sh
 python3 -m syncflow_engine conflicts list <folder>
@@ -74,7 +85,13 @@ After a crash, wait two minutes for its lock to expire.
 SyncFlow checks free space before writing and stops if there is not enough. A
 download from another computer is checked one file at a time, so earlier files
 may already have arrived. Free some space, or
-[prune old versions](user-guide.md#old-versions-use-space).
+prune old versions:
+
+```sh
+python3 -m syncflow_engine prune <folder> --max-versions 5 --dry-run
+```
+
+Remove `--dry-run` to delete. See `prune --help` for age and size limits.
 
 ## The drive is damaged
 

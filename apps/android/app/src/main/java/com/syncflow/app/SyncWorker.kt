@@ -4,7 +4,6 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.ServiceInfo
-import android.os.Build
 import android.os.Environment
 import androidx.core.app.NotificationCompat
 import androidx.work.*
@@ -13,99 +12,122 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-/** The job running right now. [progress] is null while it is unknown. */
-data class RunState(
-    val label: String,
-    val progress: Float? = null,
-    val paused: Boolean = false,
-    /** Network syncs cannot be paused or cancelled once started. */
-    val controllable: Boolean = true,
+/** The sync running right now. [progress] is null while folders are compared. */
+data class RunState(val deviceId: String, val progress: Float? = null)
+
+/** A finished sync; deliberately not a data class, so repeats are new events. */
+class Outcome(
+    val deviceId: String,
+    val name: String,
+    val report: FolderSyncReport?,
+    val error: String?,
 )
 
-/** Deliberately not a data class: two equal messages are still two events. */
-class Outcome(val message: String)
-
-/** Process-wide view of the running job, shared by the worker and the UI. */
+/** Process-wide view of the running sync, shared by the worker and the UI. */
 object SyncRunner {
     val state = MutableStateFlow<RunState?>(null)
-
-    /** The most recently finished job; a new object each time, so repeats show. */
     val outcome = MutableStateFlow<Outcome?>(null)
 
-    fun finished(context: Context, label: String, result: String) {
-        val message = "$label: $result"
-        ActivityLog(context).add(message)
-        outcome.value = Outcome(message)
-    }
-
-    /** Only one sync runs at a time, including the daily backup. */
+    /** Only one sync runs at a time. */
     val lock = Mutex()
 
     @Volatile
     var handle: SyncCancelHandle? = null
-
-    fun setPaused(paused: Boolean) {
-        val current = handle ?: return
-        if (paused) current.pause() else current.resume()
-        state.value = state.value?.copy(paused = paused)
-    }
 
     fun cancel() {
         handle?.cancel()
     }
 }
 
+/** One sync to run: with whom, and the answers about deleted files. */
+data class SyncRequest(
+    val deviceId: String,
+    val name: String,
+    val isDrive: Boolean,
+    val decisions: Map<String, Decision> = emptyMap(),
+) {
+    /** Stored in a file because work data is limited to 10 KB. */
+    fun save(context: Context): File {
+        val answers = JSONObject()
+        decisions.forEach { (path, decision) -> answers.put(path, decision.name) }
+        val json = JSONObject()
+            .put("deviceId", deviceId)
+            .put("name", name)
+            .put("isDrive", isDrive)
+            .put("decisions", answers)
+        val directory = File(context.filesDir, "jobs").apply { mkdirs() }
+        return File.createTempFile("sync", ".json", directory).apply { writeText(json.toString()) }
+    }
+
+    companion object {
+        fun load(file: File): SyncRequest {
+            val json = JSONObject(file.readText())
+            val answers = json.getJSONObject("decisions")
+            return SyncRequest(
+                json.getString("deviceId"),
+                json.getString("name"),
+                json.getBoolean("isDrive"),
+                answers.keys().asSequence().associateWith { Decision.valueOf(answers.getString(it)) },
+            )
+        }
+    }
+}
+
+fun connectionTo(host: String, port: Int, deviceName: String) =
+    PeerConnectionConfig(host, port.toUShort(), deviceName, "android", null)
+
 /**
- * Runs one [SyncJob] as a foreground service, so Android does not stop a long
- * backup when the app is closed. Jobs queue one behind another.
+ * Runs syncs as a foreground service, so Android does not stop a long copy
+ * when the app is left. With no request it is the daily drive sync.
  */
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    private val notifications =
-        context.getSystemService(NotificationManager::class.java)
+    private val notifications = context.getSystemService(NotificationManager::class.java)
+    private val preferences = Preferences(context)
+    private val stateDir = context.filesDir.path
 
     override suspend fun doWork(): Result {
-        val path = inputData.getString(KEY_JOB) ?: return Result.success()
-        val daily = inputData.getBoolean(KEY_DAILY, false)
-        val job = runCatching { SyncJob.load(File(path)) }.getOrNull() ?: return Result.success()
-        // The daily backup skips quietly when the drive is not there.
-        if (daily && !File(job.destination).isDirectory) return Result.success()
-
-        SyncRunner.lock.withLock {
-            SyncRunner.state.value = RunState(job.label, controllable = job.peer == null)
-            // Android may refuse a foreground start from the background. The
-            // job still runs, and an interrupted copy resumes next time.
-            runCatching { setForeground(foregroundInfo(job.label, null)) }
-            val outcome = try {
-                withContext(Dispatchers.IO) { run(job) }
-            } catch (error: CancellationException) {
-                SyncRunner.finished(applicationContext, job.label, "Stopped")
-                throw error
-            } catch (error: Exception) {
-                "Failed: ${error.message}"
-            } finally {
-                SyncRunner.state.value = null
-            }
-            SyncRunner.finished(applicationContext, job.label, outcome)
-            notifyFinished(job.label, outcome)
+        val path = inputData.getString(KEY_REQUEST)
+        if (path == null) {
+            // Unplugged drives are skipped quietly.
+            val overview = runCatching { folderOverview(preferences.folder, stateDir) }.getOrNull()
+                ?: return Result.success()
+            overview.devices
+                .filter { it.kind == DeviceKind.DRIVE && File(it.folder).isDirectory }
+                .forEach { run(SyncRequest(it.id, it.name, true)) }
+        } else {
+            val file = File(path)
+            runCatching { SyncRequest.load(file) }.getOrNull()?.let { run(it) }
+            file.delete()
         }
-        if (!daily) File(path).delete()
-        // Always succeed: a failed job must not cancel the jobs queued behind it.
+        // A failed sync must not cancel the ones queued behind it.
         return Result.success()
     }
 
-    private suspend fun run(job: SyncJob): String {
-        check(Environment.isExternalStorageManager()) { "SyncFlow needs file access." }
-        require(File(job.source).isDirectory) { "${job.source} is not available." }
-        job.peer?.let { return runPeer(job, it) }
-        // Never create the destination: an unplugged drive must not fill the phone.
-        require(File(job.destination).isDirectory) { "${job.destination} is not available." }
-        return runLocal(job)
+    private suspend fun run(request: SyncRequest) = SyncRunner.lock.withLock {
+        SyncRunner.state.value = RunState(request.deviceId)
+        // Android may refuse a foreground start from the background. The sync
+        // still runs, and an interrupted copy resumes next time.
+        runCatching { setForeground(foregroundInfo(request.name, null)) }
+        val outcome = try {
+            val report = withContext(Dispatchers.IO) { sync(request) }
+            Outcome(request.deviceId, request.name, report, null)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Outcome(request.deviceId, request.name, null, error.message ?: "Sync failed")
+        } finally {
+            SyncRunner.state.value = null
+        }
+        SyncRunner.outcome.value = outcome
+        notifyFinished(outcome)
     }
 
-    private suspend fun runLocal(job: SyncJob): String = coroutineScope {
+    private suspend fun sync(request: SyncRequest): FolderSyncReport = coroutineScope {
+        check(Environment.isExternalStorageManager()) { "SyncFlow needs file access." }
         val handle = SyncCancelHandle()
         SyncRunner.handle = handle
         // Stopping the work must also stop the blocking engine call.
@@ -117,17 +139,17 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             }
         }
         try {
-            SyncEngine().use { engine ->
-                val result = engine.syncSelection(
-                    job.source, job.destination, job.mode, job.exclusions, job.selection,
-                    progressListener(job.label), handle,
+            val options = FolderOptions(request.decisions, preferences.exclusions(), false)
+            val listener = progressListener(request)
+            if (request.isDrive) {
+                syncFolderWithDrive(
+                    preferences.folder, stateDir, request.deviceId, options, listener, handle,
                 )
-                val status = when {
-                    result.cancelled -> "Cancelled"
-                    result.success -> "Finished"
-                    else -> "Finished with errors"
-                }
-                "$status. ${summary(result.counts)}"
+            } else {
+                syncFolderWithDevice(
+                    preferences.folder, stateDir, request.deviceId,
+                    connectionTo("", 0, preferences.deviceName), options, listener, handle,
+                )
             }
         } finally {
             watcher.cancelAndJoin()
@@ -136,66 +158,53 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         }
     }
 
-    private fun runPeer(job: SyncJob, peer: PeerTarget): String {
-        val saved = TokenStore(applicationContext).load(peer.host, peer.port)
-            ?: error("Pair with this computer first.")
-        val certificate = File(applicationContext.filesDir, CERTIFICATE)
-        val connection = PeerConnectionConfig(
-            peer.host, peer.port.toUShort(), Build.MODEL, "android",
-            if (peer.useTls) PeerTlsFiles(null, null, certificate.path, false) else null,
-        )
-        val report = syncWithPeer(
-            connection, job.source, job.mode, saved.deviceId, saved.token, job.exclusions,
-        )
-        val status = if (report.success) "Finished" else "Finished with errors"
-        return "$status. ${summary(report.counts)}"
-    }
-
-    private fun summary(counts: Map<String, ULong>): String =
-        counts.filterValues { it > 0u }.entries
-            .joinToString(", ") { "${it.value} ${it.key}" }
-            .ifEmpty { "Nothing to change." }
-
-    private fun progressListener(label: String) = object : SyncProgressListener {
+    private fun progressListener(request: SyncRequest) = object : SyncProgressListener {
         private var shownPercent = -1
 
         override fun onProgress(progress: SyncProgress) {
             val total = progress.bytesTotal.toLong()
-            val done = if (total > 0) progress.bytesDone.toLong().toFloat() / total else null
-            SyncRunner.state.value = SyncRunner.state.value?.copy(progress = done)
-            val percent = done?.let { (it * 100).toInt() } ?: return
+            if (total <= 0) return
+            val done = progress.bytesDone.toLong().toFloat() / total
+            SyncRunner.state.value = RunState(request.deviceId, done)
+            val percent = (done * 100).toInt()
             if (percent != shownPercent) {
                 shownPercent = percent
-                notifications.notify(PROGRESS_ID, progressNotification(label, percent))
+                notifications.notify(PROGRESS_ID, progressNotification(request.name, percent))
             }
         }
     }
 
-    private fun progressNotification(label: String, percent: Int?) =
+    private fun progressNotification(name: String, percent: Int?) =
         NotificationCompat.Builder(applicationContext, channel())
             .setSmallIcon(android.R.drawable.stat_notify_sync)
-            .setContentTitle(label)
+            .setContentTitle("Syncing with $name")
             .setProgress(100, percent ?: 0, percent == null)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .addAction(
                 android.R.drawable.ic_delete,
-                "Stop queue",
+                "Stop",
                 WorkManager.getInstance(applicationContext).createCancelPendingIntent(id),
             )
             .build()
 
-    private fun foregroundInfo(label: String, percent: Int?) = ForegroundInfo(
+    private fun foregroundInfo(name: String, percent: Int?) = ForegroundInfo(
         PROGRESS_ID,
-        progressNotification(label, percent),
+        progressNotification(name, percent),
         ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
     )
 
-    private fun notifyFinished(label: String, outcome: String) {
+    private fun notifyFinished(outcome: Outcome) {
+        val pending = outcome.report?.pendingDeletions?.size ?: 0
+        val text = when {
+            outcome.error != null -> outcome.error
+            pending > 0 -> "Open SyncFlow to review ${count(pending, "deletion")}."
+            else -> "Finished"
+        }
         val notification = NotificationCompat.Builder(applicationContext, channel())
             .setSmallIcon(android.R.drawable.stat_notify_sync)
-            .setContentTitle(label)
-            .setContentText(outcome)
+            .setContentTitle("Sync with ${outcome.name}")
+            .setContentText(text)
             .setAutoCancel(true)
             .build()
         notifications.notify(FINISHED_ID, notification)
@@ -209,48 +218,32 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     }
 
     companion object {
-        const val CERTIFICATE = "peer-cert.pem"
-        const val QUEUE = "sync-queue"
-        const val LABEL_TAG = "label:"
-        private const val DAILY = "ssd-backup"
-        private const val KEY_JOB = "job"
-        private const val KEY_DAILY = "daily"
+        private const val QUEUE = "folder-sync"
+        private const val DAILY = "daily-drive-sync"
+        private const val KEY_REQUEST = "request"
         private const val CHANNEL = "sync"
         private const val PROGRESS_ID = 1
         private const val FINISHED_ID = 2
 
-        fun enqueue(context: Context, job: SyncJob) {
-            val request = OneTimeWorkRequestBuilder<SyncWorker>()
-                .setInputData(workDataOf(KEY_JOB to job.save(context).path))
-                .addTag(LABEL_TAG + job.label)
+        fun enqueue(context: Context, request: SyncRequest) {
+            val work = OneTimeWorkRequestBuilder<SyncWorker>()
+                .setInputData(workDataOf(KEY_REQUEST to request.save(context).path))
                 .build()
             WorkManager.getInstance(context)
-                .enqueueUniqueWork(QUEUE, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
-        }
-
-        fun cancelAll(context: Context) {
-            SyncRunner.cancel()
-            WorkManager.getInstance(context).cancelUniqueWork(QUEUE)
-            // Cancelled jobs never run, so their stored descriptions are dropped.
-            File(context.filesDir, "jobs").listFiles()
-                ?.filter { it.name != "$DAILY.json" }
-                ?.forEach { it.delete() }
+                .enqueueUniqueWork(QUEUE, ExistingWorkPolicy.APPEND_OR_REPLACE, work)
         }
 
         /** Daily while charging. Android decides the exact time. */
-        fun scheduleDaily(context: Context, job: SyncJob) {
-            val request = PeriodicWorkRequestBuilder<SyncWorker>(1, TimeUnit.DAYS)
-                .setInputData(
-                    workDataOf(KEY_JOB to job.save(context, DAILY).path, KEY_DAILY to true),
-                )
+        fun setDaily(context: Context, enabled: Boolean) {
+            val manager = WorkManager.getInstance(context)
+            if (!enabled) {
+                manager.cancelUniqueWork(DAILY)
+                return
+            }
+            val work = PeriodicWorkRequestBuilder<SyncWorker>(1, TimeUnit.DAYS)
                 .setConstraints(Constraints.Builder().setRequiresCharging(true).build())
                 .build()
-            WorkManager.getInstance(context)
-                .enqueueUniquePeriodicWork(DAILY, ExistingPeriodicWorkPolicy.UPDATE, request)
-        }
-
-        fun cancelDaily(context: Context) {
-            WorkManager.getInstance(context).cancelUniqueWork(DAILY)
+            manager.enqueueUniquePeriodicWork(DAILY, ExistingPeriodicWorkPolicy.UPDATE, work)
         }
     }
 }

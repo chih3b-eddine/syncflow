@@ -1,0 +1,440 @@
+//! One-folder sync between a device, a drive and a networked peer.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use sync_engine::{
+    add_drive, device_fingerprint, device_identity, link_status, list_partners, list_trash,
+    load_base, overview, pair_partner, remove_drive, remove_duplicates, restore_trashed,
+    sync_folders, unpair, Decision, Folder, FolderSyncOptions, FolderSyncReport, Identity,
+    LocalFolder, PeerClientConfig, PeerServer, PeerServerConfig, PeerTlsConfig, RemoteFolder, Side,
+};
+
+struct Device {
+    _temp: tempfile::TempDir,
+    root: PathBuf,
+    state: PathBuf,
+}
+
+impl Device {
+    fn new() -> Self {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("folder");
+        let state = temp.path().join("state");
+        fs::create_dir_all(&root).unwrap();
+        Device {
+            _temp: temp,
+            root,
+            state,
+        }
+    }
+
+    fn folder(&self) -> LocalFolder {
+        LocalFolder::device(&self.root, &self.state).unwrap()
+    }
+
+    fn write(&self, path: &str, text: &str) {
+        let target = self.root.join(path);
+        fs::create_dir_all(target.parent().unwrap()).unwrap();
+        fs::write(target, text).unwrap();
+    }
+
+    fn read(&self, path: &str) -> String {
+        fs::read_to_string(self.root.join(path)).unwrap()
+    }
+
+    fn exists(&self, path: &str) -> bool {
+        self.root.join(path).exists()
+    }
+}
+
+fn sync(a: &Device, b: &Device) -> FolderSyncReport {
+    sync_with(a, b, &FolderSyncOptions::default())
+}
+
+fn sync_with(a: &Device, b: &Device, options: &FolderSyncOptions<'_>) -> FolderSyncReport {
+    sync_folders(&mut a.folder(), &mut b.folder(), options).unwrap()
+}
+
+fn decide(path: &str, decision: Decision) -> FolderSyncOptions<'static> {
+    FolderSyncOptions {
+        decisions: [(path.to_string(), decision)].into(),
+        ..Default::default()
+    }
+}
+
+/// Every non-metadata file below `root`, as `(path, contents)`.
+fn contents(root: &Path) -> Vec<(String, String)> {
+    sync_engine::scan_directory(root)
+        .unwrap()
+        .entries
+        .keys()
+        .map(|path| (path.clone(), fs::read_to_string(root.join(path)).unwrap()))
+        .collect()
+}
+
+#[test]
+fn folders_converge_in_both_directions() {
+    let (a, b) = (Device::new(), Device::new());
+    a.write("photos/2026/one.jpg", "one");
+    b.write("notes.txt", "two");
+
+    let report = sync(&a, &b);
+
+    assert_eq!(report.sent, ["photos/2026/one.jpg"]);
+    assert_eq!(report.received, ["notes.txt"]);
+    assert!(report.complete());
+    assert_eq!(contents(&a.root), contents(&b.root));
+    assert_eq!(sync(&a, &b), FolderSyncReport::default());
+}
+
+#[test]
+fn deletions_wait_for_an_answer() {
+    let (a, b) = (Device::new(), Device::new());
+    a.write("dir/file.txt", "keep me");
+    sync(&a, &b);
+    fs::remove_file(a.root.join("dir/file.txt")).unwrap();
+
+    let report = sync(&a, &b);
+    assert_eq!(report.pending_deletions.len(), 1);
+    assert_eq!(report.pending_deletions[0].deleted_on, Side::ThisDevice);
+    assert!(b.exists("dir/file.txt"), "nothing happens without approval");
+
+    // Asked again until answered, from either side.
+    let report = sync(&b, &a);
+    assert_eq!(report.pending_deletions[0].deleted_on, Side::OtherDevice);
+
+    let report = sync_with(&a, &b, &decide("dir/file.txt", Decision::Delete));
+    assert_eq!(report.deleted_there, ["dir/file.txt"]);
+    assert!(!b.exists("dir"), "emptied folders are removed");
+    assert_eq!(sync(&a, &b), FolderSyncReport::default());
+}
+
+#[test]
+fn keeping_a_deleted_file_brings_it_back() {
+    let (a, b) = (Device::new(), Device::new());
+    a.write("file.txt", "text");
+    sync(&a, &b);
+    fs::remove_file(b.root.join("file.txt")).unwrap();
+
+    let report = sync_with(&a, &b, &decide("file.txt", Decision::Keep));
+
+    assert_eq!(report.sent, ["file.txt"]);
+    assert_eq!(b.read("file.txt"), "text");
+}
+
+#[test]
+fn a_file_changed_on_both_sides_is_kept_twice() {
+    let (a, b) = (Device::new(), Device::new());
+    a.write("plan.txt", "start");
+    sync(&a, &b);
+    a.write("plan.txt", "from a");
+    b.write("plan.txt", "from b, longer");
+
+    let report = sync(&a, &b);
+
+    assert_eq!(report.conflicts, ["plan.txt"]);
+    assert_eq!(contents(&a.root), contents(&b.root));
+    let mut texts: Vec<String> = contents(&a.root).into_iter().map(|(_, t)| t).collect();
+    texts.sort();
+    assert_eq!(texts, ["from a", "from b, longer"]);
+    assert_eq!(sync(&a, &b), FolderSyncReport::default());
+}
+
+#[test]
+fn an_edit_beats_a_deletion() {
+    let (a, b) = (Device::new(), Device::new());
+    a.write("file.txt", "v1");
+    sync(&a, &b);
+    fs::remove_file(a.root.join("file.txt")).unwrap();
+    b.write("file.txt", "v2");
+
+    sync(&a, &b);
+
+    assert_eq!(a.read("file.txt"), "v2");
+}
+
+#[test]
+fn renames_move_without_asking() {
+    let (a, b) = (Device::new(), Device::new());
+    a.write("old/file.txt", "same content");
+    sync(&a, &b);
+    fs::create_dir_all(a.root.join("new")).unwrap();
+    fs::rename(a.root.join("old/file.txt"), a.root.join("new/file.txt")).unwrap();
+
+    let report = sync(&a, &b);
+
+    assert!(report.pending_deletions.is_empty());
+    assert_eq!(contents(&a.root), contents(&b.root));
+}
+
+#[test]
+fn changing_the_sync_folder_deletes_nothing() {
+    let (mut a, b) = (Device::new(), Device::new());
+    a.write("file.txt", "text");
+    sync(&a, &b);
+    a.root = a.root.with_file_name("another");
+    fs::create_dir_all(&a.root).unwrap();
+
+    let report = sync(&a, &b);
+
+    assert!(report.pending_deletions.is_empty());
+    assert_eq!(report.received, ["file.txt"]);
+}
+
+#[test]
+fn a_missing_folder_is_an_error_not_an_empty_one() {
+    let a = Device::new();
+    fs::remove_dir(&a.root).unwrap();
+    assert!(LocalFolder::device(&a.root, &a.state).is_err());
+}
+
+#[test]
+fn ignored_files_are_left_alone() {
+    let (a, b) = (Device::new(), Device::new());
+    a.write("keep.txt", "x");
+    a.write("skip.tmp", "y");
+    let options = FolderSyncOptions {
+        exclusions: vec!["*.tmp".to_string()],
+        ..Default::default()
+    };
+
+    assert_eq!(sync_with(&a, &b, &options).sent, ["keep.txt"]);
+    assert!(!b.exists("skip.tmp"));
+}
+
+#[test]
+fn a_dry_run_changes_nothing_and_status_tracks_the_last_sync() {
+    let (a, b) = (Device::new(), Device::new());
+    a.write("one.txt", "1");
+    let options = FolderSyncOptions {
+        dry_run: true,
+        ..Default::default()
+    };
+    assert_eq!(sync_with(&a, &b, &options).sent, ["one.txt"]);
+    assert!(!b.exists("one.txt"));
+
+    sync(&a, &b);
+    a.write("two.txt", "2");
+    let other = b.folder().id().to_string();
+    let base = load_base(&a.state, &other, a.folder().root()).unwrap();
+    let status = link_status(&a.folder().scan().unwrap(), &base);
+    assert_eq!(status.shared_files, 1);
+    assert_eq!(status.waiting, ["two.txt"]);
+    assert!(!status.synced_at.is_empty());
+}
+
+#[test]
+fn a_drive_carries_changes_between_two_computers() {
+    let (phone, mac) = (Device::new(), Device::new());
+    let drive_dir = tempfile::tempdir().unwrap();
+    let through_drive = |device: &Device, options: &FolderSyncOptions<'_>| {
+        let mut drive = LocalFolder::drive(drive_dir.path()).unwrap();
+        sync_folders(&mut device.folder(), &mut drive, options).unwrap()
+    };
+    let nothing = FolderSyncOptions::default();
+
+    phone.write("song.mp3", "music");
+    through_drive(&phone, &nothing);
+    through_drive(&mac, &nothing);
+    assert_eq!(mac.read("song.mp3"), "music");
+
+    fs::remove_file(phone.root.join("song.mp3")).unwrap();
+    through_drive(&phone, &decide("song.mp3", Decision::Delete));
+    let report = through_drive(&mac, &nothing);
+    assert_eq!(report.pending_deletions[0].deleted_on, Side::OtherDevice);
+    assert!(mac.exists("song.mp3"));
+}
+
+fn serve(device: &Device) -> PeerServer {
+    PeerServer::start(PeerServerConfig {
+        host: "127.0.0.1".to_string(),
+        port: 0,
+        name: "Test Mac".to_string(),
+        pairing_code: Some("123456".to_string()),
+        ..PeerServerConfig::new(&device.root, &device.state)
+    })
+    .unwrap()
+}
+
+fn client_config(port: u16) -> PeerClientConfig {
+    PeerClientConfig::new("127.0.0.1", port, "Test Phone")
+}
+
+#[test]
+fn either_paired_device_can_start_a_sync() {
+    let (phone, mac) = (Device::new(), Device::new());
+    let mac_server = serve(&mac);
+    let phone_server = serve(&phone);
+    let identity = Identity {
+        name: "Test Phone".to_string(),
+        platform: "android".to_string(),
+        port: phone_server.port(),
+    };
+    let partner = pair_partner(
+        client_config(mac_server.port()),
+        "123456",
+        &identity,
+        &phone.state,
+    )
+    .unwrap();
+    assert_eq!(partner.name, "Test Mac");
+    let back = list_partners(&mac.state).unwrap().remove(0);
+    assert_eq!(
+        (back.name.as_str(), back.port),
+        ("Test Phone", phone_server.port())
+    );
+
+    let large = "0123456789".repeat(100_000);
+    phone.write("big.bin", &large);
+    mac.write("sub/from-mac.txt", "hello");
+
+    let run = |from: &Device, to: &str, options: &FolderSyncOptions<'_>| {
+        let mut remote = RemoteFolder::connect(&from.state, to, &client_config(0)).unwrap();
+        sync_folders(&mut from.folder(), &mut remote, options).unwrap()
+    };
+    let report = run(&phone, &partner.id, &FolderSyncOptions::default());
+    assert!(report.complete(), "{report:?}");
+    assert_eq!(mac.read("big.bin"), large);
+    assert_eq!(phone.read("sub/from-mac.txt"), "hello");
+
+    // Now the other way round, with a deletion, an edit and a conflict.
+    mac.write("big.bin", "short now");
+    fs::remove_file(mac.root.join("sub/from-mac.txt")).unwrap();
+    let report = run(&mac, &back.id, &FolderSyncOptions::default());
+    assert_eq!(report.sent, ["big.bin"]);
+    assert_eq!(report.pending_deletions.len(), 1);
+    assert_eq!(phone.read("big.bin"), "short now");
+
+    let report = run(
+        &mac,
+        &back.id,
+        &decide("sub/from-mac.txt", Decision::Delete),
+    );
+    assert!(report.complete(), "{report:?}");
+    assert!(!phone.exists("sub/from-mac.txt"));
+
+    mac.write("big.bin", "mac edit");
+    phone.write("big.bin", "phone edit!");
+    let report = run(&mac, &back.id, &FolderSyncOptions::default());
+    assert_eq!(report.conflicts, ["big.bin"]);
+    assert!(report.complete(), "{report:?}");
+    assert_eq!(contents(&mac.root), contents(&phone.root));
+
+    unpair(&mac.state, &back.id).unwrap();
+    assert!(RemoteFolder::connect(&phone.state, &partner.id, &client_config(0)).is_err());
+    assert!(list_partners(&mac.state).unwrap().is_empty());
+}
+
+#[test]
+fn overview_duplicates_and_trash() {
+    let (a, b) = (Device::new(), Device::new());
+    let drive = tempfile::tempdir().unwrap();
+    a.write("docs/report.pdf", "same bytes");
+    a.write("copies/report.pdf", "same bytes");
+    let added = add_drive(&a.state, "SSD", drive.path()).unwrap();
+    let mut ssd = LocalFolder::drive(drive.path()).unwrap();
+    sync_folders(&mut a.folder(), &mut ssd, &FolderSyncOptions::default()).unwrap();
+    drop(ssd);
+    sync(&a, &b);
+
+    let seen = overview(&a.root, &a.state).unwrap();
+    assert_eq!((seen.files.len(), seen.folders), (2, 2));
+    assert_eq!(seen.devices.len(), 1);
+    assert_eq!(seen.devices[0].shared_files, 2);
+    assert_eq!(seen.files[0].synced_to, std::slice::from_ref(&added.id));
+
+    let both = ["docs/report.pdf", "copies/report.pdf"].map(String::from);
+    assert!(remove_duplicates(&a.root, &a.state, &both, &[]).is_err());
+    let removed = remove_duplicates(
+        &a.root,
+        &a.state,
+        &both[1..],
+        std::slice::from_ref(&added.id),
+    )
+    .unwrap();
+    assert_eq!(removed, 1);
+
+    // The drive follows without asking again; an unapproved device asks.
+    let mut ssd = LocalFolder::drive(drive.path()).unwrap();
+    let report = sync_folders(&mut a.folder(), &mut ssd, &FolderSyncOptions::default()).unwrap();
+    assert_eq!(report.deleted_there, ["copies/report.pdf"]);
+    assert_eq!(sync(&a, &b).pending_deletions.len(), 1);
+
+    let trash = list_trash(&a.root, &a.state).unwrap();
+    assert_eq!(trash[0].path, "copies/report.pdf");
+    restore_trashed(&a.root, &a.state, &trash[0].id).unwrap();
+    assert_eq!(a.read("copies/report.pdf"), "same bytes");
+
+    remove_drive(&a.state, &added.id).unwrap();
+    assert!(overview(&a.root, &a.state).unwrap().devices.is_empty());
+}
+
+#[test]
+fn paired_apps_talk_encrypted_and_pin_each_other() {
+    let (phone, mac) = (Device::new(), Device::new());
+    let serve_tls = |device: &Device| {
+        PeerServer::start(PeerServerConfig {
+            host: "127.0.0.1".to_string(),
+            port: 0,
+            pairing_code: Some("123456".to_string()),
+            tls: Some(device_identity(&device.state).unwrap()),
+            ..PeerServerConfig::new(&device.root, &device.state)
+        })
+        .unwrap()
+    };
+    let mac_server = serve_tls(&mac);
+    let phone_server = serve_tls(&phone);
+    let identity = Identity {
+        name: "Phone".to_string(),
+        platform: "android".to_string(),
+        port: phone_server.port(),
+    };
+    let pinned = |fingerprint: String| {
+        let mut config = client_config(mac_server.port());
+        config.tls = Some(PeerTlsConfig {
+            fingerprint: Some(fingerprint),
+            ..PeerTlsConfig::default()
+        });
+        config
+    };
+    let wrong = pinned(device_fingerprint(&phone.state).unwrap());
+    assert!(pair_partner(wrong, "123456", &identity, &phone.state).is_err());
+
+    let right = pinned(device_fingerprint(&mac.state).unwrap());
+    let partner = pair_partner(right, "123456", &identity, &phone.state).unwrap();
+    let back = list_partners(&mac.state).unwrap().remove(0);
+    assert_eq!(
+        back.fingerprint,
+        Some(device_fingerprint(&phone.state).unwrap())
+    );
+
+    mac.write("a.txt", "secret");
+    for (from, to) in [(&phone, &partner.id), (&mac, &back.id)] {
+        let mut remote = RemoteFolder::connect(&from.state, to, &client_config(0)).unwrap();
+        sync_folders(
+            &mut from.folder(),
+            &mut remote,
+            &FolderSyncOptions::default(),
+        )
+        .unwrap();
+    }
+    assert_eq!(phone.read("a.txt"), "secret");
+}
+
+#[test]
+fn a_folder_takes_one_sync_at_a_time() {
+    let (a, b, c) = (Device::new(), Device::new(), Device::new());
+    let mut busy = a.folder();
+    busy.open(b.folder().id()).unwrap();
+
+    let second = sync_folders(
+        &mut c.folder(),
+        &mut a.folder(),
+        &FolderSyncOptions::default(),
+    );
+
+    assert!(second.is_err());
+    drop(busy);
+    sync(&c, &a);
+}

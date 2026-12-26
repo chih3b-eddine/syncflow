@@ -1,217 +1,155 @@
 import SwiftUI
+import SyncFlowEngine
 
-// Home (plan §13): this Mac, connected storage incl. recognized
-// SyncFlow libraries, active job, recent activity, issues needing
-// attention. Answers at a glance: what is connected, what is syncing,
-// what failed, what needs a decision.
-
-struct HomeView: View {
-    @EnvironmentObject private var appState: AppState
+/// A screen that scrolls under the floating dock, so it ends with room for it.
+struct ScreenScroll<Content: View>: View {
+    @ViewBuilder let content: () -> Content
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                header
-                if let job = appState.activeJob {
-                    ActiveJobView(job: job) {
-                        appState.cancelActiveJob()
-                    }
-                    .syncCard()
-                }
-                issuesCard
-                storageCard
-                relationshipsCard
-                recentActivityCard
-            }
-            .padding(20)
+            VStack(spacing: 16, content: content)
+                .padding(.horizontal, 24)
+                .padding(.top, 8)
+                .padding(.bottom, 110)
         }
-        .navigationTitle("Home")
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    appState.refreshVolumes()
-                } label: {
-                    Label("Refresh Volumes", systemImage: "arrow.clockwise")
+    }
+}
+
+/// Cards sit three across in a wide window.
+let cardColumns = [GridItem(.adaptive(minimum: 300), spacing: 16, alignment: .top)]
+
+func deviceSymbol(_ device: DeviceSummary) -> String {
+    if device.kind == .drive { return "externaldrive" }
+    return device.platform == "android" ? "iphone" : "laptopcomputer"
+}
+
+struct HomeView: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        ScreenScroll {
+            LazyVGrid(columns: cardColumns, spacing: 16) {
+                thisDevice
+                ForEach(Array((model.overview?.devices ?? []).enumerated()), id: \.element.id) {
+                    DeviceCard(device: $0.element, index: $0.offset + 1)
+                }
+                if model.overview?.devices.isEmpty == true {
+                    GlassCard(index: 1) {
+                        Heading("Add your first device")
+                        Note("Press + to pair your phone, or to add an SSD. Everything in your "
+                            + "sync folder is then kept the same on both.")
+                    }
                 }
             }
         }
     }
 
-    private var header: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 14) {
-                Image(systemName: "laptopcomputer")
-                    .font(.system(size: 34))
-                    .foregroundColor(Theme.accentSoft)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(appState.macName)
-                        .font(.title2)
-                        .fontWeight(.bold)
-                        .foregroundColor(Theme.textPrimary)
-                    Text("This Mac · \(appState.relationships.count) sync "
-                        + "relationship(s) · "
-                        + "\(appState.trustedDevices.count) trusted device(s)")
-                        .font(.subheadline)
-                        .foregroundColor(Theme.textSecondary)
+    private var thisDevice: some View {
+        GlassCard {
+            HStack(spacing: 12) {
+                IconTile(symbol: "laptopcomputer")
+                VStack(alignment: .leading, spacing: 2) {
+                    Heading(model.deviceName)
+                    Note("This Mac")
                 }
                 Spacer()
-                StatusBadge(
-                    text: appState.activeJob == nil ? "Idle" : "Syncing",
-                    color: appState.activeJob == nil
-                        ? Theme.success : Theme.accentSoft)
+                Chip("This Mac", color: palette.accentText)
             }
-            HStack(spacing: 10) {
-                Button {
-                    appState.selectedTab = .sync
-                } label: {
-                    Label("Set Up Sync", systemImage: "plus.circle")
-                }
-                Button {
-                    appState.selectedTab = .files
-                } label: {
-                    Label("Browse Files", systemImage: "folder")
-                }
-                Button {
-                    appState.selectedTab = .devices
-                } label: {
-                    Label("Pair a Device", systemImage: "iphone")
-                }
+            FolderPath(path: model.folder) { model.changeFolder() }
+            if let overview = model.overview {
+                Note("\(count(overview.files.count, "file")) · "
+                    + "\(count(Int(overview.folders), "folder")) · \(formatBytes(overview.totalBytes))")
             }
         }
-        .syncCard()
+    }
+}
+
+struct FolderPath: View {
+    @Environment(\.palette) private var palette
+    let path: String
+    var change: (() -> Void)?
+
+    var body: some View {
+        ItemRow(action: change) {
+            Image(systemName: "folder")
+            Text(path.isEmpty ? "Shown after the first sync"
+                : (path as NSString).abbreviatingWithTildeInPath)
+                .font(.system(size: 13))
+                .lineLimit(2)
+                .truncationMode(.middle)
+            Spacer()
+            if change != nil { Note("Change", color: palette.accentText) }
+        }
+    }
+}
+
+private struct DeviceCard: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.palette) private var palette
+    let device: DeviceSummary
+    let index: Int
+
+    private var online: Bool { model.connected.contains(device.id) }
+    private var isDrive: Bool { device.kind == .drive }
+    private var running: RunState? {
+        model.running?.deviceId == device.id ? model.running : nil
+    }
+
+    var body: some View {
+        GlassCard(index: index) {
+            HStack(spacing: 12) {
+                IconTile(symbol: deviceSymbol(device))
+                VStack(alignment: .leading, spacing: 2) {
+                    Heading(device.name)
+                    Note(connection, color: online ? palette.ok : palette.mute)
+                }
+                Spacer()
+                RoundButton(symbol: "ellipsis", label: "Remove \(device.name)", filled: false) {
+                    model.sheet = .remove(device)
+                }
+            }
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Note(state.text, color: state.color)
+                    Note("Last sync: \(ago(device.syncedAt))")
+                }
+                Spacer()
+                action
+            }
+            if let progress = running?.progress { Bar(fraction: progress) }
+            // A folder is changed on the device that owns it.
+            FolderPath(path: device.folder)
+        }
+    }
+
+    private var connection: String {
+        if online { return isDrive ? "● Plugged in" : "● Connected over Wi-Fi" }
+        return isDrive ? "○ Paired · not plugged in" : "○ Paired · not reachable"
+    }
+
+    private var state: (text: String, color: Color) {
+        if let running {
+            let text = running.progress == nil ? "Comparing folders" : "Copying files"
+            return (text, palette.accentText)
+        }
+        if device.syncedAt.isEmpty { return ("Never synced", palette.warn) }
+        if device.waiting > 0 {
+            return ("\(count(Int(device.waiting), "change")) to sync", palette.warn)
+        }
+        return ("Synced", palette.ok)
     }
 
     @ViewBuilder
-    private var issuesCard: some View {
-        let conflicts = appState.unresolvedConflicts
-        let failedRuns = appState.recentHistory.filter {
-            $0.status == "failed" || $0.status == "issues"
+    private var action: some View {
+        if running != nil {
+            PillButton(title: "Stop", primary: false,
+                       symbol: "arrow.triangle.2.circlepath", spinning: true) { model.stopSync() }
+        } else if isDrive && !online {
+            Chip("Plug in to sync")
+        } else {
+            PillButton(title: "Sync", symbol: "arrow.triangle.2.circlepath") { model.sync(device) }
+                .disabled(model.running != nil)
         }
-        if !conflicts.isEmpty || !failedRuns.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                SectionHeader(title: "Needs Attention",
-                              systemImage: "exclamationmark.triangle.fill")
-                ForEach(conflicts) { ref in
-                    HStack(spacing: 8) {
-                        Image(systemName: "doc.on.doc")
-                            .foregroundColor(Theme.warning)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(ref.conflict.path)
-                                .foregroundColor(Theme.textPrimary)
-                            Text("\(ref.relationshipName): "
-                                + ref.conflict.reason)
-                                .font(.caption)
-                                .foregroundColor(Theme.textSecondary)
-                        }
-                        Spacer()
-                        Button("Resolve") {
-                            appState.selectedTab = .activity
-                        }
-                    }
-                }
-                ForEach(failedRuns) { record in
-                    HStack(spacing: 8) {
-                        Image(systemName: Theme.icon(forStatus: record.status))
-                            .foregroundColor(
-                                Theme.color(forStatus: record.status))
-                        Text("\(record.relationshipName) — "
-                            + "\(record.status) \(Format.relative(record.startedAt))")
-                            .foregroundColor(Theme.textPrimary)
-                        Spacer()
-                        Button("Details") {
-                            appState.selectedTab = .activity
-                        }
-                    }
-                }
-            }
-            .syncCard()
-        }
-    }
-
-    private var storageCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionHeader(title: "Connected Storage",
-                          systemImage: "externaldrive")
-            if appState.volumes.isEmpty {
-                EmptyStateView(
-                    systemImage: "externaldrive",
-                    title: "No volumes detected",
-                    message: "Connect the portable SSD and it will appear "
-                        + "here, recognized by its SyncFlow library ID.")
-            } else {
-                ForEach(appState.volumes) { volume in
-                    VolumeRow(volume: volume)
-                    if volume.id != appState.volumes.last?.id {
-                        Divider().background(Theme.border)
-                    }
-                }
-            }
-            if appState.libraries.isEmpty {
-                Text("No SyncFlow library found on the connected volumes. "
-                    + "A library is a folder containing "
-                    + "SyncFlow/library.json.")
-                    .font(.caption)
-                    .foregroundColor(Theme.textSecondary)
-            }
-        }
-        .syncCard()
-    }
-
-    private var relationshipsCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionHeader(title: "Sync Relationships",
-                          systemImage: "arrow.triangle.2.circlepath")
-            if appState.relationships.isEmpty {
-                EmptyStateView(
-                    systemImage: "arrow.triangle.2.circlepath",
-                    title: "Nothing syncing yet",
-                    message: "Create a relationship between a folder on "
-                        + "this Mac and the SSD library to get started.")
-            } else {
-                ForEach(appState.relationships) { relationship in
-                    HStack(spacing: 10) {
-                        Image(systemName: relationship.mode.systemImage)
-                            .foregroundColor(
-                                Theme.color(for: relationship.mode))
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(relationship.name)
-                                .fontWeight(.semibold)
-                                .foregroundColor(Theme.textPrimary)
-                            Text(relationship.lastStatus.map {
-                                    "Last run: \($0)"
-                                } ?? "Never run")
-                                .font(.caption)
-                                .foregroundColor(Theme.textSecondary)
-                        }
-                        Spacer()
-                        ModeBadge(mode: relationship.mode)
-                        Button("Run Now") {
-                            appState.runSync(relationship: relationship)
-                        }
-                        .disabled(appState.activeJob != nil)
-                    }
-                }
-            }
-        }
-        .syncCard()
-    }
-
-    private var recentActivityCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionHeader(title: "Recent Activity",
-                          systemImage: "clock.arrow.circlepath")
-            if appState.recentHistory.isEmpty {
-                EmptyStateView(
-                    systemImage: "clock",
-                    title: "No sync runs yet",
-                    message: "Completed, failed and cancelled runs will "
-                        + "be recorded here and in Activity.")
-            } else {
-                ForEach(appState.recentHistory) { record in
-                    HistoryRow(record: record)
-                }
-            }
-        }
-        .syncCard()
     }
 }

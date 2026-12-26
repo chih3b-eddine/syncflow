@@ -1,47 +1,61 @@
 package com.syncflow.app
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import java.io.File
 
-/** Browse directories by real path, which is what the engine needs. */
+/**
+ * Browses directories by real path, which is what the engine needs, without
+ * leaving [root]. New folders can be created.
+ */
 @Composable
-fun FolderPicker(start: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+fun FolderPicker(start: String, root: String, onPick: (String) -> Unit) {
+    val palette = LocalPalette.current
     var current by remember {
-        mutableStateOf(File(start).takeIf { it.isDirectory } ?: File("/storage"))
+        mutableStateOf(File(start).takeIf { it.isDirectory } ?: File(root))
     }
-    val entries = remember(current) {
-        current.listFiles()?.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))
-            ?: emptyList()
+    var newName by remember { mutableStateOf("") }
+    var failed by remember { mutableStateOf(false) }
+    val folders = remember(current) {
+        current.listFiles()
+            ?.filter { it.isDirectory && !it.name.startsWith(".") }
+            ?.sortedBy { it.name.lowercase() }
+            .orEmpty()
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(current.path) },
-        text = {
-            LazyColumn(Modifier.heightIn(max = 400.dp)) {
-                item {
-                    TextButton(onClick = { current.parentFile?.let { current = it } }) {
-                        Text("Up")
-                    }
-                }
-                items(entries) { file ->
-                    Text(
-                        if (file.isDirectory) "${file.name}/" else file.name,
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable(enabled = file.isDirectory) { current = file }
-                            .padding(vertical = 10.dp),
-                    )
-                }
+    val atRoot = current.path == root
+    Note("Everything inside the folder you choose is synced, subfolders included.")
+    Note(current.path.replace("/storage/emulated/0", "Internal storage"), color = palette.text)
+    if (!atRoot) {
+        ItemRow(onClick = { current.parentFile?.let { current = it } }) { Label("‹ Back") }
+    }
+    folders.forEach { folder ->
+        ItemRow(onClick = { current = folder }) {
+            Symbol(Glyphs.folder, size = 18.dp)
+            Label(folder.name, Modifier.weight(1f))
+        }
+    }
+    Field(newName, "New folder name") {
+        newName = it
+        failed = false
+    }
+    if (newName.isNotBlank()) {
+        PillButton("Create “${newName.trim()}”", Modifier.fillMaxWidth(), primary = false) {
+            val folder = File(current, newName.trim())
+            if (folder.parentFile == current && (folder.mkdir() || folder.isDirectory)) {
+                current = folder
+                newName = ""
+            } else {
+                failed = true
             }
-        },
-        confirmButton = { TextButton({ onPick(current.path) }) { Text("Use this folder") } },
-        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
-    )
+        }
+    }
+    if (failed) Note("That folder could not be created.", color = palette.bad)
+    // The whole phone or drive is never a sync folder.
+    PillButton(
+        if (atRoot) "Open or create a folder to use" else "Use “${current.name}”",
+        Modifier.fillMaxWidth(),
+        enabled = !atRoot,
+    ) { onPick(current.path) }
 }
