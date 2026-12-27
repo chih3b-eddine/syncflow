@@ -18,6 +18,34 @@ class Preferences(context: Context) {
         get() = ThemeChoice.entries[prefs.getInt("theme", ThemeChoice.SYSTEM.ordinal)]
         set(value) = prefs.edit().putInt("theme", value.ordinal).apply()
 
+    var look: Look
+        get() = Look(
+            style = BackgroundStyle.entries.getOrElse(prefs.getInt("bgStyle", 2)) { BackgroundStyle.DYNAMIC },
+            shape = ShapeKind.entries.getOrElse(prefs.getInt("bgShape", 0)) { ShapeKind.CIRCLES },
+            darkColor = prefs.getInt("bgDark", 0),
+            lightColor = prefs.getInt("bgLight", 0),
+        )
+        set(value) = prefs.edit()
+            .putInt("bgStyle", value.style.ordinal)
+            .putInt("bgShape", value.shape.ordinal)
+            .putInt("bgDark", value.darkColor)
+            .putInt("bgLight", value.lightColor)
+            .apply()
+
+    var motion: Motion
+        get() = Motion(
+            on = prefs.getBoolean("motionOn", true),
+            speed = prefs.getInt("motionSpeed", 100).coerceIn(50, 200),
+            shrink = prefs.getInt("motionShrink", 6).coerceIn(0, 12),
+            easing = MotionEasing.entries.getOrElse(prefs.getInt("motionEasing", 0)) { MotionEasing.SPRING },
+        )
+        set(value) = prefs.edit()
+            .putBoolean("motionOn", value.on)
+            .putInt("motionSpeed", value.speed)
+            .putInt("motionShrink", value.shrink)
+            .putInt("motionEasing", value.easing.ordinal)
+            .apply()
+
     var deviceName: String
         get() = prefs.getString("deviceName", null) ?: Build.MODEL
         set(value) = prefs.edit().putString("deviceName", value).apply()

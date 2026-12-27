@@ -30,12 +30,14 @@ struct SheetHost: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-        .animation(.spring(response: 0.4, dampingFraction: 0.78), value: model.sheet)
+        .animation(model.motion.animation(0.5), value: model.sheet)
     }
 
     private func isPreview(_ sheet: Sheet) -> Bool {
-        if case .preview = sheet { return true }
-        return false
+        switch sheet {
+        case .preview, .deletedPreview: return true
+        default: return false
+        }
     }
 
     private func title(_ sheet: Sheet) -> String {
@@ -49,7 +51,9 @@ struct SheetHost: View {
         case .approve(let approval):
             return "\(count(approval.pending.count, "deletion")) to approve"
         case .deleted: return "Recently deleted"
-        case .preview(let file): return (file.path as NSString).lastPathComponent
+        case .preview(let file, _): return (file.path as NSString).lastPathComponent
+        case .deletedPreview(let file, _): return (file.path as NSString).lastPathComponent
+        case .demo: return "Pop-up preview"
         case .filter: return "Filter"
         case .sort: return "Sort by"
         case .checked: return "Updates"
@@ -64,9 +68,33 @@ private struct SheetContent: View {
 
     var body: some View {
         switch sheet {
-        case .preview(let file):
-            FilePreview(url: model.location(of: file.path), file: file)
+        case let .preview(file, duplicate):
+            FilePreview(url: model.location(of: file.path))
                 .id(file.path)
+            if let duplicate {
+                Note(file.path)
+                if duplicate.mayChange {
+                    PillButton(title: duplicate.removing ? "Keep this copy" : "Remove this copy",
+                               primary: false, wide: true,
+                               color: duplicate.removing ? palette.ok : palette.bad) {
+                        model.duplicateChoices[file.path] = !duplicate.removing
+                        model.close()
+                    }
+                }
+            }
+        case let .deletedPreview(file, files):
+            FilePreview(url: URL(fileURLWithPath: file.location))
+                .id(file.id)
+            PillButton(title: "Restore", wide: true) { model.restore(file) }
+            PillButton(title: "Back to Recently deleted", primary: false, wide: true) {
+                model.sheet = .deleted(files)
+            }
+        case .demo:
+            ItemRow {
+                Note("This is how pop-ups arrive, with your speed and easing.")
+            }
+            PillButton(title: "Close", wide: true) { model.close() }
+            PillButton(title: "Play it again", primary: false, wide: true) { model.replayDemo() }
         case .filter:
             FilterSheet()
         case .sort:
@@ -118,14 +146,14 @@ private struct SheetContent: View {
             ApproveView(approval: approval)
         case .deleted(let files):
             if files.isEmpty { Note("Nothing was deleted in the last 30 days.") }
+            if !files.isEmpty { Note("Click a file to preview it.") }
             scrolling(files.count) {
                 ForEach(files.prefix(200)) { file in
                     ItemRow {
-                        VStack(alignment: .leading, spacing: 2) {
+                        RowOpener(action: { model.sheet = .deletedPreview(file, files) }) {
                             Text(file.path).lineLimit(2)
                             Note(formatBytes(file.size))
                         }
-                        Spacer()
                         PillButton(title: "Restore", primary: false) { model.restore(file) }
                     }
                 }
@@ -181,6 +209,7 @@ private struct SheetContent: View {
                     .accessibilityLabel("Pairing QR code")
             }
             Note("Or type address \(address) and code \(code)")
+            InfinitySpinner(width: 36)
             Note("Keep this open until the other device says it is paired.")
         }
         .frame(maxWidth: .infinity)

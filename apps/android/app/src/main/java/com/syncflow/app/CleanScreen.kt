@@ -41,6 +41,7 @@ fun CleanScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
                 spinning = model.scanning,
             ) { withAccess { model.rescan() } }
         }
+        if (groups.isNotEmpty()) Note("Tap a file to preview it, its button to keep or remove.")
         Note(
             if (groups.isEmpty()) {
                 "No duplicates found."
@@ -84,18 +85,25 @@ fun CleanScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
             }
             group.forEach { file ->
                 val remove = removing(file.path)
+                // One copy always stays.
+                val mayChange = remove || group.count { !removing(it.path) } > 1
+                val toggle = { choices = choices + (file.path to !remove) }
                 ItemRow(
                     onClick = {
-                        // One copy always stays.
-                        val kept = group.count { !removing(it.path) }
-                        if (remove || kept > 1) choices = choices + (file.path to !remove)
+                        withAccess {
+                            model.open(Sheet.Preview(file, remove, toggle.takeIf { mayChange }))
+                        }
                     },
                 ) {
                     Column(Modifier.weight(1f)) {
                         Note(file.path)
                         Note("Modified ${day(file.mtime)}")
                     }
-                    Chip(if (remove) "Remove" else "Keep", if (remove) palette.bad else palette.ok)
+                    ToolChip(
+                        if (remove) "Remove" else "Keep",
+                        color = if (remove) palette.bad else palette.ok,
+                        modifier = Modifier.widthIn(min = 86.dp),
+                    ) { if (mayChange) toggle() }
                 }
             }
         }

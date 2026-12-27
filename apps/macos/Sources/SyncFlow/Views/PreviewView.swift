@@ -8,25 +8,31 @@ import SyncFlowEngine
 /// A picture, a song player, PDF pages, or a placeholder for anything else.
 struct FilePreview: View {
     let url: URL
-    let file: OverviewFile
 
     var body: some View {
         if FileManager.default.fileExists(atPath: url.path) {
             content
-            Note("\(formatBytes(file.size)) · modified \(day(file.mtime))")
+            Note(details)
         } else {
             Note("This file is no longer there.")
         }
     }
 
+    private var details: String {
+        let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+        let size = UInt64(values?.fileSize ?? 0)
+        let changed = values?.contentModificationDate?.timeIntervalSince1970 ?? 0
+        return "\(formatBytes(size)) · modified \(day(changed))"
+    }
+
     @ViewBuilder
     private var content: some View {
-        if extensionOf(file.path) == "pdf" {
+        if extensionOf(url.path) == "pdf" {
             PDFPages(url: url)
                 .frame(height: 360)
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         } else {
-            switch Category.of(file.path) {
+            switch Category.of(url.path) {
             case .music: SongPreview(url: url)
             case .photos: ImagePreview(url: url)
             default: NoPreview(url: url)
@@ -85,7 +91,7 @@ private struct ImagePreview: View {
             } else if failed {
                 NoPreview(url: url)
             } else {
-                ProgressView()
+                InfinitySpinner(width: 56)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: 380)

@@ -4690,16 +4690,24 @@ public struct TrashedFile: Equatable, Hashable {
     public var id: String
     public var path: String
     public var size: UInt64
+    /**
+     * Where the copy sits on this device, so apps can preview it.
+     */
+    public var location: String
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
     public init(
         /**
          * Identifies this copy for [`restore_trashed`].
-         */id: String, path: String, size: UInt64) {
+         */id: String, path: String, size: UInt64, 
+        /**
+         * Where the copy sits on this device, so apps can preview it.
+         */location: String) {
         self.id = id
         self.path = path
         self.size = size
+        self.location = location
     }
 
     
@@ -4720,7 +4728,8 @@ public struct FfiConverterTypeTrashedFile: FfiConverterRustBuffer {
             try TrashedFile(
                 id: FfiConverterString.read(from: &buf), 
                 path: FfiConverterString.read(from: &buf), 
-                size: FfiConverterUInt64.read(from: &buf)
+                size: FfiConverterUInt64.read(from: &buf), 
+                location: FfiConverterString.read(from: &buf)
         )
     }
 
@@ -4728,6 +4737,7 @@ public struct FfiConverterTypeTrashedFile: FfiConverterRustBuffer {
         FfiConverterString.write(value.id, into: &buf)
         FfiConverterString.write(value.path, into: &buf)
         FfiConverterUInt64.write(value.size, into: &buf)
+        FfiConverterString.write(value.location, into: &buf)
     }
 }
 

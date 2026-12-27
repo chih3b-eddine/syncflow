@@ -41,6 +41,8 @@ private fun title(sheet: Sheet): String = when (sheet) {
     }
     is Sheet.Deleted -> "Recently deleted"
     is Sheet.Preview -> sheet.file.path.substringAfterLast('/')
+    is Sheet.DeletedPreview -> sheet.file.path.substringAfterLast('/')
+    Sheet.Demo -> "Pop-up preview"
     Sheet.Filter -> "Filter"
     Sheet.Sort -> "Sort by"
     is Sheet.Checked -> "Updates"
@@ -111,8 +113,9 @@ fun Sheets(model: AppViewModel) {
                 is Sheet.Approve -> ApproveSheet(model, sheet.outcome)
                 is Sheet.Deleted -> {
                     if (sheet.files.isEmpty()) Note("Nothing was deleted in the last 30 days.")
+                    if (sheet.files.isNotEmpty()) Note("Tap a file to preview it.")
                     sheet.files.take(100).forEach { file ->
-                        ItemRow {
+                        ItemRow(onClick = { model.open(Sheet.DeletedPreview(file, sheet.files)) }) {
                             Column(Modifier.weight(1f)) {
                                 Label(file.path)
                                 Note(formatBytes(file.size.toLong()))
@@ -121,7 +124,33 @@ fun Sheets(model: AppViewModel) {
                         }
                     }
                 }
-                is Sheet.Preview -> Preview(File(model.folder, sheet.file.path), sheet.file)
+                is Sheet.Preview -> {
+                    Preview(File(model.folder, sheet.file.path))
+                    if (sheet.toggle != null || sheet.removing) {
+                        Note(sheet.file.path)
+                        PillButton(
+                            if (sheet.removing) "Keep this copy" else "Remove this copy",
+                            Modifier.fillMaxWidth(),
+                            primary = false,
+                            color = if (sheet.removing) LocalPalette.current.ok else LocalPalette.current.bad,
+                        ) {
+                            sheet.toggle?.invoke()
+                            model.close()
+                        }
+                    }
+                }
+                is Sheet.DeletedPreview -> {
+                    Preview(File(sheet.file.location))
+                    PillButton("Restore", Modifier.fillMaxWidth()) { model.restore(sheet.file) }
+                    PillButton("Back to Recently deleted", Modifier.fillMaxWidth(), primary = false) {
+                        model.open(Sheet.Deleted(sheet.files))
+                    }
+                }
+                Sheet.Demo -> {
+                    ItemRow { Note("This is how pop-ups arrive, with your speed and easing.", Modifier.weight(1f)) }
+                    PillButton("Close", Modifier.fillMaxWidth()) { model.close() }
+                    PillButton("Play it again", Modifier.fillMaxWidth(), primary = false) { model.replayDemo() }
+                }
                 Sheet.Filter -> FilterSheet(model)
                 Sheet.Sort -> SortBy.entries.forEach { sort ->
                     ItemRow(onClick = {
@@ -234,6 +263,7 @@ private fun CodeSheet(sheet: Sheet.ShowCode) {
             Image(image, "Pairing QR code", Modifier.size(220.dp))
         }
         Note("Or type address ${sheet.address} and code ${sheet.code}")
+        InfinitySpinner(36.dp)
         Note("Keep this open until the other device says it is paired.")
     }
 }

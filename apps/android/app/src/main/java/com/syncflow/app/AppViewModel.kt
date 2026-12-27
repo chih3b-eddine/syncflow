@@ -39,7 +39,19 @@ sealed interface Sheet {
     data class Folder(val start: String, val drive: String? = null) : Sheet
     data class Approve(val outcome: Outcome) : Sheet
     data class Deleted(val files: List<TrashedFile>) : Sheet
-    data class Preview(val file: OverviewFile) : Sheet
+    /**
+     * A file of the sync folder. From the Duplicates screen it is also marked
+     * to be [removing] or kept, which [toggle] changes, if it may.
+     */
+    data class Preview(
+        val file: OverviewFile,
+        val removing: Boolean = false,
+        val toggle: (() -> Unit)? = null,
+    ) : Sheet
+    /** A deleted file; [files] is the list to go back to. */
+    data class DeletedPreview(val file: TrashedFile, val files: List<TrashedFile>) : Sheet
+    /** Shows how pop-ups arrive, for trying the animation settings. */
+    data object Demo : Sheet
     data object Filter : Sheet
     data object Sort : Sheet
     /** The answer to "check now": a newer [update], none, or a [failed] check. */
@@ -77,6 +89,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var folder by mutableStateOf(preferences.folder)
         private set
     var theme by mutableStateOf(preferences.theme)
+        private set
+    var look by mutableStateOf(preferences.look)
+        private set
+    var motion by mutableStateOf(preferences.motion)
         private set
     var deviceName by mutableStateOf(preferences.deviceName)
         private set
@@ -128,7 +144,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         visible = false
         server.stop()
         // A song must not keep playing unseen.
-        if (sheet is Sheet.Preview) close()
+        if (sheet is Sheet.Preview || sheet is Sheet.DeletedPreview) close()
     }
 
     override fun onCleared() = server.stop()
@@ -372,6 +388,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun chooseTheme(choice: ThemeChoice) {
         theme = choice
         preferences.theme = choice
+    }
+
+    fun updateLook(value: Look) {
+        look = value
+        preferences.look = value
+    }
+
+    fun updateMotion(value: Motion) {
+        motion = value
+        preferences.motion = value
+    }
+
+    /** Lets the demo pop-up leave, then brings it in again. */
+    fun replayDemo() {
+        close()
+        viewModelScope.launch {
+            delay(motion.ms(300) + 50L)
+            open(Sheet.Demo)
+        }
     }
 
     fun rename(name: String) {

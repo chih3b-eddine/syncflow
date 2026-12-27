@@ -249,6 +249,8 @@ pub struct TrashedFile {
     pub id: String,
     pub path: String,
     pub size: u64,
+    /// Where the copy sits on this device, so apps can preview it.
+    pub location: String,
 }
 
 fn trash_dir(root: &Path, state_dir: &Path) -> PeerResult<PathBuf> {
@@ -284,7 +286,13 @@ pub fn list_trash(root: &Path, state_dir: &Path) -> PeerResult<Vec<TrashedFile>>
         .into_iter()
         .filter_map(|(id, size)| {
             let path = id.split_once('/')?.1.to_string();
-            Some(TrashedFile { id, path, size })
+            let location = trash.join(&id).to_string_lossy().into_owned();
+            Some(TrashedFile {
+                id,
+                path,
+                size,
+                location,
+            })
         })
         .collect();
     trashed.sort_by(|a, b| b.id.cmp(&a.id));

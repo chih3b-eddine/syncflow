@@ -370,6 +370,11 @@ fn overview_duplicates_and_trash() {
 
     let trash = list_trash(&a.root, &a.state).unwrap();
     assert_eq!(trash[0].path, "copies/report.pdf");
+    // The apps preview the deleted copy from where it sits.
+    assert_eq!(
+        std::fs::read_to_string(&trash[0].location).unwrap(),
+        "same bytes"
+    );
     restore_trashed(&a.root, &a.state, &trash[0].id).unwrap();
     assert_eq!(a.read("copies/report.pdf"), "same bytes");
 

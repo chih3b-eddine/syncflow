@@ -8,13 +8,12 @@ struct CleanView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.palette) private var palette
     @State private var rule = KeepRule.shortest
-    /// What the user changed after applying the rule, by path.
-    @State private var choices: [String: Bool] = [:]
     @State private var everywhere = false
 
     var body: some View {
         let groups = duplicateGroups(model.overview?.files ?? [])
         let suggested = removals(groups, rule)
+        let choices = model.duplicateChoices
         let removing = { (path: String) -> Bool in choices[path] ?? suggested.contains(path) }
         let selected = groups.flatMap { $0 }.filter { removing($0.path) }
         let noun = selected.count == 1 ? "copy" : "copies"
@@ -32,6 +31,7 @@ struct CleanView: View {
                              symbol: "arrow.triangle.2.circlepath",
                              spinning: model.scanning) { model.rescan() }
                 }
+                if !groups.isEmpty { Note("Click a file to preview it, its button to keep or remove.") }
                 Note(groups.isEmpty
                     ? "No duplicates found."
                     : "\(selected.count) extra \(noun) selected in "
@@ -54,13 +54,13 @@ struct CleanView: View {
                 }
                 PillButton(title: "Move \(selected.count) \(noun) to trash", wide: true) {
                     model.removeDuplicates(selected.map(\.path), everywhere: everywhere)
-                    choices = [:]
+                    model.duplicateChoices = [:]
                 }
                 .disabled(selected.isEmpty || model.running != nil)
             }
         }
         // A new scan makes old choices meaningless.
-        .onChange(of: model.overview?.files) { _ in choices = [:] }
+        .onChange(of: model.overview?.files) { _ in model.duplicateChoices = [:] }
     }
 
     private func rules(_ groups: [[OverviewFile]]) -> some View {
@@ -77,7 +77,7 @@ struct CleanView: View {
                 ForEach(offered, id: \.0) { choice, title in
                     ToolChip(title: title, selected: rule == choice) {
                         rule = choice
-                        choices = [:]
+                        model.duplicateChoices = [:]
                     }
                 }
             }
@@ -98,22 +98,25 @@ struct CleanView: View {
                 }
                 Spacer()
                 ToolChip(title: "Keep all") {
-                    for file in files { choices[file.path] = false }
+                    for file in files { model.duplicateChoices[file.path] = false }
                 }
             }
             ForEach(files, id: \.path) { file in
                 let remove = removing(file.path)
-                ItemRow(action: {
-                    // One copy always stays.
-                    let kept = files.filter { !removing($0.path) }.count
-                    if remove || kept > 1 { choices[file.path] = !remove }
-                }) {
-                    VStack(alignment: .leading, spacing: 2) {
+                // One copy always stays.
+                let mayChange = remove || files.filter { !removing($0.path) }.count > 1
+                ItemRow {
+                    RowOpener(action: {
+                        let duplicate = Duplicate(removing: remove, mayChange: mayChange)
+                        model.sheet = .preview(file, duplicate: duplicate)
+                    }) {
                         Note(file.path)
                         Note("Modified \(day(file.mtime))")
                     }
-                    Spacer()
-                    Chip(remove ? "Remove" : "Keep", color: remove ? palette.bad : palette.ok)
+                    ToolChip(title: remove ? "Remove" : "Keep",
+                             color: remove ? palette.bad : palette.ok, width: 62) {
+                        if mayChange { model.duplicateChoices[file.path] = !remove }
+                    }
                 }
             }
         }
