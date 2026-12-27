@@ -30,7 +30,7 @@ struct SheetHost: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-        .animation(model.motion.animation(0.5), value: model.sheet)
+        .animation(Motion.spring(0.5), value: model.sheet)
     }
 
     private func isPreview(_ sheet: Sheet) -> Bool {
@@ -53,7 +53,6 @@ struct SheetHost: View {
         case .deleted: return "Recently deleted"
         case .preview(let file, _): return (file.path as NSString).lastPathComponent
         case .deletedPreview(let file, _): return (file.path as NSString).lastPathComponent
-        case .demo: return "Pop-up preview"
         case .filter: return "Filter"
         case .sort: return "Sort by"
         case .checked: return "Updates"
@@ -89,12 +88,6 @@ private struct SheetContent: View {
             PillButton(title: "Back to Recently deleted", primary: false, wide: true) {
                 model.sheet = .deleted(files)
             }
-        case .demo:
-            ItemRow {
-                Note("This is how pop-ups arrive, with your speed and easing.")
-            }
-            PillButton(title: "Close", wide: true) { model.close() }
-            PillButton(title: "Play it again", primary: false, wide: true) { model.replayDemo() }
         case .filter:
             FilterSheet()
         case .sort:

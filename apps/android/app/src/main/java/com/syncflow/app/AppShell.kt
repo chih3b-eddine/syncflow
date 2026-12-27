@@ -45,7 +45,6 @@ fun AppShell(model: AppViewModel, withAccess: Access) {
     }
     CompositionLocalProvider(LocalBuzz provides model.vibrate) {
         Box(Modifier.fillMaxSize().background(palette.background)) {
-            MovingBackground()
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
                 Header(model, withAccess)
                 if (model.message.isNotEmpty()) {
@@ -53,13 +52,12 @@ fun AppShell(model: AppViewModel, withAccess: Access) {
                         ItemRow(onClick = { model.message = "" }) { Note(model.message, color = palette.text) }
                     }
                 }
-                val motion = LocalMotion.current
                 AnimatedContent(
                     targetState = model.screen,
                     modifier = Modifier.weight(1f),
                     transitionSpec = {
-                        (fadeIn(tween(motion.ms(220))) + slideInVertically(motion.spec(300)) { it / 20 }) togetherWith
-                            fadeOut(tween(motion.ms(120)))
+                        (fadeIn(tween(220)) + slideInVertically(Motion.spring()) { it / 20 }) togetherWith
+                            fadeOut(tween(120))
                     },
                     label = "screen",
                 ) { screen ->
@@ -133,11 +131,10 @@ private fun Dock(model: AppViewModel) {
     ) {
         val slot = maxWidth / TABS.size
         val selected = TABS.indexOfFirst { it.first == model.screen }
-        val motion = LocalMotion.current
         var dragged by remember { mutableStateOf<Float?>(null) }
         val at by animateFloatAsState(
             dragged ?: selected.toFloat(),
-            if (dragged != null) snap() else motion.spec(420),
+            if (dragged != null) snap() else Motion.spring(),
             label = "tab",
         )
         Box(

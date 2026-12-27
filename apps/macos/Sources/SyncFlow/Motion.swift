@@ -1,58 +1,15 @@
 import SwiftUI
 
-/// How things move; the Android app uses the same curves.
-enum MotionEasing: String, CaseIterable, Identifiable {
-    case spring, inOut, out, easeIn, linear
-
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .spring: return "Spring"
-        case .inOut: return "Ease in-out"
-        case .out: return "Ease out"
-        case .easeIn: return "Ease in"
-        case .linear: return "Linear"
-        }
-    }
-}
-
-/// The animation settings: `speed` in percent, `shrink` in percent when pressed.
-struct Motion: Equatable {
-    var on = true
-    var speed = 100
-    var shrink = 6
-    var easing = MotionEasing.spring
-
-    var rate: Double { Double(speed) / 100 }
-    var pressScale: CGFloat { on ? 1 - CGFloat(shrink) / 100 : 1 }
+/// How things move; the Android app uses the same values.
+enum Motion {
+    /// How far a button shrinks when pressed.
+    static let pressScale: CGFloat = 0.94
     /// Cards are large, so they give much less than buttons.
-    var cardScale: CGFloat { on ? 1 - CGFloat(shrink) / 400 : 1 }
+    static let cardScale: CGFloat = 0.985
 
-    /// `base` seconds at this speed.
-    func seconds(_ base: Double) -> Double { base / rate }
-
-    /// Nil when animations are off, so that changes simply happen.
-    func animation(_ base: Double = 0.45) -> Animation? {
-        guard on else { return nil }
-        let time = seconds(base)
-        switch easing {
-        case .spring: return .spring(response: time * 0.8, dampingFraction: 0.6)
-        case .inOut: return .timingCurve(0.45, 0, 0.55, 1, duration: time)
-        case .out: return .timingCurve(0.2, 0.8, 0.2, 1, duration: time)
-        case .easeIn: return .timingCurve(0.55, 0, 0.9, 0.6, duration: time)
-        case .linear: return .linear(duration: time)
-        }
-    }
-}
-
-private struct MotionKey: EnvironmentKey {
-    static let defaultValue = Motion()
-}
-
-extension EnvironmentValues {
-    var motion: Motion {
-        get { self[MotionKey.self] }
-        set { self[MotionKey.self] = newValue }
+    /// The one spring everything moves with; `duration` sets how quickly.
+    static func spring(_ duration: Double = 0.45) -> Animation {
+        .spring(response: duration * 0.8, dampingFraction: 0.6)
     }
 }
 
@@ -76,7 +33,6 @@ struct Glow: View {
 /// The glow and shrink of something being pressed: there at once and fading
 /// slowly, so that even the quickest click is seen.
 struct PressFlash: ViewModifier {
-    @Environment(\.motion) var motion
     let pressed: Bool
     let corner: CGFloat
     let scale: CGFloat
@@ -98,12 +54,12 @@ struct PressFlash: ViewModifier {
                 } else {
                     let press = presses
                     // A moment later, so the pressed look is drawn at least once.
-                    DispatchQueue.main.asyncAfter(deadline: .now() + (motion.on ? 0.05 : 0.18)) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
                         guard press == presses else { return }
-                        withAnimation(motion.on ? .easeOut(duration: motion.seconds(0.55)) : nil) {
+                        withAnimation(.easeOut(duration: 0.55)) {
                             glow = 0
                         }
-                        withAnimation(motion.animation(0.3)) { size = 1 }
+                        withAnimation(Motion.spring(0.3)) { size = 1 }
                     }
                 }
             }
@@ -112,14 +68,13 @@ struct PressFlash: ViewModifier {
 
 /// The same feedback for surfaces that are clicked but do nothing.
 struct Touchable: ViewModifier {
-    @Environment(\.motion) var motion
     let corner: CGFloat
     @GestureState var pressed = false
 
     func body(content: Content) -> some View {
         content
             .modifier(PressFlash(pressed: pressed, corner: corner,
-                                 scale: motion.cardScale, strength: 0.7))
+                                 scale: Motion.cardScale, strength: 0.7))
             .simultaneousGesture(DragGesture(minimumDistance: 0)
                 .updating($pressed) { _, held, _ in held = true })
     }
@@ -149,13 +104,11 @@ private struct InfinityShape: Shape {
 
 /// The loading sign used everywhere: a stroke running round an infinity loop.
 struct InfinitySpinner: View {
-    @Environment(\.motion) var motion
     var width: CGFloat = 30
 
     var body: some View {
-        // It keeps turning with animations off: it says that work is going on.
         TimelineView(.animation) { timeline in
-            let turn = motion.on ? motion.seconds(1.3) : 1.3
+            let turn = 1.3
             let time = timeline.date.timeIntervalSinceReferenceDate
             let from = time.truncatingRemainder(dividingBy: turn) / turn
             let to = from + 0.38
@@ -179,7 +132,6 @@ struct InfinitySpinner: View {
 /// One choice of a few; click one, or drag the highlight to it.
 struct DragSegments: View {
     @Environment(\.palette) var palette
-    @Environment(\.motion) var motion
     let titles: [String]
     let selected: Int
     let select: (Int) -> Void
@@ -195,7 +147,7 @@ struct DragSegments: View {
                     .frame(width: slot, height: 34)
                     .scaleEffect(dragged == nil ? 1 : 1.08)
                     .offset(x: slot * (dragged ?? CGFloat(selected)))
-                    .animation(dragged == nil ? motion.animation(0.42) : nil, value: selected)
+                    .animation(dragged == nil ? Motion.spring(0.42) : nil, value: selected)
                 HStack(spacing: 0) {
                     ForEach(titles.indices, id: \.self) { index in
                         Button { select(index) } label: {
@@ -215,7 +167,7 @@ struct DragSegments: View {
                     dragged = min(max(at, 0), CGFloat(titles.count - 1))
                 }
                 .onEnded { _ in
-                    withAnimation(motion.animation(0.42)) {
+                    withAnimation(Motion.spring(0.42)) {
                         if let dragged { select(Int(dragged.rounded())) }
                         dragged = nil
                     }

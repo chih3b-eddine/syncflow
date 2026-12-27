@@ -42,7 +42,6 @@ private fun title(sheet: Sheet): String = when (sheet) {
     is Sheet.Deleted -> "Recently deleted"
     is Sheet.Preview -> sheet.file.path.substringAfterLast('/')
     is Sheet.DeletedPreview -> sheet.file.path.substringAfterLast('/')
-    Sheet.Demo -> "Pop-up preview"
     Sheet.Filter -> "Filter"
     Sheet.Sort -> "Sort by"
     is Sheet.Checked -> "Updates"
@@ -145,11 +144,6 @@ fun Sheets(model: AppViewModel) {
                     PillButton("Back to Recently deleted", Modifier.fillMaxWidth(), primary = false) {
                         model.open(Sheet.Deleted(sheet.files))
                     }
-                }
-                Sheet.Demo -> {
-                    ItemRow { Note("This is how pop-ups arrive, with your speed and easing.", Modifier.weight(1f)) }
-                    PillButton("Close", Modifier.fillMaxWidth()) { model.close() }
-                    PillButton("Play it again", Modifier.fillMaxWidth(), primary = false) { model.replayDemo() }
                 }
                 Sheet.Filter -> FilterSheet(model)
                 Sheet.Sort -> SortBy.entries.forEach { sort ->
