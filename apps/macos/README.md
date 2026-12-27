@@ -25,7 +25,9 @@ All in `Sources/SyncFlow/`:
 | `SyncFlowApp.swift` | Window and menu-bar item |
 | `Views/` | Devices, Files, Duplicates, Dashboard, Settings, panels, previews, shared controls |
 | `AppModel.swift` | UI state and actions, server for paired devices |
-| `Theme.swift` | Colours, glass surfaces, moving background |
+| `Theme.swift` | Colours and glass surfaces |
+| `Motion.swift` | Animation settings, press feedback, drag-to-choose, loading sign |
+| `Background.swift`, `Liquid.swift`, `Waves.swift` | The circle, liquid and wave backgrounds |
 | `Listing.swift`, `Formatting.swift` | What the screens derive from the engine |
 | `Settings.swift`, `UpdateChecker.swift` | Preferences, update check |
 | `Logo.swift` | The app icon, embedded because there is no app bundle |

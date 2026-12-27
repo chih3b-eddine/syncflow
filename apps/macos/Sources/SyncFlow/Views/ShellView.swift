@@ -7,15 +7,19 @@ struct ShellView: View {
     @EnvironmentObject private var updates: UpdateChecker
 
     var body: some View {
-        ThemedRoot {
+        ThemedRoot(look: model.look) {
             ShellContent()
         }
         .frame(minWidth: 900, minHeight: 640)
         .preferredColorScheme(model.theme.colorScheme)
         .environment(\.buzz, model.vibrate)
+        .environment(\.motion, model.motion)
         .onDisappear {
             // A song must not keep playing in a closed window.
-            if case .preview = model.sheet { model.close() }
+            switch model.sheet {
+            case .preview, .deletedPreview: model.close()
+            default: break
+            }
         }
         .task {
             NSApp.applicationIconImage = Logo.dockIcon
@@ -28,10 +32,11 @@ struct ShellView: View {
 /// Picks the palette matching the current colour scheme.
 private struct ThemedRoot<Content: View>: View {
     @Environment(\.colorScheme) private var scheme
+    let look: Look
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        let palette = scheme == .dark ? Palette.dark : Palette.light
+        let palette = look.palette(dark: scheme == .dark)
         content()
             .environment(\.palette, palette)
             .foregroundColor(palette.text)
@@ -44,7 +49,7 @@ private struct ShellContent: View {
 
     var body: some View {
         ZStack {
-            MovingBackground()
+            MovingBackground(look: model.look)
             VStack(spacing: 0) {
                 header
                 if !model.message.isEmpty {
@@ -60,7 +65,7 @@ private struct ShellContent: View {
                         removal: .opacity))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
-            .animation(.easeOut(duration: 0.22), value: model.screen)
+            .animation(model.motion.animation(0.25), value: model.screen)
             VStack(spacing: 4) {
                 Spacer()
                 Dock()
@@ -80,11 +85,6 @@ private struct ShellContent: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            Image(nsImage: Logo.image)
-                .resizable()
-                .frame(width: 40, height: 40)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .accessibilityLabel("SyncFlow")
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.screen.rawValue)
                     .font(.system(size: 30, weight: .bold))
@@ -135,24 +135,55 @@ private struct ShellContent: View {
     }
 }
 
-/// The tabs, with a highlight that slides to the selected one.
+/// The tabs, with a highlight that slides to the selected one, or can be
+/// dragged there.
 private struct Dock: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.palette) private var palette
-    @Namespace private var highlight
+    @Environment(\.motion) private var motion
+    @State private var dragged: CGFloat?
+
+    private static let tabs: [(screen: Screen, name: String, symbol: String)] = [
+        (.devices, "Devices", "laptopcomputer.and.iphone"),
+        (.files, "Files", "folder"),
+        (.clean, "Duplicates", "square.on.square"),
+        (.stats, "Stats", "chart.bar"),
+        (.settings, "Settings", "gearshape")
+    ]
+    private let tabWidth: CGFloat = 70
+    private let gap: CGFloat = 12
+    private let edge: CGFloat = 16
 
     var body: some View {
-        HStack(spacing: 12) {
-            tab(.devices, "Devices", "laptopcomputer.and.iphone")
-            tab(.files, "Files", "folder")
-            tab(.clean, "Clean", "square.on.square")
-            tab(.stats, "Stats", "chart.bar")
-            tab(.settings, "Settings", "gearshape")
+        let selected = Dock.tabs.firstIndex { $0.screen == model.screen } ?? 0
+        let at = dragged ?? CGFloat(selected)
+        ZStack(alignment: .leading) {
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .fill(Brand.bright)
+                .opacity(dragged == nil ? 0.34 : 0.55)
+                .frame(width: tabWidth, height: 54)
+                .scaleEffect(dragged == nil ? 1 : 1.08)
+                .offset(x: edge + at * (tabWidth + gap))
+                .animation(dragged == nil ? motion.animation(0.42) : nil, value: selected)
+            HStack(spacing: gap) {
+                ForEach(Dock.tabs, id: \.screen) { tab($0.screen, $0.name, $0.symbol) }
+            }
+            .padding(.horizontal, edge)
         }
-        .padding(.horizontal, 16)
         .frame(height: 72)
         .glass(36, fill: palette.sheet)
-        .animation(.spring(response: 0.35, dampingFraction: 0.7), value: model.screen)
+        .highPriorityGesture(DragGesture(minimumDistance: 6)
+            .onChanged { value in
+                let slot = (value.location.x - edge - tabWidth / 2) / (tabWidth + gap)
+                dragged = min(max(slot, 0), CGFloat(Dock.tabs.count - 1))
+            }
+            .onEnded { _ in
+                withAnimation(motion.animation(0.42)) {
+                    if let dragged { model.show(Dock.tabs[Int(dragged.rounded())].screen) }
+                    dragged = nil
+                }
+            })
+        .fixedSize()
     }
 
     private func tab(_ screen: Screen, _ name: String, _ symbol: String) -> some View {
@@ -165,15 +196,7 @@ private struct Dock: View {
                 Text(name).font(.system(size: 11, weight: .semibold))
             }
             .foregroundColor(selected ? palette.text : palette.mute)
-            .frame(width: 70, height: 54)
-            .background {
-                if selected {
-                    RoundedRectangle(cornerRadius: 26, style: .continuous)
-                        .fill(Brand.bright)
-                        .opacity(0.34)
-                        .matchedGeometryEffect(id: "tab", in: highlight)
-                }
-            }
+            .frame(width: tabWidth, height: 54)
         }
         .buttonStyle(Bounce(corner: 26))
         .accessibilityAddTraits(selected ? .isSelected : [])

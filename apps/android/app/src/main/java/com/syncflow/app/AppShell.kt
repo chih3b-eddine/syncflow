@@ -4,7 +4,6 @@ import android.os.Environment
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -15,7 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -27,7 +26,7 @@ typealias Access = (() -> Unit) -> Unit
 private val TABS = listOf(
     Triple(Screen.DEVICES, "Devices", Glyphs.devices),
     Triple(Screen.FILES, "Files", Glyphs.folder),
-    Triple(Screen.CLEAN, "Clean", Glyphs.copies),
+    Triple(Screen.CLEAN, "Duplicates", Glyphs.copies),
     Triple(Screen.STATS, "Stats", Glyphs.stats),
     Triple(Screen.SETTINGS, "Settings", Glyphs.settings),
 )
@@ -54,12 +53,13 @@ fun AppShell(model: AppViewModel, withAccess: Access) {
                         ItemRow(onClick = { model.message = "" }) { Note(model.message, color = palette.text) }
                     }
                 }
+                val motion = LocalMotion.current
                 AnimatedContent(
                     targetState = model.screen,
                     modifier = Modifier.weight(1f),
                     transitionSpec = {
-                        (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 20 }) togetherWith
-                            fadeOut(tween(120))
+                        (fadeIn(tween(motion.ms(220))) + slideInVertically(motion.spec(300)) { it / 20 }) togetherWith
+                            fadeOut(tween(motion.ms(120)))
                     },
                     label = "screen",
                 ) { screen ->
@@ -100,11 +100,6 @@ private fun Header(model: AppViewModel, withAccess: Access) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Image(
-            painterResource(R.drawable.logo),
-            contentDescription = "SyncFlow",
-            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)),
-        )
         Column(Modifier.weight(1f)) {
             Label(model.screen.title, size = 28.sp, weight = FontWeight.Bold)
             Note(subtitle)
@@ -138,19 +133,29 @@ private fun Dock(model: AppViewModel) {
     ) {
         val slot = maxWidth / TABS.size
         val selected = TABS.indexOfFirst { it.first == model.screen }
-        val position by animateDpAsState(
-            slot * selected + (slot - 62.dp) / 2,
-            spring(dampingRatio = 0.65f, stiffness = 380f),
+        val motion = LocalMotion.current
+        var dragged by remember { mutableStateOf<Float?>(null) }
+        val at by animateFloatAsState(
+            dragged ?: selected.toFloat(),
+            if (dragged != null) snap() else motion.spec(420),
             label = "tab",
         )
         Box(
             Modifier
-                .offset(x = position, y = 9.dp)
+                .offset(x = slot * at + (slot - 62.dp) / 2, y = 9.dp)
                 .size(62.dp, 54.dp)
+                .graphicsLayer {
+                    val lift = if (dragged != null) 1.08f else 1f
+                    scaleX = lift
+                    scaleY = lift
+                }
                 .clip(RoundedCornerShape(26.dp))
-                .background(BrightBrush, alpha = 0.34f),
+                .background(BrightBrush, alpha = if (dragged != null) 0.55f else 0.34f),
         )
-        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxSize().dragToChoose(TABS.size, { dragged = it }) { model.show(TABS[it].first) },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             TABS.forEach { (screen, name, icon) ->
                 val ink = if (model.screen == screen) palette.text else palette.mute
                 Column(

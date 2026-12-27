@@ -7,7 +7,18 @@ matching section below as the GitHub release notes.
 
 ## [Unreleased]
 
-- Tabs are now Devices, Files, Clean, Stats and Settings, with a sliding
+- New app icon: the gradient S.
+- Settings → Background: a plain colour, still shapes or drifting shapes
+  (circles, liquid or waves), with its own colour for light and dark.
+- Settings → Animation: on or off, speed, press scaling and easing, with a
+  preview of card flow, pop-ups and bounce.
+- The highlight on the tabs and the theme selector can be dragged.
+- A quick tap now shows the press highlight, not only a long one.
+- One loading sign everywhere: an infinity loop in the icon's colours.
+- Duplicates and Recently deleted: tap a file to preview it.
+- The Clean tab is now called Duplicates, and the icon no longer repeats in
+  every screen's header.
+- Tabs are now Devices, Files, Duplicates, Stats and Settings, with a sliding
   highlight and the app name and version under them. Adding a device moved to
   a button at the top of Devices.
 - App icon, accent colours taken from it, and press feedback (glow, bounce and
@@ -15,7 +26,7 @@ matching section below as the GitHub release notes.
 - Files: a clickable path bar, filters by file type and synced devices, sorting
   by name, type or date modified, tinted folders, and previews of pictures,
   songs and PDFs.
-- Clean: scan again, and choose which copy to keep for all groups at once.
+- Duplicates: scan again, and choose which copy to keep for all groups at once.
 - Stats: one card per device with a bar of file types.
 - "Check for updates now" shows progress and answers in a popup. Panel titles
   and close buttons stay in place while their content scrolls.

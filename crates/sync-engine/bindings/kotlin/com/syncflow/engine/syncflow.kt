@@ -6107,6 +6107,11 @@ data class TrashedFile (
     var `path`: kotlin.String
     , 
     var `size`: kotlin.ULong
+    , 
+    /**
+     * Where the copy sits on this device, so apps can preview it.
+     */
+    var `location`: kotlin.String
     
 ){
     
@@ -6126,19 +6131,22 @@ public object FfiConverterTypeTrashedFile: FfiConverterRustBuffer<TrashedFile> {
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
         )
     }
 
     override fun allocationSize(value: TrashedFile) = (
             FfiConverterString.allocationSize(value.`id`) +
             FfiConverterString.allocationSize(value.`path`) +
-            FfiConverterULong.allocationSize(value.`size`)
+            FfiConverterULong.allocationSize(value.`size`) +
+            FfiConverterString.allocationSize(value.`location`)
     )
 
     override fun write(value: TrashedFile, buf: ByteBuffer) {
             FfiConverterString.write(value.`id`, buf)
             FfiConverterString.write(value.`path`, buf)
             FfiConverterULong.write(value.`size`, buf)
+            FfiConverterString.write(value.`location`, buf)
     }
 }
 

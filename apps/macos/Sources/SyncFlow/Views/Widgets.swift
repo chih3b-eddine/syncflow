@@ -13,26 +13,7 @@ extension EnvironmentValues {
     }
 }
 
-/// A brand-coloured ring around what is pressed, faint under the pointer.
-struct Glow: View {
-    let corner: CGFloat
-    let pressed: Bool
-    let hovering: Bool
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
-        ZStack {
-            shape.fill(Brand.bright).opacity(pressed ? 0.22 : 0)
-            shape.strokeBorder(Brand.bright, lineWidth: 2)
-                .opacity(pressed ? 0.9 : (hovering ? 0.45 : 0))
-        }
-        .allowsHitTesting(false)
-        .animation(.easeOut(duration: 0.12), value: pressed)
-        .animation(.easeOut(duration: 0.12), value: hovering)
-    }
-}
-
-/// The springy shrink, glow and trackpad tap used by every control.
+/// The shrink, glow and trackpad tap used by every control.
 struct Bounce: ButtonStyle {
     var corner: CGFloat = 22
 
@@ -42,6 +23,7 @@ struct Bounce: ButtonStyle {
 
     private struct Pressed: View {
         @Environment(\.buzz) var buzz
+        @Environment(\.motion) var motion
         @Environment(\.isEnabled) var isEnabled
         let configuration: ButtonStyleConfiguration
         let corner: CGFloat
@@ -50,11 +32,8 @@ struct Bounce: ButtonStyle {
         var body: some View {
             configuration.label
                 .contentShape(Rectangle())
-                .overlay(Glow(corner: corner, pressed: configuration.isPressed,
-                              hovering: hovering && isEnabled))
-                .scaleEffect(configuration.isPressed ? 0.95 : 1)
-                .animation(.spring(response: 0.25, dampingFraction: 0.45),
-                           value: configuration.isPressed)
+                .modifier(PressFlash(pressed: configuration.isPressed, corner: corner,
+                                     scale: motion.pressScale, hovering: hovering && isEnabled))
                 .onHover { hovering = $0 }
                 .onChange(of: configuration.isPressed) { pressed in
                     if pressed && buzz {
@@ -99,6 +78,7 @@ struct Heading: View {
 
 /// A card that rises into place, `index` staggering it after the ones before.
 struct GlassCard<Content: View>: View {
+    @Environment(\.motion) var motion
     var index = 0
     @ViewBuilder let content: () -> Content
     @State var arrived = false
@@ -110,17 +90,17 @@ struct GlassCard<Content: View>: View {
             .padding(18)
             .frame(maxWidth: .infinity, alignment: .leading)
             .glass(28)
-            .overlay(Glow(corner: 28, pressed: false, hovering: hovering || pressed))
+            .modifier(PressFlash(pressed: pressed, corner: 28, scale: motion.cardScale,
+                                 strength: 0.6, hovering: hovering))
             .opacity(arrived ? 1 : 0)
             .offset(y: arrived ? 0 : 24)
-            .scaleEffect(arrived ? (pressed ? 0.99 : 1) : 0.96)
-            .animation(.spring(response: 0.3, dampingFraction: 0.6), value: pressed)
+            .scaleEffect(arrived ? 1 : 0.96)
             .onHover { hovering = $0 }
             .simultaneousGesture(DragGesture(minimumDistance: 0)
                 .updating($pressed) { _, held, _ in held = true })
             .onAppear {
-                withAnimation(.spring(response: 0.5, dampingFraction: 0.65)
-                    .delay(0.07 * Double(min(index, 6)))) {
+                let delay = motion.seconds(0.07 * Double(min(index, 6)))
+                withAnimation(motion.animation(0.55)?.delay(delay)) {
                     arrived = true
                 }
             }
@@ -196,8 +176,10 @@ struct PillButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                if let symbol {
-                    Image(systemName: symbol).modifier(Spin(active: spinning))
+                if spinning {
+                    InfinitySpinner()
+                } else if let symbol {
+                    Image(systemName: symbol)
                 }
                 Text(title).lineLimit(1)
             }
@@ -214,20 +196,6 @@ struct PillButton: View {
     }
 }
 
-struct Spin: ViewModifier {
-    let active: Bool
-    @State var turned = false
-
-    func body(content: Content) -> some View {
-        content
-            .rotationEffect(.degrees(turned ? 360 : 0))
-            .animation(turned ? .linear(duration: 1).repeatForever(autoreverses: false) : .default,
-                       value: turned)
-            .onAppear { turned = active }
-            .onChange(of: active) { turned = $0 }
-    }
-}
-
 /// A row inside a card or sheet; a button when it has an action.
 struct ItemRow<Content: View>: View {
     @Environment(\.palette) var palette
@@ -240,7 +208,7 @@ struct ItemRow<Content: View>: View {
         if let action {
             Button(action: action) { row }.buttonStyle(Bounce(corner: 20))
         } else {
-            row
+            row.modifier(Touchable(corner: 20))
         }
     }
 
@@ -253,6 +221,21 @@ struct ItemRow<Content: View>: View {
     }
 }
 
+/// The part of a row that opens something, beside the row's own buttons.
+struct RowOpener<Content: View>: View {
+    let action: () -> Void
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 2, content: content)
+                .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 /// A small choice: a filter, a sort order, a rule.
 struct ToolChip: View {
     @Environment(\.palette) var palette
@@ -260,19 +243,24 @@ struct ToolChip: View {
     var selected = false
     var symbol: String?
     var spinning = false
+    var color: Color?
+    var width: CGFloat?
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                if let symbol {
-                    Image(systemName: symbol).modifier(Spin(active: spinning))
+                if spinning {
+                    InfinitySpinner()
+                } else if let symbol {
+                    Image(systemName: symbol)
                 }
                 Text(title).lineLimit(1)
             }
             .font(.system(size: 13, weight: .semibold))
-            .foregroundColor(selected ? Color.white : palette.text)
+            .foregroundColor(color ?? (selected ? Color.white : palette.text))
             .padding(.horizontal, 12)
+            .frame(minWidth: width)
             .frame(height: 32)
             .background(selected ? Brand.button : Brand.none, in: Capsule())
             .glass(16, fill: selected ? Color.clear : nil)

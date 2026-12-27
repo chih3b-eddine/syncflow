@@ -4789,22 +4789,25 @@ class TrashedFile:
     """
     A deleted file that can still be restored.
 """
-    def __init__(self, *, id:str, path:str, size:int):
+    def __init__(self, *, id:str, path:str, size:int, location:str):
         self.id = id
         self.path = path
         self.size = size
+        self.location = location
         
         
 
     
     def __str__(self):
-        return "TrashedFile(id={}, path={}, size={})".format(self.id, self.path, self.size)
+        return "TrashedFile(id={}, path={}, size={}, location={})".format(self.id, self.path, self.size, self.location)
     def __eq__(self, other):
         if self.id != other.id:
             return False
         if self.path != other.path:
             return False
         if self.size != other.size:
+            return False
+        if self.location != other.location:
             return False
         return True
 
@@ -4815,6 +4818,7 @@ class _UniffiFfiConverterTypeTrashedFile(_UniffiConverterRustBuffer):
             id=_UniffiFfiConverterString.read(buf),
             path=_UniffiFfiConverterString.read(buf),
             size=_UniffiFfiConverterUInt64.read(buf),
+            location=_UniffiFfiConverterString.read(buf),
         )
 
     @staticmethod
@@ -4822,12 +4826,14 @@ class _UniffiFfiConverterTypeTrashedFile(_UniffiConverterRustBuffer):
         _UniffiFfiConverterString.check_lower(value.id)
         _UniffiFfiConverterString.check_lower(value.path)
         _UniffiFfiConverterUInt64.check_lower(value.size)
+        _UniffiFfiConverterString.check_lower(value.location)
 
     @staticmethod
     def write(value, buf):
         _UniffiFfiConverterString.write(value.id, buf)
         _UniffiFfiConverterString.write(value.path, buf)
         _UniffiFfiConverterUInt64.write(value.size, buf)
+        _UniffiFfiConverterString.write(value.location, buf)
 
 
 

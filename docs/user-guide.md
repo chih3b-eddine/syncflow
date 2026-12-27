@@ -65,9 +65,9 @@ The tabs at the bottom are:
 |---|---|
 | Devices | A card per device: connection, sync state, last sync, sync folder. **+** at the top adds one |
 | Files | Your sync folder, and which devices have each item |
-| Clean | Identical files, and how much space removing the extras frees |
+| Duplicates | Identical files, and how much space removing the extras frees |
 | Stats | A card per device: files, folders, total size, and a bar of file types |
-| Settings | Theme, device name, syncing options, ignored files, recently deleted, updates |
+| Settings | Theme, background, animations, device name, syncing options, ignored files, recently deleted, updates |
 
 The labels on Files and the cards on Stats describe each device's last sync. A
 device may have changed since.
@@ -77,16 +77,30 @@ back. Search by name, **Filter** by file type or by which devices have a file,
 and **Sort** by name, type or date modified. Tap a file to preview it: pictures,
 songs and PDFs open inside the app; other files show their type.
 
-**Clean.** **Scan again** looks for duplicates anew. **Choose for all groups**
+**Duplicates.** **Scan again** looks for duplicates anew. **Choose for all groups**
 keeps one copy of each by shortest path, newest, oldest, or outside a folder,
-or keeps everything. Then adjust any copy by tapping it, or a whole group with
-**Keep all**. One copy of each file always stays. Turn on *Also remove on my
+or keeps everything. Tap a file to preview it, its **Keep** / **Remove** button
+to change it, or **Keep all** for a whole group. One copy of each file always stays. Turn on *Also remove on my
 other devices* to apply the same removal at their next sync.
 
 **Stats.** Tap a colour in a device's bar to see the file type, the number of
 files and their size.
 
+You can drag the highlight along the tabs, and along **Light / Dark / System**,
+as well as tapping.
+
 ## Settings worth knowing
+
+- **Background** is **Simple** (one plain colour), **Static** (shapes that stay
+  still) or **Dynamic** (shapes that drift). Choose the colour, separately for
+  light and dark, and the shapes: circles, liquid or waves. Simple or Static use
+  the least battery.
+- **Animation** turns animations on or off, and sets their speed, how much
+  buttons shrink when pressed, and the easing. **Card flow**, **Pop-up** and
+  **Bounce** show the result. Turning animations off also stops the background.
+  The loading sign keeps moving, since it shows that work is going on.
+- **Recently deleted**: tap a file to preview it, then restore it from there or
+  from the list.
 
 - **Reachable while open** lets paired devices start a sync with this one. On
   Android this stops when you leave the app. On the Mac it continues from the

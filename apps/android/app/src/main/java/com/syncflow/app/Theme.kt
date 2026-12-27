@@ -1,12 +1,7 @@
 package com.syncflow.app
 
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
@@ -73,54 +68,60 @@ val ButtonBrush = Brush.linearGradient(listOf(Color(0xFF1F6FA8), Color(0xFF8A3FA
 /** The same colours at full strength, for bars and highlights. */
 val BrightBrush = Brush.linearGradient(listOf(Color(0xFF4FA8E0), Color(0xFF9B50B5), Color(0xFFF0307A)))
 
-@Composable
-fun SyncFlowTheme(choice: ThemeChoice, content: @Composable () -> Unit) {
-    val dark = when (choice) {
-        ThemeChoice.LIGHT -> false
-        ThemeChoice.DARK -> true
-        ThemeChoice.SYSTEM -> isSystemInDarkTheme()
-    }
-    CompositionLocalProvider(
-        LocalPalette provides if (dark) DarkPalette else LightPalette,
-        content = content,
-    )
+enum class BackgroundStyle(val label: String, val help: String) {
+    SIMPLE("Simple", "One plain colour, no shapes."),
+    STATIC("Static", "Your colour with shapes that stay still."),
+    DYNAMIC("Dynamic", "Your colour with shapes that drift."),
 }
 
-/** Three soft shapes that drift slowly behind everything. */
+enum class ShapeKind(val label: String) { CIRCLES("Circles"), LIQUID("Liquid"), WAVES("Waves") }
+
+/** The chosen background. Light and dark each remember their own colour. */
+data class Look(
+    val style: BackgroundStyle = BackgroundStyle.DYNAMIC,
+    val shape: ShapeKind = ShapeKind.CIRCLES,
+    val darkColor: Int = 0,
+    val lightColor: Int = 0,
+)
+
+val DARK_COLORS = listOf(
+    "Graphite" to Color(0xFF0A0A0C),
+    "Midnight" to Color(0xFF0A1128),
+    "Plum" to Color(0xFF1B0C24),
+    "Forest" to Color(0xFF07170F),
+    "Black" to Color(0xFF000000),
+)
+
+val LIGHT_COLORS = listOf(
+    "Mist" to Color(0xFFEEEFF2),
+    "Paper" to Color(0xFFF7F4EC),
+    "Sky" to Color(0xFFE4F0FB),
+    "Blush" to Color(0xFFF9E9F1),
+    "Lilac" to Color(0xFFEFEAFB),
+)
+
+val LocalLook = staticCompositionLocalOf { Look() }
+
 @Composable
-fun MovingBackground() {
-    val palette = LocalPalette.current
-    val transition = rememberInfiniteTransition(label = "background")
-    val drift by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            tween(14_000, easing = FastOutSlowInEasing),
-            RepeatMode.Reverse,
-        ),
-        label = "drift",
+fun isDark(choice: ThemeChoice) = when (choice) {
+    ThemeChoice.LIGHT -> false
+    ThemeChoice.DARK -> true
+    ThemeChoice.SYSTEM -> isSystemInDarkTheme()
+}
+
+@Composable
+fun SyncFlowTheme(choice: ThemeChoice, look: Look, motion: Motion, content: @Composable () -> Unit) {
+    val dark = isDark(choice)
+    val base = if (dark) DarkPalette else LightPalette
+    val colors = if (dark) DARK_COLORS else LIGHT_COLORS
+    val color = colors[(if (dark) look.darkColor else look.lightColor).coerceIn(colors.indices)].second
+    // Fine lines behind the glass would fight with the text, so it gets denser.
+    val lines = look.style != BackgroundStyle.SIMPLE && look.shape == ShapeKind.WAVES
+    val glass = if (!lines) base.glass else if (dark) Color(0x8F121318) else Color(0xA8FFFFFF)
+    CompositionLocalProvider(
+        LocalPalette provides base.copy(background = color, glass = glass),
+        LocalLook provides look,
+        LocalMotion provides motion,
+        content = content,
     )
-    Canvas(Modifier.fillMaxSize()) {
-        val width = size.width
-        val height = size.height
-        val centers = listOf(
-            Offset(width * (0.05f + 0.25f * drift), height * (0.20f - 0.07f * drift)),
-            Offset(width * (1.00f - 0.30f * drift), height * (0.50f + 0.10f * drift)),
-            Offset(width * (0.45f + 0.20f * drift), height * (1.00f - 0.12f * drift)),
-        )
-        val radii = listOf(0.62f, 0.55f, 0.66f)
-        centers.forEachIndexed { index, center ->
-            val radius = width * radii[index] * (1f + 0.15f * drift)
-            val color = palette.shapes[index]
-            drawCircle(
-                Brush.radialGradient(
-                    listOf(color.copy(alpha = 0.65f), color.copy(alpha = 0f)),
-                    center,
-                    radius,
-                ),
-                radius,
-                center,
-            )
-        }
-    }
 }

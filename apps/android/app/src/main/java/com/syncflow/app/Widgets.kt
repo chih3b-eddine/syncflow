@@ -9,7 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -40,7 +40,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Translucent surface with a bright top edge. */
 @Composable
@@ -65,23 +67,33 @@ private fun Modifier.glow(amount: () -> Float, corner: Dp) = drawWithContent {
     }
 }
 
-/** Clickable with the springy shrink, glow and buzz used by every control. */
+/** Clickable with the shrink, glow and buzz used by every control. */
 @Composable
 fun Modifier.bounce(enabled: Boolean = true, corner: Dp = 22.dp, onClick: () -> Unit): Modifier {
     val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
+    val motion = LocalMotion.current
+    val press = remember { Press() }
     val view = LocalView.current
     val buzz = LocalBuzz.current
-    val scale by animateFloatAsState(
-        if (pressed) 0.95f else 1f,
-        spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium),
-        label = "bounce",
-    )
-    val glow by animateFloatAsState(if (pressed) 1f else 0f, tween(120), label = "glow")
+    // Watched one by one: in a scrolling list a quick tap arrives as press and
+    // release together, which a "is pressed" state would never show.
+    LaunchedEffect(source, motion) {
+        var fading: Job? = null
+        // Every press is drawn before its release is looked at: none is skipped.
+        source.interactions.collect { interaction ->
+            when (interaction) {
+                is PressInteraction.Press -> {
+                    fading?.cancel()
+                    press.down(motion.pressScale)
+                }
+                is PressInteraction.Release, is PressInteraction.Cancel -> fading = launch { press.up(motion) }
+            }
+        }
+    }
     return graphicsLayer {
-        scaleX = scale
-        scaleY = scale
-    }.glow({ glow }, corner).clickable(source, indication = null, enabled = enabled) {
+        scaleX = press.scale.value
+        scaleY = press.scale.value
+    }.glow({ press.glow.value }, corner).clickable(source, indication = null, enabled = enabled) {
         if (buzz) view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
         onClick()
     }
@@ -90,20 +102,22 @@ fun Modifier.bounce(enabled: Boolean = true, corner: Dp = 22.dp, onClick: () -> 
 /** The same feedback for surfaces that are touched but do nothing, such as cards. */
 @Composable
 fun Modifier.pressable(corner: Dp = 28.dp): Modifier {
-    var pressed by remember { mutableStateOf(false) }
+    val press = remember { Press() }
+    val scope = rememberCoroutineScope()
+    val motion = LocalMotion.current
     val view = LocalView.current
     val buzz = LocalBuzz.current
-    val scale by animateFloatAsState(if (pressed) 0.985f else 1f, spring(0.5f), label = "press")
-    val glow by animateFloatAsState(if (pressed) 0.7f else 0f, tween(160), label = "glow")
+    val fading = remember { mutableStateOf<Job?>(null) }
     return graphicsLayer {
-        scaleX = scale
-        scaleY = scale
-    }.glow({ glow }, corner).pointerInput(buzz) {
+        scaleX = press.scale.value
+        scaleY = press.scale.value
+    }.glow({ 0.7f * press.glow.value }, corner).pointerInput(buzz, motion) {
         detectTapGestures(
             onPress = {
-                pressed = true
+                fading.value?.cancel()
+                scope.launch { press.down(motion.cardScale) }
                 tryAwaitRelease()
-                pressed = false
+                fading.value = scope.launch { press.up(motion) }
             },
             onTap = { if (buzz) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) },
         )
@@ -144,10 +158,11 @@ fun GlassCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val arrival = remember { Animatable(0f) }
+    val motion = LocalMotion.current
+    val arrival = remember { Animatable(if (motion.on) 0f else 1f) }
     LaunchedEffect(Unit) {
-        delay(70L * index.coerceAtMost(6))
-        arrival.animateTo(1f, spring(dampingRatio = 0.65f, stiffness = 300f))
+        delay(motion.ms(70 * index.coerceAtMost(6)).toLong())
+        arrival.animateTo(1f, motion.spec(550))
     }
     Column(
         modifier
@@ -222,30 +237,25 @@ fun PillButton(
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) {
-            Symbol(icon, if (spinning) Modifier.spin() else Modifier, 16.dp, ink)
+        if (spinning) {
+            InfinitySpinner()
+            Spacer(Modifier.width(8.dp))
+        } else if (icon != null) {
+            Symbol(icon, size = 16.dp, color = ink)
             Spacer(Modifier.width(8.dp))
         }
         Label(text, weight = FontWeight.SemiBold, color = ink, lines = 1)
     }
 }
 
-@Composable
-fun Modifier.spin(): Modifier {
-    val transition = rememberInfiniteTransition(label = "spin")
-    val angle by transition.animateFloat(
-        0f,
-        360f,
-        infiniteRepeatable(tween(1000, easing = LinearEasing)),
-        label = "angle",
-    )
-    return graphicsLayer { rotationZ = angle }
-}
-
 /** A tappable row inside a card or sheet. Folders are tinted with the accent. */
 @Composable
 fun ItemRow(onClick: (() -> Unit)? = null, folder: Boolean = false, content: @Composable RowScope.() -> Unit) {
-    val touch = if (onClick != null) Modifier.bounce(corner = 20.dp, onClick = onClick) else Modifier
+    val touch = if (onClick != null) {
+        Modifier.bounce(corner = 20.dp, onClick = onClick)
+    } else {
+        Modifier.pressable(20.dp)
+    }
     val shape = RoundedCornerShape(20.dp)
     val surface = if (folder) {
         Modifier
@@ -270,17 +280,30 @@ fun ItemRow(onClick: (() -> Unit)? = null, folder: Boolean = false, content: @Co
 
 /** A small choice: a filter, a sort order or a rule. */
 @Composable
-fun ToolChip(text: String, selected: Boolean = false, icon: ImageVector? = null, spinning: Boolean = false, onClick: () -> Unit) {
+fun ToolChip(
+    text: String,
+    selected: Boolean = false,
+    icon: ImageVector? = null,
+    spinning: Boolean = false,
+    color: Color? = null,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     val palette = LocalPalette.current
     val shape = RoundedCornerShape(20.dp)
     val surface = if (selected) Modifier.clip(shape).background(ButtonBrush) else Modifier.glass(shape)
-    val ink = if (selected) Color.White else palette.text
+    val ink = color ?: if (selected) Color.White else palette.text
     Row(
-        Modifier.heightIn(min = 40.dp).bounce(corner = 20.dp, onClick = onClick).then(surface).padding(horizontal = 14.dp),
+        modifier.heightIn(min = 40.dp).bounce(corner = 20.dp, onClick = onClick).then(surface)
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
-        if (icon != null) Symbol(icon, if (spinning) Modifier.spin() else Modifier, 16.dp, ink)
+        if (spinning) {
+            InfinitySpinner()
+        } else if (icon != null) {
+            Symbol(icon, size = 16.dp, color = ink)
+        }
         Label(text, size = 13.sp, weight = FontWeight.SemiBold, color = ink, lines = 1)
     }
 }
@@ -299,7 +322,7 @@ fun Toggle(name: String, help: String, checked: Boolean, onChange: (Boolean) -> 
     val palette = LocalPalette.current
     val knob by animateDpAsState(
         if (checked) 23.dp else 3.dp,
-        spring(dampingRatio = 0.55f, stiffness = 500f),
+        LocalMotion.current.spec(300),
         label = "knob",
     )
     Row(
@@ -323,21 +346,44 @@ fun Toggle(name: String, help: String, checked: Boolean, onChange: (Boolean) -> 
     }
 }
 
+/** One choice of a few; tap one, or drag the highlight to it. */
 @Composable
 fun Segments(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     val palette = LocalPalette.current
-    Row(
-        Modifier.fillMaxWidth().glass(RoundedCornerShape(26.dp)).padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    val motion = LocalMotion.current
+    var dragged by remember { mutableStateOf<Float?>(null) }
+    val at by animateFloatAsState(
+        dragged ?: selected.toFloat(),
+        if (dragged != null) snap() else motion.spec(420),
+        label = "segment",
+    )
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().glass(RoundedCornerShape(26.dp)).padding(4.dp)
+            .dragToChoose(options.size, { dragged = it }, onSelect),
     ) {
-        options.forEachIndexed { index, option ->
-            val on = index == selected
-            val surface = if (on) Modifier.glass(RoundedCornerShape(22.dp)) else Modifier
-            Box(
-                Modifier.weight(1f).height(40.dp).bounce { onSelect(index) }.then(surface),
-                Alignment.Center,
-            ) {
-                Label(option, size = 13.sp, weight = FontWeight.SemiBold, color = if (on) palette.text else palette.mute)
+        val slot = maxWidth / options.size
+        Box(
+            Modifier
+                .offset(x = slot * at)
+                .size(slot, 40.dp)
+                .graphicsLayer {
+                    val lift = if (dragged != null) 1.08f else 1f
+                    scaleX = lift
+                    scaleY = lift
+                }
+                .clip(RoundedCornerShape(22.dp))
+                .background(BrightBrush, alpha = if (dragged != null) 0.5f else 0.34f)
+                .border(1.dp, palette.line, RoundedCornerShape(22.dp)),
+        )
+        Row(Modifier.fillMaxWidth()) {
+            options.forEachIndexed { index, option ->
+                Box(
+                    Modifier.weight(1f).height(40.dp).bounce { onSelect(index) },
+                    Alignment.Center,
+                ) {
+                    val ink = if (index == selected) palette.text else palette.mute
+                    Label(option, size = 13.sp, weight = FontWeight.SemiBold, color = ink)
+                }
             }
         }
     }
@@ -372,7 +418,9 @@ fun BottomSheet(title: String?, onClose: () -> Unit, content: @Composable Column
     var shownTitle by remember { mutableStateOf("") }
     if (title != null) shownTitle = title
     if (title != null) BackHandler(onBack = onClose)
-    AnimatedVisibility(title != null, enter = fadeIn(), exit = fadeOut()) {
+    val motion = LocalMotion.current
+    val fade = tween<Float>(motion.ms(250))
+    AnimatedVisibility(title != null, enter = fadeIn(fade), exit = fadeOut(fade)) {
         Box(
             Modifier
                 .fillMaxSize()
@@ -383,8 +431,8 @@ fun BottomSheet(title: String?, onClose: () -> Unit, content: @Composable Column
     Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
         AnimatedVisibility(
             title != null,
-            enter = slideInVertically(spring(dampingRatio = 0.75f, stiffness = 350f)) { it },
-            exit = slideOutVertically { it },
+            enter = slideInVertically(motion.spec(500)) { it },
+            exit = slideOutVertically(tween(motion.ms(250))) { it },
         ) {
             Column(
                 Modifier

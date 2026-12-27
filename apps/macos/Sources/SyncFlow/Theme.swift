@@ -18,10 +18,10 @@ enum Brand {
 }
 
 struct Palette {
-    let background: Color
+    var background: Color
     let text: Color
     let mute: Color
-    let glass: Color
+    var glass: Color
     let sheet: Color
     let line: Color
     let shine: Color
@@ -94,46 +94,6 @@ extension EnvironmentValues {
     var palette: Palette {
         get { self[PaletteKey.self] }
         set { self[PaletteKey.self] = newValue }
-    }
-}
-
-/// Three soft shapes that drift slowly behind everything.
-struct MovingBackground: View {
-    @Environment(\.palette) private var palette
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var drifted = false
-
-    var body: some View {
-        GeometryReader { area in
-            let width = area.size.width
-            let height = area.size.height
-            ZStack {
-                palette.background
-                shape(0, size: width * 0.45,
-                      x: width * (drifted ? 0.28 : 0.08), y: height * (drifted ? 0.16 : 0.28))
-                shape(1, size: width * 0.40,
-                      x: width * (drifted ? 0.70 : 0.95), y: height * (drifted ? 0.65 : 0.45))
-                shape(2, size: width * 0.48,
-                      x: width * (drifted ? 0.62 : 0.40), y: height * (drifted ? 0.86 : 1.02))
-            }
-        }
-        .ignoresSafeArea()
-        .onAppear {
-            guard !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 14).repeatForever(autoreverses: true)) {
-                drifted = true
-            }
-        }
-    }
-
-    private func shape(_ index: Int, size: CGFloat, x: CGFloat, y: CGFloat) -> some View {
-        Circle()
-            .fill(palette.shapes[index])
-            .frame(width: size, height: size)
-            .scaleEffect(drifted ? 1.15 : 1)
-            .blur(radius: 90)
-            .opacity(0.55)
-            .position(x: x, y: y)
     }
 }
 

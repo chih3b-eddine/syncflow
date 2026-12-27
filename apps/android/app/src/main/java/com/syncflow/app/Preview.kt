@@ -25,7 +25,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import com.syncflow.engine.OverviewFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -33,7 +32,7 @@ import java.io.File
 
 /** A picture, a song player, PDF pages, or a placeholder for anything else. */
 @Composable
-fun Preview(file: File, entry: OverviewFile) {
+fun Preview(file: File) {
     if (!file.isFile) {
         Note("This file is no longer there.")
         return
@@ -44,7 +43,12 @@ fun Preview(file: File, entry: OverviewFile) {
         Category.of(file.name) == Category.PHOTOS -> ImagePreview(file)
         else -> NoPreview(file)
     }
-    Note("${formatBytes(entry.size.toLong())} · modified ${day(entry.mtime)}")
+    Note("${formatBytes(file.length())} · modified ${day(file.lastModified() / 1000.0)}")
+}
+
+@Composable
+private fun Loading() {
+    Box(Modifier.fillMaxWidth().padding(vertical = 40.dp), Alignment.Center) { InfinitySpinner(56.dp) }
 }
 
 @Composable
@@ -81,7 +85,7 @@ private fun ImagePreview(file: File) {
             }
         }
     }
-    val result = loaded ?: return Note("Loading…")
+    val result = loaded ?: return Loading()
     val bitmap = result.getOrNull() ?: return NoPreview(file)
     Image(
         bitmap.asImageBitmap(),
@@ -197,7 +201,9 @@ private fun PdfPreview(file: File) {
             }
             val page = bitmap
             if (page == null) {
-                Box(Modifier.fillMaxWidth().height(300.dp).background(Color.White))
+                Box(Modifier.fillMaxWidth().height(300.dp).background(Color.White), Alignment.Center) {
+                    InfinitySpinner(44.dp)
+                }
             } else {
                 Image(
                     page.asImageBitmap(),

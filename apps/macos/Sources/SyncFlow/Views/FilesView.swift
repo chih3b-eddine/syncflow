@@ -44,7 +44,7 @@ struct FilesView: View {
             if entry.isFolder {
                 open(entry.path)
             } else if let file = entry.files.first {
-                model.sheet = .preview(file)
+                model.sheet = .preview(file, duplicate: nil)
             }
         }, folder: entry.isFolder) {
             if entry.isFolder {

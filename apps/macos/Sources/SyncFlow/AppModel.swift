@@ -31,10 +31,21 @@ enum Sheet: Equatable {
     case remove(DeviceSummary)
     case approve(Approval)
     case deleted([TrashedFile])
-    case preview(OverviewFile)
+    /// A file of the sync folder; `duplicate` when opened from Duplicates.
+    case preview(OverviewFile, duplicate: Duplicate?)
+    /// A deleted file, and the list to go back to.
+    case deletedPreview(TrashedFile, [TrashedFile])
+    /// Shows how pop-ups arrive, for trying the animation settings.
+    case demo
     case filter
     case sort
     case checked(AvailableUpdate?, failed: Bool)
+}
+
+/// A copy marked to be removed or kept, and whether that may change.
+struct Duplicate: Equatable {
+    let removing: Bool
+    let mayChange: Bool
 }
 
 /// The sync running right now. `progress` is nil while folders are compared.
@@ -85,12 +96,20 @@ final class AppModel: ObservableObject {
     @Published private(set) var connected: Set<String> = []
     @Published private(set) var running: RunState?
     @Published var fileView = FileView()
+    /// What the user changed on the Duplicates screen after the rule, by path.
+    @Published var duplicateChoices: [String: Bool] = [:]
     @Published private(set) var scanning = false
     @Published private(set) var checkingUpdate = false
 
     @Published private(set) var folder: String
     @Published var theme: ThemeChoice {
         didSet { preferences.theme = theme }
+    }
+    @Published var look: Look {
+        didSet { preferences.look = look }
+    }
+    @Published var motion: Motion {
+        didSet { preferences.motion = motion }
     }
     @Published var deviceName: String {
         didSet { preferences.deviceName = deviceName }
@@ -125,6 +144,8 @@ final class AppModel: ObservableObject {
         stateDirectory = support.appendingPathComponent("SyncFlow/state").path
         folder = preferences.folder
         theme = preferences.theme
+        look = preferences.look
+        motion = preferences.motion
         deviceName = preferences.deviceName
         reachable = preferences.reachable
         dailyDriveSync = preferences.dailyDriveSync
@@ -267,6 +288,16 @@ final class AppModel: ObservableObject {
     /// Where a file of the sync folder is on disk.
     func location(of path: String) -> URL {
         URL(fileURLWithPath: folder).appendingPathComponent(path)
+    }
+
+    /// Lets the demo pop-up leave, then brings it in again.
+    func replayDemo() {
+        close()
+        let wait = motion.seconds(0.3) + 0.05
+        Task {
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            sheet = .demo
+        }
     }
 
     func close() {
