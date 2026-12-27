@@ -7,13 +7,12 @@ struct ShellView: View {
     @EnvironmentObject private var updates: UpdateChecker
 
     var body: some View {
-        ThemedRoot(look: model.look) {
+        ThemedRoot {
             ShellContent()
         }
         .frame(minWidth: 900, minHeight: 640)
         .preferredColorScheme(model.theme.colorScheme)
         .environment(\.buzz, model.vibrate)
-        .environment(\.motion, model.motion)
         .onDisappear {
             // A song must not keep playing in a closed window.
             switch model.sheet {
@@ -32,11 +31,10 @@ struct ShellView: View {
 /// Picks the palette matching the current colour scheme.
 private struct ThemedRoot<Content: View>: View {
     @Environment(\.colorScheme) private var scheme
-    let look: Look
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        let palette = look.palette(dark: scheme == .dark)
+        let palette = scheme == .dark ? Palette.dark : Palette.light
         content()
             .environment(\.palette, palette)
             .foregroundColor(palette.text)
@@ -49,7 +47,7 @@ private struct ShellContent: View {
 
     var body: some View {
         ZStack {
-            MovingBackground(look: model.look)
+            palette.background.ignoresSafeArea()
             VStack(spacing: 0) {
                 header
                 if !model.message.isEmpty {
@@ -65,7 +63,7 @@ private struct ShellContent: View {
                         removal: .opacity))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
-            .animation(model.motion.animation(0.25), value: model.screen)
+            .animation(Motion.spring(0.25), value: model.screen)
             VStack(spacing: 4) {
                 Spacer()
                 Dock()
@@ -140,7 +138,6 @@ private struct ShellContent: View {
 private struct Dock: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.palette) private var palette
-    @Environment(\.motion) private var motion
     @State private var dragged: CGFloat?
 
     private static let tabs: [(screen: Screen, name: String, symbol: String)] = [
@@ -164,7 +161,7 @@ private struct Dock: View {
                 .frame(width: tabWidth, height: 54)
                 .scaleEffect(dragged == nil ? 1 : 1.08)
                 .offset(x: edge + at * (tabWidth + gap))
-                .animation(dragged == nil ? motion.animation(0.42) : nil, value: selected)
+                .animation(dragged == nil ? Motion.spring(0.42) : nil, value: selected)
             HStack(spacing: gap) {
                 ForEach(Dock.tabs, id: \.screen) { tab($0.screen, $0.name, $0.symbol) }
             }
@@ -178,7 +175,7 @@ private struct Dock: View {
                 dragged = min(max(slot, 0), CGFloat(Dock.tabs.count - 1))
             }
             .onEnded { _ in
-                withAnimation(motion.animation(0.42)) {
+                withAnimation(Motion.spring(0.42)) {
                     if let dragged { model.show(Dock.tabs[Int(dragged.rounded())].screen) }
                     dragged = nil
                 }

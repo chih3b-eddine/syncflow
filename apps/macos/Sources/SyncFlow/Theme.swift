@@ -1,7 +1,7 @@
 import SwiftUI
 
-// The same colours as the Android app: glass surfaces over slowly drifting
-// grey shapes, with accents taken from the app icon.
+// The same colours as the Android app: glass surfaces on a plain
+// background, with accents taken from the app icon.
 
 /// The blue, purple and pink of the logo.
 enum Brand {
@@ -18,10 +18,10 @@ enum Brand {
 }
 
 struct Palette {
-    var background: Color
+    let background: Color
     let text: Color
     let mute: Color
-    var glass: Color
+    let glass: Color
     let sheet: Color
     let line: Color
     let shine: Color
@@ -30,10 +30,9 @@ struct Palette {
     let ok: Color
     let warn: Color
     let bad: Color
-    let shapes: [Color]
 
     static let dark = Palette(
-        background: Color(hex: 0x0A0A0C),
+        background: Color(hex: 0x000000),
         text: Color(hex: 0xF4F6FF),
         mute: Color(hex: 0xA9B2CC),
         glass: Color.white.opacity(0.075),
@@ -44,8 +43,7 @@ struct Palette {
         accentText: Color(hex: 0xCFA9FF),
         ok: Color(hex: 0x4BE0A8),
         warn: Color(hex: 0xFFC266),
-        bad: Color(hex: 0xFF8F8F),
-        shapes: [Color(hex: 0x5B606B), Color(hex: 0x444A55), Color(hex: 0x6E727B)])
+        bad: Color(hex: 0xFF8F8F))
 
     static let light = Palette(
         background: Color(hex: 0xEEEFF2),
@@ -59,8 +57,7 @@ struct Palette {
         accentText: Color(hex: 0x76298F),
         ok: Color(hex: 0x08734F),
         warn: Color(hex: 0x8A5200),
-        bad: Color(hex: 0xB3242C),
-        shapes: [Color(hex: 0xC4C8D1), Color(hex: 0xD3D6DC), Color(hex: 0xB9BDC7)])
+        bad: Color(hex: 0xB3242C))
 }
 
 extension Color {

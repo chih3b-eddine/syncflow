@@ -35,8 +35,6 @@ enum Sheet: Equatable {
     case preview(OverviewFile, duplicate: Duplicate?)
     /// A deleted file, and the list to go back to.
     case deletedPreview(TrashedFile, [TrashedFile])
-    /// Shows how pop-ups arrive, for trying the animation settings.
-    case demo
     case filter
     case sort
     case checked(AvailableUpdate?, failed: Bool)
@@ -105,12 +103,6 @@ final class AppModel: ObservableObject {
     @Published var theme: ThemeChoice {
         didSet { preferences.theme = theme }
     }
-    @Published var look: Look {
-        didSet { preferences.look = look }
-    }
-    @Published var motion: Motion {
-        didSet { preferences.motion = motion }
-    }
     @Published var deviceName: String {
         didSet { preferences.deviceName = deviceName }
     }
@@ -144,8 +136,6 @@ final class AppModel: ObservableObject {
         stateDirectory = support.appendingPathComponent("SyncFlow/state").path
         folder = preferences.folder
         theme = preferences.theme
-        look = preferences.look
-        motion = preferences.motion
         deviceName = preferences.deviceName
         reachable = preferences.reachable
         dailyDriveSync = preferences.dailyDriveSync
@@ -288,16 +278,6 @@ final class AppModel: ObservableObject {
     /// Where a file of the sync folder is on disk.
     func location(of path: String) -> URL {
         URL(fileURLWithPath: folder).appendingPathComponent(path)
-    }
-
-    /// Lets the demo pop-up leave, then brings it in again.
-    func replayDemo() {
-        close()
-        let wait = motion.seconds(0.3) + 0.05
-        Task {
-            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
-            sheet = .demo
-        }
     }
 
     func close() {

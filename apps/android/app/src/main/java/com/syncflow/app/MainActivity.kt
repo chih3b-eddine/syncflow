@@ -29,7 +29,7 @@ class MainActivity : ComponentActivity() {
             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         setContent {
-            SyncFlowTheme(model.theme, model.look, model.motion) {
+            SyncFlowTheme(model.theme) {
                 val dark = LocalPalette.current.dark
                 LaunchedEffect(dark) {
                     val bars = if (dark) {

@@ -1,16 +1,12 @@
 package com.syncflow.app
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -34,40 +30,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/** How things move; the Mac app uses the same curves. */
-enum class MotionEasing(val label: String, val curve: Easing) {
-    SPRING("Spring", CubicBezierEasing(0.3f, 1.5f, 0.4f, 1f)),
-    IN_OUT("Ease in-out", CubicBezierEasing(0.45f, 0f, 0.55f, 1f)),
-    OUT("Ease out", CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)),
-    IN("Ease in", CubicBezierEasing(0.55f, 0f, 0.9f, 0.6f)),
-    LINEAR("Linear", LinearEasing),
-}
-
-/** The animation settings: [speed] in percent, [shrink] in percent when pressed. */
-data class Motion(
-    val on: Boolean = true,
-    val speed: Int = 100,
-    val shrink: Int = 6,
-    val easing: MotionEasing = MotionEasing.SPRING,
-) {
-    val rate get() = speed / 100f
-
-    /** [base] milliseconds at this speed; nothing when animations are off. */
-    fun ms(base: Int) = if (on) (base / rate).roundToInt() else 0
-
-    val pressScale get() = if (on) 1f - shrink / 100f else 1f
+/** How things move; the Mac app uses the same values. */
+object Motion {
+    /** How far a button shrinks when pressed. */
+    const val PRESS_SCALE = 0.94f
 
     /** Cards are large, so they give much less than buttons. */
-    val cardScale get() = if (on) 1f - shrink / 400f else 1f
+    const val CARD_SCALE = 0.985f
 
-    fun <T> spec(base: Int = 450): FiniteAnimationSpec<T> = when {
-        !on -> snap()
-        easing == MotionEasing.SPRING -> spring(dampingRatio = 0.6f, stiffness = 380f * rate * rate)
-        else -> tween(ms(base), easing = easing.curve)
-    }
+    fun <T> spring(): FiniteAnimationSpec<T> = androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 380f)
 }
-
-val LocalMotion = staticCompositionLocalOf { Motion() }
 
 /**
  * The glow and shrink of something being touched. It appears at once and fades
@@ -82,16 +54,10 @@ class Press {
         scale.snapTo(to)
     }
 
-    suspend fun up(motion: Motion) {
-        if (!motion.on) {
-            delay(180)
-            glow.snapTo(0f)
-            scale.snapTo(1f)
-            return
-        }
+    suspend fun up() {
         coroutineScope {
-            launch { glow.animateTo(0f, tween(motion.ms(550))) }
-            launch { scale.animateTo(1f, motion.spec(300)) }
+            launch { glow.animateTo(0f, tween(550)) }
+            launch { scale.animateTo(1f, Motion.spring()) }
         }
     }
 }
@@ -145,16 +111,13 @@ private fun infinity() = Path().apply {
 /** The loading sign used everywhere: a stroke running round an infinity loop. */
 @Composable
 fun InfinitySpinner(width: Dp = 30.dp) {
-    val motion = LocalMotion.current
-    // It keeps turning with animations off: it says that work is going on.
-    val turn = if (motion.on) motion.ms(1300) else 1300
     val path = remember { infinity() }
     val length = remember(path) { PathMeasure().apply { setPath(path, false) }.length }
     val transition = rememberInfiniteTransition(label = "loading")
     val progress by transition.animateFloat(
         0f,
         1f,
-        infiniteRepeatable(tween(turn, easing = LinearEasing), RepeatMode.Restart),
+        infiniteRepeatable(tween(1300, easing = LinearEasing), RepeatMode.Restart),
         label = "run",
     )
     Canvas(Modifier.size(width, width / 2)) {

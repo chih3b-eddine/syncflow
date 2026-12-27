@@ -8,10 +8,7 @@ matching section below as the GitHub release notes.
 ## [Unreleased]
 
 - New app icon: the gradient S.
-- Settings → Background: a plain colour, still shapes or drifting shapes
-  (circles, liquid or waves), with its own colour for light and dark.
-- Settings → Animation: on or off, speed, press scaling and easing, with a
-  preview of card flow, pop-ups and bounce.
+- A plain background (black in dark mode) replaces the moving shapes.
 - The highlight on the tabs and the theme selector can be dragged.
 - A quick tap now shows the press highlight, not only a long one.
 - One loading sign everywhere: an infinity loop in the icon's colours.

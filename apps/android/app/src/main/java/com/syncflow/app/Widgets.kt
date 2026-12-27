@@ -71,22 +71,21 @@ private fun Modifier.glow(amount: () -> Float, corner: Dp) = drawWithContent {
 @Composable
 fun Modifier.bounce(enabled: Boolean = true, corner: Dp = 22.dp, onClick: () -> Unit): Modifier {
     val source = remember { MutableInteractionSource() }
-    val motion = LocalMotion.current
     val press = remember { Press() }
     val view = LocalView.current
     val buzz = LocalBuzz.current
     // Watched one by one: in a scrolling list a quick tap arrives as press and
     // release together, which a "is pressed" state would never show.
-    LaunchedEffect(source, motion) {
+    LaunchedEffect(source) {
         var fading: Job? = null
         // Every press is drawn before its release is looked at: none is skipped.
         source.interactions.collect { interaction ->
             when (interaction) {
                 is PressInteraction.Press -> {
                     fading?.cancel()
-                    press.down(motion.pressScale)
+                    press.down(Motion.PRESS_SCALE)
                 }
-                is PressInteraction.Release, is PressInteraction.Cancel -> fading = launch { press.up(motion) }
+                is PressInteraction.Release, is PressInteraction.Cancel -> fading = launch { press.up() }
             }
         }
     }
@@ -104,20 +103,19 @@ fun Modifier.bounce(enabled: Boolean = true, corner: Dp = 22.dp, onClick: () -> 
 fun Modifier.pressable(corner: Dp = 28.dp): Modifier {
     val press = remember { Press() }
     val scope = rememberCoroutineScope()
-    val motion = LocalMotion.current
     val view = LocalView.current
     val buzz = LocalBuzz.current
     val fading = remember { mutableStateOf<Job?>(null) }
     return graphicsLayer {
         scaleX = press.scale.value
         scaleY = press.scale.value
-    }.glow({ 0.7f * press.glow.value }, corner).pointerInput(buzz, motion) {
+    }.glow({ 0.7f * press.glow.value }, corner).pointerInput(buzz) {
         detectTapGestures(
             onPress = {
                 fading.value?.cancel()
-                scope.launch { press.down(motion.cardScale) }
+                scope.launch { press.down(Motion.CARD_SCALE) }
                 tryAwaitRelease()
-                fading.value = scope.launch { press.up(motion) }
+                fading.value = scope.launch { press.up() }
             },
             onTap = { if (buzz) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) },
         )
@@ -158,11 +156,10 @@ fun GlassCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val motion = LocalMotion.current
-    val arrival = remember { Animatable(if (motion.on) 0f else 1f) }
+    val arrival = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        delay(motion.ms(70 * index.coerceAtMost(6)).toLong())
-        arrival.animateTo(1f, motion.spec(550))
+        delay(70L * index.coerceAtMost(6))
+        arrival.animateTo(1f, Motion.spring())
     }
     Column(
         modifier
@@ -322,7 +319,7 @@ fun Toggle(name: String, help: String, checked: Boolean, onChange: (Boolean) -> 
     val palette = LocalPalette.current
     val knob by animateDpAsState(
         if (checked) 23.dp else 3.dp,
-        LocalMotion.current.spec(300),
+        Motion.spring(),
         label = "knob",
     )
     Row(
@@ -350,11 +347,10 @@ fun Toggle(name: String, help: String, checked: Boolean, onChange: (Boolean) -> 
 @Composable
 fun Segments(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     val palette = LocalPalette.current
-    val motion = LocalMotion.current
     var dragged by remember { mutableStateOf<Float?>(null) }
     val at by animateFloatAsState(
         dragged ?: selected.toFloat(),
-        if (dragged != null) snap() else motion.spec(420),
+        if (dragged != null) snap() else Motion.spring(),
         label = "segment",
     )
     BoxWithConstraints(
@@ -418,8 +414,7 @@ fun BottomSheet(title: String?, onClose: () -> Unit, content: @Composable Column
     var shownTitle by remember { mutableStateOf("") }
     if (title != null) shownTitle = title
     if (title != null) BackHandler(onBack = onClose)
-    val motion = LocalMotion.current
-    val fade = tween<Float>(motion.ms(250))
+    val fade = tween<Float>(250)
     AnimatedVisibility(title != null, enter = fadeIn(fade), exit = fadeOut(fade)) {
         Box(
             Modifier
@@ -431,8 +426,8 @@ fun BottomSheet(title: String?, onClose: () -> Unit, content: @Composable Column
     Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
         AnimatedVisibility(
             title != null,
-            enter = slideInVertically(motion.spec(500)) { it },
-            exit = slideOutVertically(tween(motion.ms(250))) { it },
+            enter = slideInVertically(Motion.spring()) { it },
+            exit = slideOutVertically(tween(250)) { it },
         ) {
             Column(
                 Modifier

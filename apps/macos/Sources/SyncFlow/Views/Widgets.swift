@@ -23,7 +23,6 @@ struct Bounce: ButtonStyle {
 
     private struct Pressed: View {
         @Environment(\.buzz) var buzz
-        @Environment(\.motion) var motion
         @Environment(\.isEnabled) var isEnabled
         let configuration: ButtonStyleConfiguration
         let corner: CGFloat
@@ -33,7 +32,7 @@ struct Bounce: ButtonStyle {
             configuration.label
                 .contentShape(Rectangle())
                 .modifier(PressFlash(pressed: configuration.isPressed, corner: corner,
-                                     scale: motion.pressScale, hovering: hovering && isEnabled))
+                                     scale: Motion.pressScale, hovering: hovering && isEnabled))
                 .onHover { hovering = $0 }
                 .onChange(of: configuration.isPressed) { pressed in
                     if pressed && buzz {
@@ -78,7 +77,6 @@ struct Heading: View {
 
 /// A card that rises into place, `index` staggering it after the ones before.
 struct GlassCard<Content: View>: View {
-    @Environment(\.motion) var motion
     var index = 0
     @ViewBuilder let content: () -> Content
     @State var arrived = false
@@ -90,7 +88,7 @@ struct GlassCard<Content: View>: View {
             .padding(18)
             .frame(maxWidth: .infinity, alignment: .leading)
             .glass(28)
-            .modifier(PressFlash(pressed: pressed, corner: 28, scale: motion.cardScale,
+            .modifier(PressFlash(pressed: pressed, corner: 28, scale: Motion.cardScale,
                                  strength: 0.6, hovering: hovering))
             .opacity(arrived ? 1 : 0)
             .offset(y: arrived ? 0 : 24)
@@ -99,8 +97,8 @@ struct GlassCard<Content: View>: View {
             .simultaneousGesture(DragGesture(minimumDistance: 0)
                 .updating($pressed) { _, held, _ in held = true })
             .onAppear {
-                let delay = motion.seconds(0.07 * Double(min(index, 6)))
-                withAnimation(motion.animation(0.55)?.delay(delay)) {
+                let delay = 0.07 * Double(min(index, 6))
+                withAnimation(Motion.spring(0.55).delay(delay)) {
                     arrived = true
                 }
             }

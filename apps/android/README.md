@@ -17,8 +17,7 @@ All in `app/src/main/java/com/syncflow/app/`:
 | `Listing.kt` | Filters, sorting, file types and duplicate rules |
 | `Preview.kt` | Picture, song and PDF previews |
 | `Theme.kt`, `Widgets.kt`, `Icons.kt`, `Format.kt` | Look, shared controls, text formatting |
-| `Motion.kt` | Animation settings, press feedback, drag-to-choose, loading sign |
-| `Background.kt`, `Liquid.kt`, `Waves.kt` | The circle, liquid and wave backgrounds |
+| `Motion.kt` | Spring, press feedback, drag-to-choose, loading sign |
 | `AppViewModel.kt` | UI state and actions |
 | `SyncWorker.kt` | Foreground sync jobs and the daily drive sync |
 | `Network.kt` | Server for paired devices while the app is open |

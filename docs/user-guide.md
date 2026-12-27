@@ -67,7 +67,7 @@ The tabs at the bottom are:
 | Files | Your sync folder, and which devices have each item |
 | Duplicates | Identical files, and how much space removing the extras frees |
 | Stats | A card per device: files, folders, total size, and a bar of file types |
-| Settings | Theme, background, animations, device name, syncing options, ignored files, recently deleted, updates |
+| Settings | Theme, device name, syncing options, ignored files, recently deleted, updates |
 
 The labels on Files and the cards on Stats describe each device's last sync. A
 device may have changed since.
@@ -91,14 +91,6 @@ as well as tapping.
 
 ## Settings worth knowing
 
-- **Background** is **Simple** (one plain colour), **Static** (shapes that stay
-  still) or **Dynamic** (shapes that drift). Choose the colour, separately for
-  light and dark, and the shapes: circles, liquid or waves. Simple or Static use
-  the least battery.
-- **Animation** turns animations on or off, and sets their speed, how much
-  buttons shrink when pressed, and the easing. **Card flow**, **Pop-up** and
-  **Bounce** show the result. Turning animations off also stops the background.
-  The loading sign keeps moving, since it shows that work is going on.
 - **Recently deleted**: tap a file to preview it, then restore it from there or
   from the list.
 
