@@ -102,6 +102,9 @@ pub mod storage;
 pub mod sync;
 mod tls;
 pub mod transfer;
+pub mod usb;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub mod usb_host;
 
 pub(crate) mod util;
 

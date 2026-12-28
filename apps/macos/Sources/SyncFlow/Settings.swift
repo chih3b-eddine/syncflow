@@ -6,7 +6,7 @@ struct Preferences {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        defaults.register(defaults: ["reachable": true, "vibrate": true,
+        defaults.register(defaults: ["usbPhones": true, "reachable": true, "vibrate": true,
                                      "theme": ThemeChoice.system.rawValue])
     }
 
@@ -32,6 +32,12 @@ struct Preferences {
     var reachable: Bool {
         get { defaults.bool(forKey: "reachable") }
         nonmutating set { defaults.set(newValue, forKey: "reachable") }
+    }
+
+    /// Whether a phone on a cable is switched over to talk to this Mac.
+    var usbPhones: Bool {
+        get { defaults.bool(forKey: "usbPhones") }
+        nonmutating set { defaults.set(newValue, forKey: "usbPhones") }
     }
 
     var dailyDriveSync: Bool {

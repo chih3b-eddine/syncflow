@@ -34,6 +34,13 @@ struct DevicesView: View {
                 ForEach(Array((model.overview?.devices ?? []).enumerated()), id: \.element.id) {
                     DeviceCard(device: $0.element, index: $0.offset + 1)
                 }
+                if model.usbPhone == .waiting {
+                    GlassCard {
+                        Heading("Phone on the cable")
+                        Note("Unlock it and open SyncFlow. If Android asks whether to open "
+                            + "SyncFlow for this USB accessory, choose OK.")
+                    }
+                }
                 if model.overview?.devices.isEmpty == true {
                     GlassCard(index: 1) {
                         Heading("Add your first device")
@@ -124,6 +131,7 @@ private struct DeviceCard: View {
     }
 
     private var connection: String {
+        if online && model.onUsb.contains(device.id) { return "● Connected over USB" }
         if online { return isDrive ? "● Plugged in" : "● Connected over Wi-Fi" }
         return isDrive ? "○ Paired · not plugged in" : "○ Paired · not reachable"
     }

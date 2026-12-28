@@ -24,7 +24,7 @@ use crate::network::{
 };
 use crate::tls::device_fingerprint;
 use crate::transfer::{resume_offset, write_sidecar};
-use crate::util;
+use crate::{usb, util};
 
 const PARTNERS_FILE: &str = "partners.json";
 
@@ -212,10 +212,12 @@ pub(crate) fn note_address(state_dir: &Path, local_device_id: &str, host: IpAddr
     let Ok(mut partners) = read_partners(state_dir) else {
         return;
     };
+    let loopback = host.is_loopback();
     let host = host.to_string();
     let mut changed = false;
     for partner in partners.values_mut() {
-        if partner.local_device_id == local_device_id && partner.host != host {
+        // A loopback address is a cable's end, gone once it is unplugged.
+        if partner.local_device_id == local_device_id && partner.host != host && !loopback {
             partner.host = host.clone();
             changed = true;
         }
@@ -224,6 +226,14 @@ pub(crate) fn note_address(state_dir: &Path, local_device_id: &str, host: IpAddr
         // Only a convenience; discovery finds the partner otherwise.
         let _ = write_partners(state_dir, &partners);
     }
+}
+
+/// Record where a partner is reached over the network.
+pub(crate) fn set_address(state_dir: &Path, id: &str, host: &str, port: u16) -> PeerResult<()> {
+    let mut partner = find_partner(state_dir, id)?;
+    partner.host = host.to_string();
+    partner.port = port;
+    save_partner(state_dir, partner)
 }
 
 // ---------------------------------------------------------------------------
@@ -258,6 +268,14 @@ impl RemoteFolder {
             }
             Self::authenticate(config, &partner, state_dir)
         };
+        // A cable is faster than the network, so it is tried first.
+        for port in usb::ports() {
+            if let Ok(remote) = attempt("127.0.0.1", port) {
+                usb::note_route(partner_id, true);
+                return Ok(remote);
+            }
+        }
+        usb::note_route(partner_id, false);
         let first_error = match attempt(&partner.host, partner.port) {
             Ok(remote) => return Ok(remote),
             Err(err) => err,

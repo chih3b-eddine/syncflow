@@ -42,7 +42,12 @@ let package = Package(
         .target(
             name: "SyncFlowEngine",
             dependencies: ["SyncFlowEngineFFI"],
-            path: "Sources/SyncFlowEngine"
+            path: "Sources/SyncFlowEngine",
+            // The engine reaches phones on a USB cable through these.
+            linkerSettings: [
+                .linkedFramework("IOKit"),
+                .linkedFramework("CoreFoundation")
+            ]
         ),
         .executableTarget(
             name: "SyncFlow",

@@ -9,6 +9,8 @@ matching section below as the GitHub release notes.
 
 - New app icon: the gradient S.
 - A plain background (black in dark mode) replaces the moving shapes.
+- Sync and pair over a USB cable between phone and Mac, with no developer
+  options: plug in and open SyncFlow.
 - Duplicates: the newest copy of each file is kept by default.
 - Android: a light tap on a folder or a step back now shows its highlight.
 - Android: the QR scanner stays upright.

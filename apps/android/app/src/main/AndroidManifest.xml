@@ -11,14 +11,23 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- A computer on the cable talks to SyncFlow as a USB accessory. -->
+    <uses-feature android:name="android.hardware.usb.accessory" android:required="false" />
     <application android:label="SyncFlow" android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:theme="@style/Theme.SyncFlow">
-        <activity android:name=".MainActivity" android:exported="true">
+        <activity android:name=".MainActivity" android:exported="true"
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Offered when the Mac app is at the other end of the cable. -->
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_ACCESSORY_ATTACHED" />
+            </intent-filter>
+            <meta-data android:name="android.hardware.usb.action.USB_ACCESSORY_ATTACHED"
+                android:resource="@xml/accessory_filter" />
         </activity>
         <!-- The library's scanner asks for landscape; keep it upright. -->
         <activity android:name="com.journeyapps.barcodescanner.CaptureActivity"

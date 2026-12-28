@@ -12,6 +12,7 @@ use crate::folder_net::{self, Identity, RemoteFolder};
 use crate::home::{self, Drive, Overview, TrashedFile};
 use crate::network::{PeerError, PeerServer, PeerServerConfig, PeerTlsConfig};
 use crate::tls::{device_fingerprint, device_identity};
+use crate::usb;
 
 type FolderResult<T> = Result<T, PeerSyncError>;
 
@@ -79,7 +80,21 @@ pub fn pair_device(
         fingerprint,
         ..PeerTlsConfig::default()
     });
-    let partner = folder_net::pair_partner(config, &code, &identity, Path::new(&state_dir))?;
+    let state_dir = Path::new(&state_dir);
+    // With the code's certificate to check against, a cable can stand in for
+    // the network.
+    if config.tls.as_ref().is_some_and(|tls| !tls.insecure) {
+        for port in usb::ports() {
+            let mut cable = config.clone();
+            cable.host = "127.0.0.1".to_string();
+            cable.port = port;
+            if let Ok(partner) = folder_net::pair_partner(cable, &code, &identity, state_dir) {
+                folder_net::set_address(state_dir, &partner.id, &config.host, config.port)?;
+                return Ok(partner.id);
+            }
+        }
+    }
+    let partner = folder_net::pair_partner(config, &code, &identity, state_dir)?;
     Ok(partner.id)
 }
 
@@ -220,4 +235,84 @@ pub fn restore_deleted(root: String, state_dir: String, id: String) -> FolderRes
         Path::new(&state_dir),
         &id,
     )?)
+}
+
+/// A tunnel over a USB cable to another device.
+#[derive(uniffi::Object)]
+pub struct UsbLinkHandle(Arc<usb::Link>);
+
+#[uniffi::export]
+impl UsbLinkHandle {
+    /// The cable is still there.
+    pub fn is_open(&self) -> bool {
+        self.0.is_open()
+    }
+
+    pub fn stop(&self) {
+        self.0.close();
+    }
+}
+
+/// Run a tunnel over an opened Android USB accessory. Takes ownership of the
+/// file descriptor `fd`; `server_port` is this device's own server.
+#[uniffi::export]
+pub fn start_usb_link(fd: i32, server_port: u16) -> FolderResult<Arc<UsbLinkHandle>> {
+    #[cfg(unix)]
+    {
+        use std::os::fd::{FromRawFd, OwnedFd};
+        // SAFETY: the caller hands over a descriptor it detached and no longer uses.
+        let file = std::fs::File::from(unsafe { OwnedFd::from_raw_fd(fd) });
+        let link = usb::Link::start(
+            file.try_clone().map_err(PeerError::from)?,
+            file,
+            server_port,
+            2,
+        )
+        .map_err(PeerError::from)?;
+        Ok(Arc::new(UsbLinkHandle(link)))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (fd, server_port);
+        Err(PeerError::from(std::io::Error::from(std::io::ErrorKind::Unsupported)).into())
+    }
+}
+
+/// What the computer finds at the other end of its USB cables.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum UsbPhone {
+    None,
+    Waiting,
+    Connected,
+}
+
+/// Computers only: look for a plugged-in phone and keep a tunnel to it.
+#[uniffi::export]
+pub fn poll_usb_phone(server_port: u16) -> UsbPhone {
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    {
+        use crate::usb_host::{poll, Phone};
+        match poll(server_port) {
+            Phone::None => UsbPhone::None,
+            Phone::Waiting => UsbPhone::Waiting,
+            Phone::Connected => UsbPhone::Connected,
+        }
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        let _ = server_port;
+        UsbPhone::None
+    }
+}
+
+/// Whether the other app is reachable through a cable right now.
+#[uniffi::export]
+pub fn is_usb_connected() -> bool {
+    !usb::ports().is_empty()
+}
+
+/// Whether this device was last reached through the cable.
+#[uniffi::export]
+pub fn is_device_on_usb(device_id: String) -> bool {
+    usb::is_on_usb(&device_id)
 }

@@ -112,6 +112,15 @@ final class AppModel: ObservableObject {
             restartServer()
         }
     }
+    @Published var usbPhones: Bool {
+        didSet { preferences.usbPhones = usbPhones }
+    }
+    /// What is at the other end of the USB cables.
+    @Published private(set) var usbPhone = UsbPhone.none
+    /// Those of `connected` that are reached through a cable.
+    @Published private(set) var onUsb: Set<String> = []
+    private var cableTimer: Timer?
+    private var checkingCable = false
     @Published var dailyDriveSync: Bool {
         didSet { preferences.dailyDriveSync = dailyDriveSync }
     }
@@ -139,6 +148,7 @@ final class AppModel: ObservableObject {
         deviceName = preferences.deviceName
         reachable = preferences.reachable
         dailyDriveSync = preferences.dailyDriveSync
+        usbPhones = preferences.usbPhones
         ignored = preferences.ignored
         vibrate = preferences.vibrate
     }
@@ -156,6 +166,22 @@ final class AppModel: ObservableObject {
         refresh()
         timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
+        }
+        cableTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.checkCable() }
+        }
+    }
+
+    private func checkCable() {
+        guard usbPhones, !checkingCable else { return }
+        checkingCable = true
+        Task {
+            let found = await Task.detached { pollUsbPhone(serverPort: serverPort) }.value
+            checkingCable = false
+            if found != usbPhone {
+                usbPhone = found
+                refresh()
+            }
         }
     }
 
@@ -239,6 +265,7 @@ final class AppModel: ObservableObject {
                 return found
             }.value
             connected = online
+            onUsb = online.filter { isDeviceOnUsb(deviceId: $0) }
             checking = false
         }
     }
@@ -362,7 +389,8 @@ final class AppModel: ObservableObject {
             message = "Turn on “Reachable while open” in Settings first."
             return
         }
-        guard let address = localAddress() else {
+        // With only a cable, the address is a placeholder: the cable is tried first.
+        guard let address = localAddress() ?? (isUsbConnected() ? "127.0.0.1" : nil) else {
             message = "Connect to a network first."
             return
         }

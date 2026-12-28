@@ -541,6 +541,26 @@ RustBuffer uniffi_sync_engine_fn_method_syncengine_sync_history(uint64_t ptr, Ru
 RustBuffer uniffi_sync_engine_fn_method_syncengine_sync_selection(uint64_t ptr, RustBuffer source_dir, RustBuffer dest_dir, RustBuffer mode, RustBuffer exclusions, RustBuffer selection, RustBuffer listener, RustBuffer cancel_handle, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_CLONE_USBLINKHANDLE
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_CLONE_USBLINKHANDLE
+uint64_t uniffi_sync_engine_fn_clone_usblinkhandle(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FREE_USBLINKHANDLE
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FREE_USBLINKHANDLE
+void uniffi_sync_engine_fn_free_usblinkhandle(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_USBLINKHANDLE_IS_OPEN
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_USBLINKHANDLE_IS_OPEN
+int8_t uniffi_sync_engine_fn_method_usblinkhandle_is_open(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_USBLINKHANDLE_STOP
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_USBLINKHANDLE_STOP
+void uniffi_sync_engine_fn_method_usblinkhandle_stop(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_INIT_CALLBACK_VTABLE_SYNCPROGRESSLISTENER
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_INIT_CALLBACK_VTABLE_SYNCPROGRESSLISTENER
 void uniffi_sync_engine_fn_init_callback_vtable_syncprogresslistener(const UniffiVTableCallbackInterfaceSyncProgressListener* _Nonnull vtable
@@ -612,9 +632,20 @@ RustBuffer uniffi_sync_engine_fn_func_folder_overview(RustBuffer root, RustBuffe
 void uniffi_sync_engine_fn_func_forget_device(RustBuffer state_dir, RustBuffer id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_IS_DEVICE_ON_USB
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_IS_DEVICE_ON_USB
+int8_t uniffi_sync_engine_fn_func_is_device_on_usb(RustBuffer device_id, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_IS_DEVICE_REACHABLE
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_IS_DEVICE_REACHABLE
 int8_t uniffi_sync_engine_fn_func_is_device_reachable(RustBuffer state_dir, RustBuffer device_id, RustBuffer connection, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_IS_USB_CONNECTED
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_IS_USB_CONNECTED
+int8_t uniffi_sync_engine_fn_func_is_usb_connected(RustCallStatus *_Nonnull out_status
+    
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_PAIR_DEVICE
@@ -625,6 +656,11 @@ RustBuffer uniffi_sync_engine_fn_func_pair_device(RustBuffer connection, RustBuf
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_PAIRING_FINGERPRINT
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_PAIRING_FINGERPRINT
 RustBuffer uniffi_sync_engine_fn_func_pairing_fingerprint(RustBuffer state_dir, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_POLL_USB_PHONE
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_POLL_USB_PHONE
+RustBuffer uniffi_sync_engine_fn_func_poll_usb_phone(uint16_t server_port, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_RECENTLY_DELETED
@@ -645,6 +681,11 @@ RustBuffer uniffi_sync_engine_fn_func_restore_deleted(RustBuffer root, RustBuffe
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_START_DEVICE_SERVER
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_START_DEVICE_SERVER
 uint64_t uniffi_sync_engine_fn_func_start_device_server(RustBuffer root, RustBuffer state_dir, uint16_t port, RustBuffer name, RustBuffer pairing_code, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_START_USB_LINK
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_START_USB_LINK
+uint64_t uniffi_sync_engine_fn_func_start_usb_link(int32_t fd, uint16_t server_port, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_SYNC_FOLDER_WITH_DEVICE
@@ -995,9 +1036,21 @@ uint16_t uniffi_sync_engine_checksum_func_forget_device(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_IS_DEVICE_ON_USB
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_IS_DEVICE_ON_USB
+uint16_t uniffi_sync_engine_checksum_func_is_device_on_usb(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_IS_DEVICE_REACHABLE
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_IS_DEVICE_REACHABLE
 uint16_t uniffi_sync_engine_checksum_func_is_device_reachable(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_IS_USB_CONNECTED
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_IS_USB_CONNECTED
+uint16_t uniffi_sync_engine_checksum_func_is_usb_connected(void
     
 );
 #endif
@@ -1010,6 +1063,12 @@ uint16_t uniffi_sync_engine_checksum_func_pair_device(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_PAIRING_FINGERPRINT
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_PAIRING_FINGERPRINT
 uint16_t uniffi_sync_engine_checksum_func_pairing_fingerprint(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_POLL_USB_PHONE
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_POLL_USB_PHONE
+uint16_t uniffi_sync_engine_checksum_func_poll_usb_phone(void
     
 );
 #endif
@@ -1034,6 +1093,12 @@ uint16_t uniffi_sync_engine_checksum_func_restore_deleted(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_START_DEVICE_SERVER
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_START_DEVICE_SERVER
 uint16_t uniffi_sync_engine_checksum_func_start_device_server(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_START_USB_LINK
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_START_USB_LINK
+uint16_t uniffi_sync_engine_checksum_func_start_usb_link(void
     
 );
 #endif
@@ -1322,6 +1387,18 @@ uint16_t uniffi_sync_engine_checksum_method_syncengine_sync_history(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_SYNCENGINE_SYNC_SELECTION
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_SYNCENGINE_SYNC_SELECTION
 uint16_t uniffi_sync_engine_checksum_method_syncengine_sync_selection(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_USBLINKHANDLE_IS_OPEN
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_USBLINKHANDLE_IS_OPEN
+uint16_t uniffi_sync_engine_checksum_method_usblinkhandle_is_open(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_USBLINKHANDLE_STOP
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_USBLINKHANDLE_STOP
+uint16_t uniffi_sync_engine_checksum_method_usblinkhandle_stop(void
     
 );
 #endif
