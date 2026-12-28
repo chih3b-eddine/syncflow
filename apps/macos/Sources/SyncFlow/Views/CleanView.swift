@@ -7,7 +7,7 @@ private let shownGroups = 60
 struct CleanView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.palette) private var palette
-    @State private var rule = KeepRule.shortest
+    @State private var rule = KeepRule.newest
     @State private var everywhere = false
 
     var body: some View {
@@ -65,7 +65,7 @@ struct CleanView: View {
 
     private func rules(_ groups: [[OverviewFile]]) -> some View {
         var offered: [(KeepRule, String)] = [
-            (.shortest, "Shortest path"), (.newest, "Newest"), (.oldest, "Oldest")
+            (.newest, "Newest"), (.shortest, "Shortest path"), (.oldest, "Oldest")
         ]
         offered += duplicateFolders(groups).map { (KeepRule.outside($0), "Not in \($0)") }
         offered.append((.everything, "Keep everything"))

@@ -78,8 +78,8 @@ and **Sort** by name, type or date modified. Tap a file to preview it: pictures,
 songs and PDFs open inside the app; other files show their type.
 
 **Duplicates.** **Scan again** looks for duplicates anew. **Choose for all groups**
-keeps one copy of each by shortest path, newest, oldest, or outside a folder,
-or keeps everything. Tap a file to preview it, its **Keep** / **Remove** button
+keeps one copy of each by newest (the default), shortest path, oldest, or outside
+a folder, or keeps everything. Tap a file to preview it, its **Keep** / **Remove** button
 to change it, or **Keep all** for a whole group. One copy of each file always stays. Turn on *Also remove on my
 other devices* to apply the same removal at their next sync.
 

@@ -132,19 +132,14 @@ private fun Dock(model: AppViewModel) {
         val slot = maxWidth / TABS.size
         val selected = TABS.indexOfFirst { it.first == model.screen }
         var dragged by remember { mutableStateOf<Float?>(null) }
-        val at by animateFloatAsState(
-            dragged ?: selected.toFloat(),
-            if (dragged != null) snap() else Motion.spring(),
-            label = "tab",
-        )
+        val pill = liquidPill(dragged ?: selected.toFloat(), dragged != null)
         Box(
             Modifier
-                .offset(x = slot * at + (slot - 62.dp) / 2, y = 9.dp)
-                .size(62.dp, 54.dp)
+                .offset(x = slot * pill.left + (slot - 62.dp) / 2, y = 9.dp)
+                .size(62.dp + slot * (pill.width - 1f), 54.dp)
                 .graphicsLayer {
-                    val lift = if (dragged != null) 1.08f else 1f
-                    scaleX = lift
-                    scaleY = lift
+                    scaleX = pill.lift
+                    scaleY = pill.lift * pill.squash
                 }
                 .clip(RoundedCornerShape(26.dp))
                 .background(BrightBrush, alpha = if (dragged != null) 0.55f else 0.34f),

@@ -5,6 +5,8 @@ import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -28,6 +30,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** How things move; the Mac app uses the same values. */
@@ -60,6 +64,36 @@ class Press {
             launch { scale.animateTo(1f, Motion.spring()) }
         }
     }
+}
+
+/** Where a sliding highlight is, measured in choices. */
+class Pill(val left: Float, val width: Float, val squash: Float, val lift: Float)
+
+/**
+ * A highlight that behaves like a drop of liquid: the edge facing the way it
+ * goes runs ahead of the other, so it stretches, thins and bounces into place.
+ * It swells while a finger holds it.
+ */
+@Composable
+fun liquidPill(target: Float, dragging: Boolean): Pill {
+    // The last target, and whether it lay to the right of the one before.
+    val last = remember { floatArrayOf(target, 1f) }
+    if (target != last[0]) {
+        last[1] = if (target > last[0]) 1f else 0f
+        last[0] = target
+    }
+    val forward = last[1] == 1f
+    val ahead = spring<Float>(dampingRatio = 0.62f, stiffness = 520f)
+    val behind = spring<Float>(dampingRatio = 0.72f, stiffness = 200f)
+    val left by animateFloatAsState(target, if (forward) behind else ahead, label = "left")
+    val right by animateFloatAsState(target, if (forward) ahead else behind, label = "right")
+    val lift by animateFloatAsState(
+        if (dragging) 1.16f else 1f,
+        spring(dampingRatio = 0.5f, stiffness = 400f),
+        label = "lift",
+    )
+    val stretch = abs(right - left)
+    return Pill(min(left, right), 1f + stretch, 1f - 0.14f * min(stretch, 1f), lift)
 }
 
 /**

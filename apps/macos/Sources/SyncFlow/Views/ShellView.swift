@@ -37,7 +37,23 @@ private struct ThemedRoot<Content: View>: View {
         let palette = scheme == .dark ? Palette.dark : Palette.light
         content()
             .environment(\.palette, palette)
+            .background(TitleBarColor(color: NSColor(palette.background)))
             .foregroundColor(palette.text)
+    }
+}
+
+/// Paints the title bar like the window below it; the system's own is grey.
+private struct TitleBarColor: NSViewRepresentable {
+    let color: NSColor
+
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        // The view joins its window only after this update.
+        DispatchQueue.main.async {
+            view.window?.titlebarAppearsTransparent = true
+            view.window?.backgroundColor = color
+        }
     }
 }
 
@@ -153,15 +169,16 @@ private struct Dock: View {
 
     var body: some View {
         let selected = Dock.tabs.firstIndex { $0.screen == model.screen } ?? 0
-        let at = dragged ?? CGFloat(selected)
+        let count = Dock.tabs.count
+        let width = 2 * edge + CGFloat(count) * tabWidth + CGFloat(count - 1) * gap
         ZStack(alignment: .leading) {
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
-                .fill(Brand.bright)
-                .opacity(dragged == nil ? 0.34 : 0.55)
-                .frame(width: tabWidth, height: 54)
-                .scaleEffect(dragged == nil ? 1 : 1.08)
-                .offset(x: edge + at * (tabWidth + gap))
-                .animation(dragged == nil ? Motion.spring(0.42) : nil, value: selected)
+            LiquidPill(position: dragged ?? CGFloat(selected), count: count,
+                       slot: tabWidth + gap, inset: edge, lifted: dragged != nil) {
+                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                    .fill(Brand.bright)
+                    .opacity(dragged == nil ? 0.34 : 0.55)
+            }
+            .frame(width: width, height: 54)
             HStack(spacing: gap) {
                 ForEach(Dock.tabs, id: \.screen) { tab($0.screen, $0.name, $0.symbol) }
             }

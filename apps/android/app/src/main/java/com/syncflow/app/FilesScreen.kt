@@ -75,7 +75,7 @@ private fun PathBar(root: String, directory: String, goTo: (String) -> Unit) {
             Box(
                 Modifier
                     .heightIn(min = 36.dp)
-                    .bounce(corner = 10.dp) { goTo(parts.take(index).joinToString("/")) }
+                    .bounce(corner = 10.dp, linger = true) { goTo(parts.take(index).joinToString("/")) }
                     .padding(horizontal = 6.dp),
                 Alignment.Center,
             ) {
@@ -104,7 +104,7 @@ private fun icon(entry: Entry) = when {
 @Composable
 private fun EntryRow(entry: Entry, devices: List<DeviceSummary>, onOpen: () -> Unit) {
     val palette = LocalPalette.current
-    ItemRow(onOpen, folder = entry.folder) {
+    ItemRow(onOpen, folder = entry.folder, linger = entry.folder) {
         if (entry.folder) {
             Box(Modifier.size(46.dp).clip(RoundedCornerShape(16.dp)).background(ButtonBrush), Alignment.Center) {
                 Symbol(Glyphs.folder, color = Color.White)

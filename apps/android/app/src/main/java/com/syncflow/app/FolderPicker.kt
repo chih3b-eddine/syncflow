@@ -28,12 +28,15 @@ fun FolderPicker(start: String, root: String, onPick: (String) -> Unit) {
     Note("Everything inside the folder you choose is synced, subfolders included.")
     Note(current.path.replace("/storage/emulated/0", "Internal storage"), color = palette.text)
     if (!atRoot) {
-        ItemRow(onClick = { current.parentFile?.let { current = it } }) { Label("‹ Back") }
+        ItemRow(onClick = { current.parentFile?.let { current = it } }, linger = true) { Label("‹ Back") }
     }
     folders.forEach { folder ->
-        ItemRow(onClick = { current = folder }) {
-            Symbol(Glyphs.folder, size = 18.dp)
-            Label(folder.name, Modifier.weight(1f))
+        // Keyed, so a new row never inherits the glow of the one it replaced.
+        key(folder.path) {
+            ItemRow(onClick = { current = folder }, linger = true) {
+                Symbol(Glyphs.folder, size = 18.dp)
+                Label(folder.name, Modifier.weight(1f))
+            }
         }
     }
     Field(newName, "New folder name") {

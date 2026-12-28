@@ -73,7 +73,9 @@ fun Sheets(model: AppViewModel) {
                             ScanOptions()
                                 .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
                                 .setPrompt("Scan the SyncFlow code on the other device")
-                                .setBeepEnabled(false),
+                                .setBeepEnabled(false)
+                                // Follow the manifest, which says portrait.
+                                .setOrientationLocked(false),
                         )
                     }
                     Choice("Show my QR code", "Let the other device scan this phone", model::showCode)
