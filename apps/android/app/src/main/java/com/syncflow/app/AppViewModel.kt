@@ -11,6 +11,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.syncflow.engine.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -60,6 +61,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val preferences = Preferences(app)
     private val stateDir = app.filesDir.path
     private val server = PhoneServer(app)
+    private val cable = Cable(app)
+    private var watching: Job? = null
 
     var screen by mutableStateOf(Screen.DEVICES)
         private set
@@ -78,6 +81,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     /** Ids of devices that answered, and drives that are plugged in. */
     var connected by mutableStateOf(setOf<String>())
+    /** Those of [connected] that are reached through the cable. */
+    var onUsb by mutableStateOf(setOf<String>())
         private set
     var running by mutableStateOf<RunState?>(null)
         private set
@@ -128,6 +133,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         File(folder).mkdirs()
         restartServer()
         refresh()
+        watchCable()
         val day = 24 * 60 * 60 * 1000L
         if (checkUpdates && System.currentTimeMillis() - preferences.lastUpdateCheck > day) {
             lookForUpdate(quiet = true)
@@ -136,12 +142,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onHidden() {
         visible = false
+        watching?.cancel()
         server.stop()
         // A song must not keep playing unseen.
         if (sheet is Sheet.Preview || sheet is Sheet.DeletedPreview) close()
     }
 
-    override fun onCleared() = server.stop()
+    override fun onCleared() {
+        server.stop()
+        cable.stop()
+    }
+
+    private fun watchCable() {
+        watching?.cancel()
+        watching = viewModelScope.launch {
+            var before = false
+            while (true) {
+                withContext(Dispatchers.IO) { runCatching { cable.check() } }
+                val now = isUsbConnected()
+                if (now != before) refresh()
+                before = now
+                delay(2_000)
+            }
+        }
+    }
 
     private fun restartServer() {
         server.stop()
@@ -203,6 +227,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }.map { it.id }.toSet()
             }
             connected = online
+            onUsb = online.filter { isDeviceOnUsb(it) }.toSet()
             probing = false
         }
     }
@@ -220,7 +245,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun sync(device: DeviceSummary, decisions: Map<String, Decision> = emptyMap()) {
         val isDrive = device.kind == DeviceKind.DRIVE
-        if (!isDrive && wifiOnly && !onWifi(getApplication())) {
+        if (!isDrive && wifiOnly && device.id !in onUsb && !onWifi(getApplication())) {
             message = "Waiting for Wi-Fi. You can change this in Settings."
             return
         }
@@ -264,7 +289,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             message = "Turn on \"Reachable while open\" in Settings first."
             return
         }
-        val address = localAddress()
+        // With only a cable, the address is a placeholder: the cable is tried first.
+        val address = localAddress() ?: "127.0.0.1".takeIf { isUsbConnected() }
         if (address == null) {
             message = "Connect to Wi-Fi first."
             return

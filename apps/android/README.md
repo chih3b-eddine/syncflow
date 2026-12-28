@@ -20,6 +20,7 @@ All in `app/src/main/java/com/syncflow/app/`:
 | `Motion.kt` | Spring, press feedback, drag-to-choose, loading sign |
 | `AppViewModel.kt` | UI state and actions |
 | `SyncWorker.kt` | Foreground sync jobs and the daily drive sync |
+| `Cable.kt` | The USB cable to a Mac |
 | `Network.kt` | Server for paired devices while the app is open |
 | `Settings.kt`, `Updates.kt` | Preferences, update check |
 

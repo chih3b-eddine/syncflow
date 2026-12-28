@@ -525,6 +525,22 @@ fileprivate struct FfiConverterUInt32: FfiConverterPrimitive {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterInt32: FfiConverterPrimitive {
+    typealias FfiType = Int32
+    typealias SwiftType = Int32
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Int32 {
+        return try lift(readInt(&buf))
+    }
+
+    public static func write(_ value: Int32, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterUInt64: FfiConverterPrimitive {
     typealias FfiType = UInt64
     typealias SwiftType = UInt64
@@ -1921,6 +1937,145 @@ public func FfiConverterTypeSyncEngine_lift(_ handle: UInt64) throws -> SyncEngi
 #endif
 @Sendable public func FfiConverterTypeSyncEngine_lower(_ value: SyncEngine) -> UInt64 {
     return FfiConverterTypeSyncEngine.lower(value)
+}
+
+
+
+
+
+
+/**
+ * A tunnel over a USB cable to another device.
+ */
+public protocol UsbLinkHandleProtocol: AnyObject, Sendable {
+    
+    /**
+     * The cable is still there.
+     */
+    func isOpen()  -> Bool
+    
+    func stop() 
+    
+}
+/**
+ * A tunnel over a USB cable to another device.
+ */
+open class UsbLinkHandle: UsbLinkHandleProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_sync_engine_fn_clone_usblinkhandle(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_sync_engine_fn_free_usblinkhandle(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * The cable is still there.
+     */
+open func isOpen() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_usblinkhandle_is_open(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+open func stop()  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_usblinkhandle_stop(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+}
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeUsbLinkHandle: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = UsbLinkHandle
+
+    public static func lift(_ handle: UInt64) throws -> UsbLinkHandle {
+        return UsbLinkHandle(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: UsbLinkHandle) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UsbLinkHandle {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: UsbLinkHandle, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUsbLinkHandle_lift(_ handle: UInt64) throws -> UsbLinkHandle {
+    return try FfiConverterTypeUsbLinkHandle.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeUsbLinkHandle_lower(_ value: UsbLinkHandle) -> UInt64 {
+    return FfiConverterTypeUsbLinkHandle.lower(value)
 }
 
 
@@ -5611,6 +5766,82 @@ public func FfiConverterTypeSyncMode_lift(_ buf: RustBuffer) throws -> SyncMode 
 
 
 
+/**
+ * What the computer finds at the other end of its USB cables.
+ */
+
+public enum UsbPhone: Equatable, Hashable {
+    
+    case none
+    case waiting
+    case connected
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension UsbPhone: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeUsbPhone: FfiConverterRustBuffer {
+    typealias SwiftType = UsbPhone
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UsbPhone {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .none
+        
+        case 2: return .waiting
+        
+        case 3: return .connected
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: UsbPhone, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .none:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .waiting:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .connected:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUsbPhone_lift(_ buf: RustBuffer) throws -> UsbPhone {
+    return try FfiConverterTypeUsbPhone.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeUsbPhone_lower(_ value: UsbPhone) -> RustBuffer {
+    return FfiConverterTypeUsbPhone.lower(value)
+}
+
+
+
 
 
 /**
@@ -6830,6 +7061,17 @@ public func forgetDevice(stateDir: String, id: String)throws   {try rustCallWith
 }
 }
 /**
+ * Whether this device was last reached through the cable.
+ */
+public func isDeviceOnUsb(deviceId: String) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_is_device_on_usb(
+        FfiConverterString.lower(deviceId),uniffiCallStatus
+    )
+})
+}
+/**
  * Whether a paired device answers right now. Blocks for a few seconds
  * when it does not.
  */
@@ -6840,6 +7082,16 @@ public func isDeviceReachable(stateDir: String, deviceId: String, connection: Pe
         FfiConverterString.lower(stateDir),
         FfiConverterString.lower(deviceId),
         FfiConverterTypePeerConnectionConfig_lower(connection),uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether the other app is reachable through a cable right now.
+ */
+public func isUsbConnected() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_is_usb_connected(uniffiCallStatus
     )
 })
 }
@@ -6870,6 +7122,17 @@ public func pairingFingerprint(stateDir: String)throws  -> String  {
         uniffiCallStatus in
     uniffi_sync_engine_fn_func_pairing_fingerprint(
         FfiConverterString.lower(stateDir),uniffiCallStatus
+    )
+})
+}
+/**
+ * Computers only: look for a plugged-in phone and keep a tunnel to it.
+ */
+public func pollUsbPhone(serverPort: UInt16) -> UsbPhone  {
+    return try!  FfiConverterTypeUsbPhone_lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_poll_usb_phone(
+        FfiConverterUInt16.lower(serverPort),uniffiCallStatus
     )
 })
 }
@@ -6921,6 +7184,19 @@ public func startDeviceServer(root: String, stateDir: String, port: UInt16, name
         FfiConverterUInt16.lower(port),
         FfiConverterString.lower(name),
         FfiConverterOptionString.lower(pairingCode),uniffiCallStatus
+    )
+})
+}
+/**
+ * Run a tunnel over an opened Android USB accessory. Takes ownership of the
+ * file descriptor `fd`; `server_port` is this device's own server.
+ */
+public func startUsbLink(fd: Int32, serverPort: UInt16)throws  -> UsbLinkHandle  {
+    return try  FfiConverterTypeUsbLinkHandle_lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_start_usb_link(
+        FfiConverterInt32.lower(fd),
+        FfiConverterUInt16.lower(serverPort),uniffiCallStatus
     )
 })
 }
@@ -7012,13 +7288,22 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sync_engine_checksum_func_forget_device() != 10036) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sync_engine_checksum_func_is_device_on_usb() != 4214) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sync_engine_checksum_func_is_device_reachable() != 16175) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_is_usb_connected() != 47316) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_pair_device() != 20126) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_pairing_fingerprint() != 11854) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_poll_usb_phone() != 65444) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_recently_deleted() != 30812) {
@@ -7031,6 +7316,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_start_device_server() != 16367) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_start_usb_link() != 34580) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_sync_folder_with_device() != 10564) {
@@ -7175,6 +7463,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_method_syncengine_sync_selection() != 3981) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_method_usblinkhandle_is_open() != 23134) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_method_usblinkhandle_stop() != 24763) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_constructor_synccancelhandle_new() != 4491) {

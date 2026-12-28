@@ -89,6 +89,18 @@ files and their size.
 You can drag the highlight along the tabs, and along **Light / Dark / System**,
 as well as tapping.
 
+## Over a USB cable
+
+Plug the phone into the Mac with a USB-C cable that carries data, with SyncFlow
+running on the Mac. Unlock the phone. Android asks whether to open SyncFlow for
+the USB accessory: choose **OK** (tick *always* to skip the question next time).
+The device card then says **Connected over USB**, and syncing and pairing work
+with or without Wi-Fi. No developer options are needed.
+
+While connected, the phone is in accessory mode, so it does not show up to other
+file-transfer tools. Unplug it to go back. To leave phones alone, turn off
+**Phones over USB** in the Mac's settings.
+
 ## Settings worth knowing
 
 - **Recently deleted**: tap a file to preview it, then restore it from there or

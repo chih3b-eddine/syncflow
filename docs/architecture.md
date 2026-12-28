@@ -50,6 +50,8 @@ What the apps use; the command line keeps the library and mode based sync.
 |---|---|
 | `folder.rs` | Two-way planning and execution between two folders, deletion approval, per-link history |
 | `folder_net.rs` | Two-way pairing and the same operations over the network |
+| `usb.rs` | Tunnel carrying those connections over a USB cable |
+| `usb_host.rs` | The computer's end: Android accessory mode (macOS, Linux) |
 | `home.rs` | Drives, the overview the screens show, duplicate removal, recently deleted |
 | `ffi_folder.rs` | The UniFFI functions the apps call |
 

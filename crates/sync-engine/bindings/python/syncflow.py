@@ -643,9 +643,15 @@ _UniffiLib.uniffi_sync_engine_checksum_func_forget_device.restype = ctypes.c_uin
 _UniffiLib.uniffi_sync_engine_checksum_func_generate_pairing_code.argtypes = (
 )
 _UniffiLib.uniffi_sync_engine_checksum_func_generate_pairing_code.restype = ctypes.c_uint16
+_UniffiLib.uniffi_sync_engine_checksum_func_is_device_on_usb.argtypes = (
+)
+_UniffiLib.uniffi_sync_engine_checksum_func_is_device_on_usb.restype = ctypes.c_uint16
 _UniffiLib.uniffi_sync_engine_checksum_func_is_device_reachable.argtypes = (
 )
 _UniffiLib.uniffi_sync_engine_checksum_func_is_device_reachable.restype = ctypes.c_uint16
+_UniffiLib.uniffi_sync_engine_checksum_func_is_usb_connected.argtypes = (
+)
+_UniffiLib.uniffi_sync_engine_checksum_func_is_usb_connected.restype = ctypes.c_uint16
 _UniffiLib.uniffi_sync_engine_checksum_func_load_peer_credentials.argtypes = (
 )
 _UniffiLib.uniffi_sync_engine_checksum_func_load_peer_credentials.restype = ctypes.c_uint16
@@ -658,6 +664,9 @@ _UniffiLib.uniffi_sync_engine_checksum_func_pair_with_peer.restype = ctypes.c_ui
 _UniffiLib.uniffi_sync_engine_checksum_func_pairing_fingerprint.argtypes = (
 )
 _UniffiLib.uniffi_sync_engine_checksum_func_pairing_fingerprint.restype = ctypes.c_uint16
+_UniffiLib.uniffi_sync_engine_checksum_func_poll_usb_phone.argtypes = (
+)
+_UniffiLib.uniffi_sync_engine_checksum_func_poll_usb_phone.restype = ctypes.c_uint16
 _UniffiLib.uniffi_sync_engine_checksum_func_recently_deleted.argtypes = (
 )
 _UniffiLib.uniffi_sync_engine_checksum_func_recently_deleted.restype = ctypes.c_uint16
@@ -682,6 +691,9 @@ _UniffiLib.uniffi_sync_engine_checksum_func_start_discovery_responder.restype = 
 _UniffiLib.uniffi_sync_engine_checksum_func_start_peer_server.argtypes = (
 )
 _UniffiLib.uniffi_sync_engine_checksum_func_start_peer_server.restype = ctypes.c_uint16
+_UniffiLib.uniffi_sync_engine_checksum_func_start_usb_link.argtypes = (
+)
+_UniffiLib.uniffi_sync_engine_checksum_func_start_usb_link.restype = ctypes.c_uint16
 _UniffiLib.uniffi_sync_engine_checksum_func_sync_folder_with_device.argtypes = (
 )
 _UniffiLib.uniffi_sync_engine_checksum_func_sync_folder_with_device.restype = ctypes.c_uint16
@@ -835,6 +847,12 @@ _UniffiLib.uniffi_sync_engine_checksum_method_syncengine_sync_selection.restype 
 _UniffiLib.uniffi_sync_engine_checksum_constructor_syncengine_new.argtypes = (
 )
 _UniffiLib.uniffi_sync_engine_checksum_constructor_syncengine_new.restype = ctypes.c_uint16
+_UniffiLib.uniffi_sync_engine_checksum_method_usblinkhandle_is_open.argtypes = (
+)
+_UniffiLib.uniffi_sync_engine_checksum_method_usblinkhandle_is_open.restype = ctypes.c_uint16
+_UniffiLib.uniffi_sync_engine_checksum_method_usblinkhandle_stop.argtypes = (
+)
+_UniffiLib.uniffi_sync_engine_checksum_method_usblinkhandle_stop.restype = ctypes.c_uint16
 _UniffiLib.uniffi_sync_engine_fn_func_add_sync_drive.argtypes = (
     _UniffiRustBuffer,
     _UniffiRustBuffer,
@@ -870,6 +888,11 @@ _UniffiLib.uniffi_sync_engine_fn_func_generate_pairing_code.argtypes = (
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_sync_engine_fn_func_generate_pairing_code.restype = _UniffiRustBuffer
+_UniffiLib.uniffi_sync_engine_fn_func_is_device_on_usb.argtypes = (
+    _UniffiRustBuffer,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_sync_engine_fn_func_is_device_on_usb.restype = ctypes.c_int8
 _UniffiLib.uniffi_sync_engine_fn_func_is_device_reachable.argtypes = (
     _UniffiRustBuffer,
     _UniffiRustBuffer,
@@ -877,6 +900,10 @@ _UniffiLib.uniffi_sync_engine_fn_func_is_device_reachable.argtypes = (
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_sync_engine_fn_func_is_device_reachable.restype = ctypes.c_int8
+_UniffiLib.uniffi_sync_engine_fn_func_is_usb_connected.argtypes = (
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_sync_engine_fn_func_is_usb_connected.restype = ctypes.c_int8
 _UniffiLib.uniffi_sync_engine_fn_func_load_peer_credentials.argtypes = (
     _UniffiRustBuffer,
     _UniffiRustBuffer,
@@ -904,6 +931,11 @@ _UniffiLib.uniffi_sync_engine_fn_func_pairing_fingerprint.argtypes = (
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_sync_engine_fn_func_pairing_fingerprint.restype = _UniffiRustBuffer
+_UniffiLib.uniffi_sync_engine_fn_func_poll_usb_phone.argtypes = (
+    ctypes.c_uint16,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_sync_engine_fn_func_poll_usb_phone.restype = _UniffiRustBuffer
 _UniffiLib.uniffi_sync_engine_fn_func_recently_deleted.argtypes = (
     _UniffiRustBuffer,
     _UniffiRustBuffer,
@@ -968,6 +1000,12 @@ _UniffiLib.uniffi_sync_engine_fn_func_start_peer_server.argtypes = (
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_sync_engine_fn_func_start_peer_server.restype = ctypes.c_uint64
+_UniffiLib.uniffi_sync_engine_fn_func_start_usb_link.argtypes = (
+    ctypes.c_int32,
+    ctypes.c_uint16,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_sync_engine_fn_func_start_usb_link.restype = ctypes.c_uint64
 _UniffiLib.uniffi_sync_engine_fn_func_sync_folder_with_device.argtypes = (
     _UniffiRustBuffer,
     _UniffiRustBuffer,
@@ -1326,6 +1364,16 @@ _UniffiLib.uniffi_sync_engine_fn_constructor_syncengine_new.argtypes = (
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_sync_engine_fn_constructor_syncengine_new.restype = ctypes.c_uint64
+_UniffiLib.uniffi_sync_engine_fn_method_usblinkhandle_is_open.argtypes = (
+    ctypes.c_uint64,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_sync_engine_fn_method_usblinkhandle_is_open.restype = ctypes.c_int8
+_UniffiLib.uniffi_sync_engine_fn_method_usblinkhandle_stop.argtypes = (
+    ctypes.c_uint64,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_sync_engine_fn_method_usblinkhandle_stop.restype = None
 _UniffiLib.uniffi_sync_engine_fn_clone_discoveryresponderhandle.argtypes = (
     ctypes.c_uint64,
     ctypes.POINTER(_UniffiRustCallStatus),
@@ -1366,6 +1414,16 @@ _UniffiLib.uniffi_sync_engine_fn_free_syncengine.argtypes = (
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_sync_engine_fn_free_syncengine.restype = None
+_UniffiLib.uniffi_sync_engine_fn_clone_usblinkhandle.argtypes = (
+    ctypes.c_uint64,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_sync_engine_fn_clone_usblinkhandle.restype = ctypes.c_uint64
+_UniffiLib.uniffi_sync_engine_fn_free_usblinkhandle.argtypes = (
+    ctypes.c_uint64,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_sync_engine_fn_free_usblinkhandle.restype = None
 _UNIFFI_CALLBACK_INTERFACE_SYNCFLOW_SYNC_PROGRESS_LISTENER_METHOD0 = ctypes.CFUNCTYPE(None,ctypes.c_uint64,_UniffiRustBuffer,ctypes.c_void_p,
     ctypes.POINTER(_UniffiRustCallStatus),
 )
@@ -1406,7 +1464,11 @@ def _uniffi_check_api_checksums(lib):
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_generate_pairing_code() != 43205:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_sync_engine_checksum_func_is_device_on_usb() != 4214:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_is_device_reachable() != 16175:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_sync_engine_checksum_func_is_usb_connected() != 47316:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_load_peer_credentials() != 65173:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
@@ -1415,6 +1477,8 @@ def _uniffi_check_api_checksums(lib):
     if lib.uniffi_sync_engine_checksum_func_pair_with_peer() != 14133:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_pairing_fingerprint() != 11854:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_sync_engine_checksum_func_poll_usb_phone() != 65444:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_recently_deleted() != 30812:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
@@ -1431,6 +1495,8 @@ def _uniffi_check_api_checksums(lib):
     if lib.uniffi_sync_engine_checksum_func_start_discovery_responder() != 53111:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_start_peer_server() != 21957:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_sync_engine_checksum_func_start_usb_link() != 34580:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_sync_folder_with_device() != 10564:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
@@ -1533,6 +1599,10 @@ def _uniffi_check_api_checksums(lib):
     if lib.uniffi_sync_engine_checksum_method_syncengine_sync_selection() != 3981:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_constructor_syncengine_new() != 37348:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_sync_engine_checksum_method_usblinkhandle_is_open() != 23134:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_sync_engine_checksum_method_usblinkhandle_stop() != 24763:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
 
 
@@ -5262,6 +5332,57 @@ class _UniffiFfiConverterTypeSyncError(_UniffiConverterRustBuffer):
             _UniffiFfiConverterString.write(value.detail, buf)
 
 
+
+
+
+
+class UsbPhone(enum.Enum):
+    """
+    What the computer finds at the other end of its USB cables.
+"""
+    
+    NONE = 0
+    
+    WAITING = 1
+    
+    CONNECTED = 2
+    
+
+
+class _UniffiFfiConverterTypeUsbPhone(_UniffiConverterRustBuffer):
+    @staticmethod
+    def read(buf):
+        variant = buf.read_i32()
+        if variant == 1:
+            return UsbPhone.NONE
+        if variant == 2:
+            return UsbPhone.WAITING
+        if variant == 3:
+            return UsbPhone.CONNECTED
+        raise InternalError("Raw enum value doesn't match any cases")
+
+    @staticmethod
+    def check_lower(value):
+        if value == UsbPhone.NONE:
+            return
+        if value == UsbPhone.WAITING:
+            return
+        if value == UsbPhone.CONNECTED:
+            return
+        raise ValueError(value)
+
+    @staticmethod
+    def write(value, buf):
+        if value == UsbPhone.NONE:
+            buf.write_i32(1)
+        if value == UsbPhone.WAITING:
+            buf.write_i32(2)
+        if value == UsbPhone.CONNECTED:
+            buf.write_i32(3)
+
+
+
+
 class DiscoveryResponderHandleProtocol(typing.Protocol):
     """
     Handle to a running discovery responder. Created by
@@ -7036,6 +7157,104 @@ class _UniffiFfiConverterTypeSyncEngine:
     def write(cls, value: SyncEngine, buf: _UniffiRustBuffer):
         buf.write_u64(cls.lower(value))
 
+
+class UsbLinkHandleProtocol(typing.Protocol):
+    """
+    A tunnel over a USB cable to another device.
+"""
+    
+    def is_open(self, ) -> bool:
+        """
+        The cable is still there.
+"""
+        raise NotImplementedError
+    def stop(self, ) -> None:
+        raise NotImplementedError
+
+class UsbLinkHandle(UsbLinkHandleProtocol):
+    """
+    A tunnel over a USB cable to another device.
+"""
+    
+    _handle: ctypes.c_uint64
+    
+    def __init__(self, *args, **kwargs):
+        raise ValueError("This class has no default constructor")
+
+    def __del__(self):
+        # In case of partial initialization of instances.
+        handle = getattr(self, "_handle", None)
+        if handle is not None:
+            _uniffi_rust_call(_UniffiLib.uniffi_sync_engine_fn_free_usblinkhandle, handle)
+
+    def _uniffi_clone_handle(self):
+        return _uniffi_rust_call(_UniffiLib.uniffi_sync_engine_fn_clone_usblinkhandle, self._handle)
+
+    # Used by alternative constructors or any methods which return this type.
+    @classmethod
+    def _uniffi_make_instance(cls, handle):
+        # Lightly yucky way to bypass the usual __init__ logic
+        # and just create a new instance with the required handle.
+        inst = cls.__new__(cls)
+        inst._handle = handle
+        return inst
+    def is_open(self, ) -> bool:
+        """
+        The cable is still there.
+"""
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterBoolean.lift
+        _uniffi_error_converter = None
+        _uniffi_ffi_result = _uniffi_rust_call_with_error(
+            _uniffi_error_converter,
+            _UniffiLib.uniffi_sync_engine_fn_method_usblinkhandle_is_open,
+            *_uniffi_lowered_args,
+        )
+        return _uniffi_lift_return(_uniffi_ffi_result)
+    def stop(self, ) -> None:
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+        )
+        _uniffi_lift_return = lambda val: None
+        _uniffi_error_converter = None
+        _uniffi_ffi_result = _uniffi_rust_call_with_error(
+            _uniffi_error_converter,
+            _UniffiLib.uniffi_sync_engine_fn_method_usblinkhandle_stop,
+            *_uniffi_lowered_args,
+        )
+        return _uniffi_lift_return(_uniffi_ffi_result)
+
+
+
+
+
+class _UniffiFfiConverterTypeUsbLinkHandle:
+    @staticmethod
+    def lift(value: int) -> UsbLinkHandle:
+        return UsbLinkHandle._uniffi_make_instance(value)
+
+    @staticmethod
+    def check_lower(value: UsbLinkHandle):
+        if not isinstance(value, UsbLinkHandle):
+            raise TypeError("Expected UsbLinkHandle instance, {} found".format(type(value).__name__))
+
+    @staticmethod
+    def lower(value: UsbLinkHandle) -> ctypes.c_uint64:
+        return value._uniffi_clone_handle()
+
+    @classmethod
+    def read(cls, buf: _UniffiRustBuffer) -> UsbLinkHandle:
+        ptr = buf.read_u64()
+        if ptr == 0:
+            raise InternalError("Raw handle value was null")
+        return cls.lift(ptr)
+
+    @classmethod
+    def write(cls, value: UsbLinkHandle, buf: _UniffiRustBuffer):
+        buf.write_u64(cls.lower(value))
+
 class _UniffiFfiConverterSequenceTypeDiscoveredPeer(_UniffiConverterRustBuffer):
     @classmethod
     def check_lower(cls, value):
@@ -7106,6 +7325,19 @@ class _UniffiFfiConverterSequenceTypeTrashedFile(_UniffiConverterRustBuffer):
         return [
             _UniffiFfiConverterTypeTrashedFile.read(buf) for i in range(count)
         ]
+
+class _UniffiFfiConverterInt32(_UniffiConverterPrimitiveInt):
+    CLASS_NAME = "i32"
+    VALUE_MIN = -2**31
+    VALUE_MAX = 2**31
+
+    @staticmethod
+    def read(buf):
+        return buf.read_i32()
+
+    @staticmethod
+    def write(value, buf):
+        buf.write_i32(value)
 def add_sync_drive(state_dir: str,name: str,path: str) -> Drive:
     """
     Add the sync folder chosen on an SSD or USB drive.
@@ -7226,6 +7458,23 @@ def generate_pairing_code() -> str:
         *_uniffi_lowered_args,
     )
     return _uniffi_lift_return(_uniffi_ffi_result)
+def is_device_on_usb(device_id: str) -> bool:
+    """
+    Whether this device was last reached through the cable.
+"""
+    
+    _UniffiFfiConverterString.check_lower(device_id)
+    _uniffi_lowered_args = (
+        _UniffiFfiConverterString.lower(device_id),
+    )
+    _uniffi_lift_return = _UniffiFfiConverterBoolean.lift
+    _uniffi_error_converter = None
+    _uniffi_ffi_result = _uniffi_rust_call_with_error(
+        _uniffi_error_converter,
+        _UniffiLib.uniffi_sync_engine_fn_func_is_device_on_usb,
+        *_uniffi_lowered_args,
+    )
+    return _uniffi_lift_return(_uniffi_ffi_result)
 def is_device_reachable(state_dir: str,device_id: str,connection: PeerConnectionConfig) -> bool:
     """
     Whether a paired device answers right now. Blocks for a few seconds
@@ -7247,6 +7496,20 @@ def is_device_reachable(state_dir: str,device_id: str,connection: PeerConnection
     _uniffi_ffi_result = _uniffi_rust_call_with_error(
         _uniffi_error_converter,
         _UniffiLib.uniffi_sync_engine_fn_func_is_device_reachable,
+        *_uniffi_lowered_args,
+    )
+    return _uniffi_lift_return(_uniffi_ffi_result)
+def is_usb_connected() -> bool:
+    """
+    Whether the other app is reachable through a cable right now.
+"""
+    _uniffi_lowered_args = (
+    )
+    _uniffi_lift_return = _UniffiFfiConverterBoolean.lift
+    _uniffi_error_converter = None
+    _uniffi_ffi_result = _uniffi_rust_call_with_error(
+        _uniffi_error_converter,
+        _UniffiLib.uniffi_sync_engine_fn_func_is_usb_connected,
         *_uniffi_lowered_args,
     )
     return _uniffi_lift_return(_uniffi_ffi_result)
@@ -7343,6 +7606,23 @@ def pairing_fingerprint(state_dir: str) -> str:
     _uniffi_ffi_result = _uniffi_rust_call_with_error(
         _uniffi_error_converter,
         _UniffiLib.uniffi_sync_engine_fn_func_pairing_fingerprint,
+        *_uniffi_lowered_args,
+    )
+    return _uniffi_lift_return(_uniffi_ffi_result)
+def poll_usb_phone(server_port: int) -> UsbPhone:
+    """
+    Computers only: look for a plugged-in phone and keep a tunnel to it.
+"""
+    
+    _UniffiFfiConverterUInt16.check_lower(server_port)
+    _uniffi_lowered_args = (
+        _UniffiFfiConverterUInt16.lower(server_port),
+    )
+    _uniffi_lift_return = _UniffiFfiConverterTypeUsbPhone.lift
+    _uniffi_error_converter = None
+    _uniffi_ffi_result = _uniffi_rust_call_with_error(
+        _uniffi_error_converter,
+        _UniffiLib.uniffi_sync_engine_fn_func_poll_usb_phone,
         *_uniffi_lowered_args,
     )
     return _uniffi_lift_return(_uniffi_ffi_result)
@@ -7558,6 +7838,27 @@ def start_peer_server(root: str,state_dir: str,host: str,port: int,name: str,pai
         *_uniffi_lowered_args,
     )
     return _uniffi_lift_return(_uniffi_ffi_result)
+def start_usb_link(fd: int,server_port: int) -> UsbLinkHandle:
+    """
+    Run a tunnel over an opened Android USB accessory. Takes ownership of the
+    file descriptor `fd`; `server_port` is this device's own server.
+"""
+    
+    _UniffiFfiConverterInt32.check_lower(fd)
+
+    _UniffiFfiConverterUInt16.check_lower(server_port)
+    _uniffi_lowered_args = (
+        _UniffiFfiConverterInt32.lower(fd),
+        _UniffiFfiConverterUInt16.lower(server_port),
+    )
+    _uniffi_lift_return = _UniffiFfiConverterTypeUsbLinkHandle.lift
+    _uniffi_error_converter = _UniffiFfiConverterTypePeerSyncError
+    _uniffi_ffi_result = _uniffi_rust_call_with_error(
+        _uniffi_error_converter,
+        _UniffiLib.uniffi_sync_engine_fn_func_start_usb_link,
+        *_uniffi_lowered_args,
+    )
+    return _uniffi_lift_return(_uniffi_ffi_result)
 def sync_folder_with_device(root: str,state_dir: str,device_id: str,connection: PeerConnectionConfig,options: FolderOptions,listener: typing.Optional[SyncProgressListener],cancel: typing.Optional[SyncCancelHandle]) -> FolderSyncReport:
     """
     Sync this device's folder with a paired device's.
@@ -7671,6 +7972,7 @@ __all__ = [
     "SyncMode",
     "PeerSyncError",
     "SyncError",
+    "UsbPhone",
     "FileEntry",
     "PlanAction",
     "ActionResult",
@@ -7714,11 +8016,14 @@ __all__ = [
     "folder_overview",
     "forget_device",
     "generate_pairing_code",
+    "is_device_on_usb",
     "is_device_reachable",
+    "is_usb_connected",
     "load_peer_credentials",
     "pair_device",
     "pair_with_peer",
     "pairing_fingerprint",
+    "poll_usb_phone",
     "recently_deleted",
     "remove_duplicate_files",
     "render_pairing_qr",
@@ -7727,6 +8032,7 @@ __all__ = [
     "start_device_server",
     "start_discovery_responder",
     "start_peer_server",
+    "start_usb_link",
     "sync_folder_with_device",
     "sync_folder_with_drive",
     "sync_with_peer",
@@ -7738,5 +8044,7 @@ __all__ = [
     "SyncCancelHandleProtocol",
     "SyncEngine",
     "SyncEngineProtocol",
+    "UsbLinkHandle",
+    "UsbLinkHandleProtocol",
     "SyncProgressListener",
 ]

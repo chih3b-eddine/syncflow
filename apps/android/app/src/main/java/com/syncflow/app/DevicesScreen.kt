@@ -93,6 +93,7 @@ private fun DeviceCard(model: AppViewModel, device: DeviceSummary, index: Int, w
                 Heading(device.name)
                 val status = when {
                     online && isDrive -> "● Plugged in"
+                    online && device.id in model.onUsb -> "● Connected over USB"
                     online -> "● Connected over Wi-Fi"
                     isDrive -> "○ Paired · not plugged in"
                     else -> "○ Paired · not reachable"

@@ -35,6 +35,8 @@ struct SettingsView: View {
             Heading("Syncing")
             SwitchRow(title: "Reachable while open", help: "Other devices can start a sync",
                       isOn: $model.reachable)
+            SwitchRow(title: "Phones over USB", help: "Plug one in to connect",
+                      isOn: $model.usbPhones)
             SwitchRow(title: "Daily SSD sync", help: "While SyncFlow runs, if plugged in",
                       isOn: $model.dailyDriveSync)
             SwitchRow(title: "Check for updates", help: "Once a day", isOn: $updates.checkEnabled)
