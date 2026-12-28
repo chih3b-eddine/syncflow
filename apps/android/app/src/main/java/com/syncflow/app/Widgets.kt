@@ -67,9 +67,24 @@ private fun Modifier.glow(amount: () -> Float, corner: Dp) = drawWithContent {
     }
 }
 
-/** Clickable with the shrink, glow and buzz used by every control. */
+/** How long a lingering press shows before what was pressed goes away. */
+private const val LINGER_MILLIS = 150L
+
+/**
+ * Clickable with the shrink, glow and buzz used by every control. [linger] is
+ * for controls that replace the screen under the finger: they act a moment
+ * later, so that even a light tap is seen.
+ */
 @Composable
-fun Modifier.bounce(enabled: Boolean = true, corner: Dp = 22.dp, onClick: () -> Unit): Modifier {
+fun Modifier.bounce(
+    enabled: Boolean = true,
+    corner: Dp = 22.dp,
+    linger: Boolean = false,
+    onClick: () -> Unit,
+): Modifier {
+    val scope = rememberCoroutineScope()
+    // A second tap while waiting must not act twice.
+    var waiting by remember { mutableStateOf(false) }
     val source = remember { MutableInteractionSource() }
     val press = remember { Press() }
     val view = LocalView.current
@@ -94,7 +109,16 @@ fun Modifier.bounce(enabled: Boolean = true, corner: Dp = 22.dp, onClick: () -> 
         scaleY = press.scale.value
     }.glow({ press.glow.value }, corner).clickable(source, indication = null, enabled = enabled) {
         if (buzz) view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-        onClick()
+        if (!linger) {
+            onClick()
+        } else if (!waiting) {
+            waiting = true
+            scope.launch {
+                delay(LINGER_MILLIS)
+                waiting = false
+                onClick()
+            }
+        }
     }
 }
 
@@ -228,7 +252,7 @@ fun PillButton(
         modifier
             .heightIn(min = 44.dp)
             .graphicsLayer { alpha = if (enabled) 1f else 0.5f }
-            .bounce(enabled, 24.dp, onClick)
+            .bounce(enabled, 24.dp, onClick = onClick)
             .then(surface)
             .padding(horizontal = 18.dp),
         horizontalArrangement = Arrangement.Center,
@@ -247,9 +271,14 @@ fun PillButton(
 
 /** A tappable row inside a card or sheet. Folders are tinted with the accent. */
 @Composable
-fun ItemRow(onClick: (() -> Unit)? = null, folder: Boolean = false, content: @Composable RowScope.() -> Unit) {
+fun ItemRow(
+    onClick: (() -> Unit)? = null,
+    folder: Boolean = false,
+    linger: Boolean = false,
+    content: @Composable RowScope.() -> Unit,
+) {
     val touch = if (onClick != null) {
-        Modifier.bounce(corner = 20.dp, onClick = onClick)
+        Modifier.bounce(corner = 20.dp, linger = linger, onClick = onClick)
     } else {
         Modifier.pressable(20.dp)
     }
@@ -348,11 +377,7 @@ fun Toggle(name: String, help: String, checked: Boolean, onChange: (Boolean) -> 
 fun Segments(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     val palette = LocalPalette.current
     var dragged by remember { mutableStateOf<Float?>(null) }
-    val at by animateFloatAsState(
-        dragged ?: selected.toFloat(),
-        if (dragged != null) snap() else Motion.spring(),
-        label = "segment",
-    )
+    val pill = liquidPill(dragged ?: selected.toFloat(), dragged != null)
     BoxWithConstraints(
         Modifier.fillMaxWidth().glass(RoundedCornerShape(26.dp)).padding(4.dp)
             .dragToChoose(options.size, { dragged = it }, onSelect),
@@ -360,12 +385,11 @@ fun Segments(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
         val slot = maxWidth / options.size
         Box(
             Modifier
-                .offset(x = slot * at)
-                .size(slot, 40.dp)
+                .offset(x = slot * pill.left)
+                .size(slot * pill.width, 40.dp)
                 .graphicsLayer {
-                    val lift = if (dragged != null) 1.08f else 1f
-                    scaleX = lift
-                    scaleY = lift
+                    scaleX = pill.lift
+                    scaleY = pill.lift * pill.squash
                 }
                 .clip(RoundedCornerShape(22.dp))
                 .background(BrightBrush, alpha = if (dragged != null) 0.5f else 0.34f)

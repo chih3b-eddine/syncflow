@@ -129,6 +129,47 @@ struct InfinitySpinner: View {
     }
 }
 
+/// A highlight that behaves like a drop of liquid: the edge facing the way it
+/// goes runs ahead of the other, so it stretches and bounces into place. It
+/// swells while it is being dragged.
+struct LiquidPill<Fill: View>: View {
+    /// Where it should be, measured in choices.
+    let position: CGFloat
+    let count: Int
+    /// The width of one choice, and how far the highlight sits inside it.
+    let slot: CGFloat
+    let inset: CGFloat
+    let lifted: Bool
+    @ViewBuilder let fill: () -> Fill
+
+    @State private var shown: CGFloat?
+    @State private var forward = true
+
+    private let ahead = Animation.spring(response: 0.28, dampingFraction: 0.62)
+    private let behind = Animation.spring(response: 0.46, dampingFraction: 0.72)
+
+    var body: some View {
+        let at = shown ?? position
+        let left = max(0, slot * at + inset)
+        let right = max(0, slot * (CGFloat(count - 1) - at) + inset)
+        // Each side has its own spring, and the highlight fills what is between.
+        HStack(spacing: 0) {
+            Color.clear.frame(width: left)
+                .animation(forward ? behind : ahead, value: left)
+            fill()
+            Color.clear.frame(width: right)
+                .animation(forward ? ahead : behind, value: right)
+        }
+        .scaleEffect(lifted ? 1.14 : 1)
+        .animation(.spring(response: 0.3, dampingFraction: 0.5), value: lifted)
+        .onChange(of: position) { next in
+            forward = next > (shown ?? position)
+            shown = next
+        }
+        .onAppear { shown = position }
+    }
+}
+
 /// One choice of a few; click one, or drag the highlight to it.
 struct DragSegments: View {
     @Environment(\.palette) var palette
@@ -141,13 +182,13 @@ struct DragSegments: View {
         GeometryReader { area in
             let slot = area.size.width / CGFloat(titles.count)
             ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(Brand.bright)
-                    .opacity(dragged == nil ? 0.34 : 0.5)
-                    .frame(width: slot, height: 34)
-                    .scaleEffect(dragged == nil ? 1 : 1.08)
-                    .offset(x: slot * (dragged ?? CGFloat(selected)))
-                    .animation(dragged == nil ? Motion.spring(0.42) : nil, value: selected)
+                LiquidPill(position: dragged ?? CGFloat(selected), count: titles.count,
+                           slot: slot, inset: 0, lifted: dragged != nil) {
+                    Capsule()
+                        .fill(Brand.bright)
+                        .opacity(dragged == nil ? 0.34 : 0.5)
+                }
+                .frame(width: area.size.width, height: 34)
                 HStack(spacing: 0) {
                     ForEach(titles.indices, id: \.self) { index in
                         Button { select(index) } label: {

@@ -18,7 +18,7 @@ fun CleanScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
     NeedsAccess(withAccess, model)
     val files = model.overview?.files.orEmpty()
     val groups = remember(files) { duplicateGroups(files) }
-    var rule by remember { mutableStateOf<KeepRule>(KeepRule.Shortest) }
+    var rule by remember { mutableStateOf<KeepRule>(KeepRule.Newest) }
     // What the user changed after applying the rule.
     var choices by remember(files, rule) { mutableStateOf(mapOf<String, Boolean>()) }
     var everywhere by remember { mutableStateOf(false) }
@@ -57,8 +57,8 @@ fun CleanScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
         Note("Keep one copy of each:")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val rules = listOf(
-                KeepRule.Shortest to "Shortest path",
                 KeepRule.Newest to "Newest",
+                KeepRule.Shortest to "Shortest path",
                 KeepRule.Oldest to "Oldest",
             ) + duplicateFolders(groups).map { KeepRule.Outside(it) to "Not in $it" } +
                 (KeepRule.Everything to "Keep everything")

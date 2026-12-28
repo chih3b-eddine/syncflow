@@ -9,7 +9,12 @@ matching section below as the GitHub release notes.
 
 - New app icon: the gradient S.
 - A plain background (black in dark mode) replaces the moving shapes.
-- The highlight on the tabs and the theme selector can be dragged.
+- Duplicates: the newest copy of each file is kept by default.
+- Android: a light tap on a folder or a step back now shows its highlight.
+- Android: the QR scanner stays upright.
+- The app is black from the moment it opens, including the Mac title bar.
+- The highlight on the tabs and the theme selector can be dragged. It stretches
+  like liquid as it slides, and bounces into place.
 - A quick tap now shows the press highlight, not only a long one.
 - One loading sign everywhere: an infinity loop in the icon's colours.
 - Duplicates and Recently deleted: tap a file to preview it.
