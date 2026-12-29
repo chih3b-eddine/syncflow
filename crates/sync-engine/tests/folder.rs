@@ -391,6 +391,29 @@ fn overview_duplicates_and_trash() {
     assert!(overview(&a.root, &a.state, &[]).unwrap().devices.is_empty());
 }
 
+#[cfg(unix)]
+#[test]
+fn a_failed_file_names_the_side_that_refused_it() {
+    use std::os::unix::fs::PermissionsExt;
+    let a = Device::new();
+    let drive = tempfile::tempdir().unwrap();
+    let locked = drive.path().join("docs");
+    std::fs::create_dir(&locked).unwrap();
+    a.write("docs/a.txt", "text");
+    a.write("b.txt", "text too");
+    let allow = |mode| {
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+
+    allow(0o555);
+    let report = sync_drive(&a, drive.path());
+    allow(0o755);
+    assert_eq!(report.sent, ["b.txt"]);
+    assert_eq!(report.failed.len(), 1);
+    assert_eq!(report.failed[0].path, "docs/a.txt");
+    assert_eq!(report.failed[0].side, Some(Side::OtherDevice));
+}
+
 #[test]
 fn restoring_a_file_that_is_already_back_adds_no_copy() {
     let a = Device::new();

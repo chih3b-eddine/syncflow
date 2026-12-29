@@ -3478,6 +3478,11 @@ data class FailedFile (
     var `path`: kotlin.String
     , 
     var `error`: kotlin.String
+    , 
+    /**
+     * The side that was to change; `None` for a conflict, which changes both.
+     */
+    var `side`: Side?
     
 ){
     
@@ -3496,17 +3501,20 @@ public object FfiConverterTypeFailedFile: FfiConverterRustBuffer<FailedFile> {
         return FailedFile(
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
+            FfiConverterOptionalTypeSide.read(buf),
         )
     }
 
     override fun allocationSize(value: FailedFile) = (
             FfiConverterString.allocationSize(value.`path`) +
-            FfiConverterString.allocationSize(value.`error`)
+            FfiConverterString.allocationSize(value.`error`) +
+            FfiConverterOptionalTypeSide.allocationSize(value.`side`)
     )
 
     override fun write(value: FailedFile, buf: ByteBuffer) {
             FfiConverterString.write(value.`path`, buf)
             FfiConverterString.write(value.`error`, buf)
+            FfiConverterOptionalTypeSide.write(value.`side`, buf)
     }
 }
 
@@ -5249,6 +5257,38 @@ public object FfiConverterOptionalTypeDeviceFilter: FfiConverterRustBuffer<Devic
         } else {
             buf.put(1)
             FfiConverterTypeDeviceFilter.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeSide: FfiConverterRustBuffer<Side?> {
+    override fun read(buf: ByteBuffer): Side? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeSide.read(buf)
+    }
+
+    override fun allocationSize(value: Side?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeSide.allocationSize(value)
+        }
+    }
+
+    override fun write(value: Side?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeSide.write(value, buf)
         }
     }
 }

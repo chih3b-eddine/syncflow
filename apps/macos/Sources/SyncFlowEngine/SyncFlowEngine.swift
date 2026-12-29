@@ -1941,12 +1941,20 @@ public func FfiConverterTypeEntry_lift(_ buf: RustBuffer) throws -> Entry {
 public struct FailedFile: Equatable, Hashable {
     public var path: String
     public var error: String
+    /**
+     * The side that was to change; `None` for a conflict, which changes both.
+     */
+    public var side: Side?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(path: String, error: String) {
+    public init(path: String, error: String, 
+        /**
+         * The side that was to change; `None` for a conflict, which changes both.
+         */side: Side?) {
         self.path = path
         self.error = error
+        self.side = side
     }
 
     
@@ -1966,13 +1974,15 @@ public struct FfiConverterTypeFailedFile: FfiConverterRustBuffer {
         return
             try FailedFile(
                 path: FfiConverterString.read(from: &buf), 
-                error: FfiConverterString.read(from: &buf)
+                error: FfiConverterString.read(from: &buf), 
+                side: FfiConverterOptionTypeSide.read(from: &buf)
         )
     }
 
     public static func write(_ value: FailedFile, into buf: inout [UInt8]) {
         FfiConverterString.write(value.path, into: &buf)
         FfiConverterString.write(value.error, into: &buf)
+        FfiConverterOptionTypeSide.write(value.side, into: &buf)
     }
 }
 
@@ -4111,6 +4121,30 @@ fileprivate struct FfiConverterOptionTypeDeviceFilter: FfiConverterRustBuffer {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeDeviceFilter.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeSide: FfiConverterRustBuffer {
+    typealias SwiftType = Side?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeSide.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeSide.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }

@@ -50,12 +50,13 @@ struct CleanView: View {
                 }
                 if model.overview?.devices.isEmpty == false {
                     GlassCard {
-                        SwitchRow(title: "Also remove on my other devices",
-                                  help: "Each one follows the next time you sync it.",
+                        SwitchRow(title: "Also remove on "
+                                      + names(model.overview?.devices.map(\.name) ?? []),
+                                  help: "At the next sync with this Mac.",
                                   isOn: $everywhere)
                     }
                 }
-                PillButton(title: "Move \(selected.count) \(noun) to trash", wide: true) {
+                PillButton(title: "Move \(selected.count) \(noun) to trash on this Mac", wide: true) {
                     model.removeDuplicates(selected.map(\.path), everywhere: everywhere)
                     model.duplicateChoices = [:]
                 }

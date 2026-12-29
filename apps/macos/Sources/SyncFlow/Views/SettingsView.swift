@@ -33,10 +33,10 @@ struct SettingsView: View {
     private var syncing: some View {
         GlassCard(index: 1) {
             Heading("Syncing")
-            SwitchRow(title: "Reachable while open", help: "Other devices can start a sync",
+            SwitchRow(title: "Reachable while open", help: "Paired devices can start a sync with this Mac",
                       isOn: $model.reachable)
             SwitchRow(title: "Sync automatically",
-                      help: "Soon after a file changes; deletions still ask",
+                      help: "Soon after a file changes on this Mac; deletions still ask",
                       isOn: $model.autoSync)
             SwitchRow(title: "Phones over USB",
                       help: "Switches any Android phone you plug in; stops file transfer to it",
@@ -88,7 +88,8 @@ struct SettingsView: View {
     @ViewBuilder
     private var oldCopies: some View {
         Text("Space for old copies")
-        Note("Deleted and replaced files, here and on your drives. The oldest go first.")
+        Note("Deleted and replaced files, on this Mac and on drives it syncs. "
+            + "The oldest go first.")
         FlowLayout {
             ForEach(copyLimits, id: \.self) { limit in
                 ToolChip(title: limitName(limit),

@@ -69,9 +69,11 @@ struct SheetHost: View {
         case .remove(let device): return "Remove \(device.name)?"
         case .approve(let approval):
             return "\(count(approval.pending.count, "deletion")) to approve"
-        case .deleted(_, let replaced, _): return replaced ? "Earlier versions" : "Recently deleted"
+        case .deleted(_, let replaced, _):
+            return (replaced ? "Earlier versions" : "Recently deleted") + " on this Mac"
         case .conflicts: return "Choose a version"
-        case .failed(let files): return "\(count(files.count, "file")) not synced"
+        case let .failed(files, name):
+            return "\(count(files.count, "file")) not synced with \(name)"
         case .notice(let title, _, _): return title
         case .pairing: return "Pairing…"
         case .reset: return "Reset settings?"
@@ -116,14 +118,15 @@ private struct SheetContent: View {
             }
         case .conflicts:
             ConflictsView()
-        case .failed(let files):
-            Note("The other files were synced. These are tried again at the next sync.")
+        case let .failed(files, name):
+            Note("The other files were synced. "
+                + "These are tried again at the next sync with \(name).")
             scrolling(files.count) {
                 ForEach(files.prefix(200), id: \.path) { file in
                     ItemRow {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(file.path).lineLimit(2)
-                            Note(file.error)
+                            Note(failureText(file, here: "this Mac", there: name))
                         }
                         Spacer()
                     }
@@ -140,8 +143,8 @@ private struct SheetContent: View {
             }
             PillButton(title: "OK", wide: true) { model.close() }
         case .reset:
-            Note("Your files, sync folder and devices stay as they are. "
-                + "The device name is reset too.")
+            Note("Only on this Mac. Your files, sync folder and paired devices stay. "
+                + "The name of this Mac is reset too.")
             PillButton(title: "Reset settings", primary: false, wide: true, color: palette.bad) {
                 model.resetSettings(updates)
             }
@@ -163,10 +166,11 @@ private struct SheetContent: View {
         case let .limitCopies(limit, frees):
             if frees > 0 {
                 Note("This deletes \(formatBytes(frees)) of deleted and replaced files for good, "
-                    + "the oldest first. Your current files stay.")
+                    + "on this Mac and on drives plugged into it, the oldest first. "
+                    + "Your current files stay.")
             }
             if model.hasDrives {
-                Note("Drives follow at their next sync, even if they are not plugged in now.")
+                Note("Drives that are not plugged in follow at their next sync with this Mac.")
             }
             PillButton(title: frees > 0 ? "Delete old copies" : "Set the limit",
                        primary: false, wide: true, color: palette.bad) {
@@ -203,7 +207,8 @@ private struct SheetContent: View {
             }
         case .remove(let device):
             let kind = device.kind == .drive ? "drive" : "device"
-            Note("It stops syncing with this \(kind). No files are deleted on either side.")
+            Note("\(device.name) and this Mac stop syncing. "
+                + "No files are deleted on either of them.")
             PillButton(title: "Remove \(kind)", primary: false, wide: true, color: palette.bad) {
                 model.forget(device)
             }
@@ -212,8 +217,8 @@ private struct SheetContent: View {
         case let .deleted(files, replaced, restored):
             let nothing = replaced ? "replaced" : "deleted"
             if !restored.isEmpty { Note("✓ Restored \(restored)", color: palette.ok) }
-            if files.isEmpty { Note("Nothing was \(nothing) in the last 30 days.") }
-            if !files.isEmpty { Note("Click a file to preview it.") }
+            if files.isEmpty { Note("SyncFlow \(nothing) no files on this Mac in the last 30 days.") }
+            if !files.isEmpty { Note("Files a sync or you \(nothing) on this Mac. Click one to preview it.") }
             scrolling(files.count) {
                 ForEach(files.prefix(200)) { file in
                     ItemRow {
@@ -322,8 +327,9 @@ private struct ApproveView: View {
     private var shown: [PendingDeletion] { Array(approval.pending.prefix(200)) }
 
     var body: some View {
-        Note("These were deleted on one device. Nothing is removed until you confirm. "
-            + "Keep puts a file back where it was deleted.")
+        Note(deletionQuestion(approval.pending, here: "this Mac", there: approval.deviceName)
+            + " Choose Keep to put a file back where it was deleted. "
+            + "Nothing is deleted until you confirm.")
         scrolling(shown.count) {
             ForEach(shown, id: \.path) { item in
                 let keep = kept.contains(item.path)
@@ -333,7 +339,8 @@ private struct ApproveView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.path).lineLimit(2)
                         Note(item.deletedOn == .thisDevice
-                            ? "Deleted on this Mac" : "Deleted on \(approval.deviceName)")
+                            ? "Deleted on this Mac, still on \(approval.deviceName)"
+                            : "Deleted on \(approval.deviceName), still on this Mac")
                     }
                     Spacer()
                     Chip(keep ? "Keep" : "Delete", color: keep ? palette.ok : palette.bad)
@@ -349,7 +356,7 @@ private struct ApproveView: View {
             })
             model.confirm(approval, decisions: decisions)
         }
-        PillButton(title: "Keep all for now", primary: false, wide: true) { model.close() }
+        PillButton(title: "Decide later", primary: false, wide: true) { model.close() }
     }
 }
 

@@ -27,6 +27,13 @@ fun explain(error: Throwable): String {
     return if (text.isEmpty()) "Something went wrong." else text.replaceFirstChar { it.uppercase() }
 }
 
+/** [explain], for an error met while working with the device called [name]. */
+fun explain(error: Throwable, name: String) = explain(error).replace("the other device", name, ignoreCase = true)
+
+/** "A", "A and B" or "A, B and C". */
+fun names(all: List<String>) =
+    if (all.size < 2) all.joinToString() else "${all.dropLast(1).joinToString()} and ${all.last()}"
+
 /** "just now", "5 min ago", "today, 09:14" or a date, from an engine timestamp. */
 fun ago(timestamp: String, now: Instant = Instant.now()): String {
     if (timestamp.isEmpty()) return "never"

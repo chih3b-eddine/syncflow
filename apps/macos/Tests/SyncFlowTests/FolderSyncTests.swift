@@ -20,9 +20,19 @@ final class FolderSyncTests: XCTestCase {
         let copy = ConflictCopy(path: "docs/a.txt", keptFrom: .thisDevice,
                                 copy: "docs/a.syncflow-conflict-1.txt")
         XCTAssertEqual(conflictMessage([copy], here: "this Mac", there: "Phone"),
-                       "a.txt changed on both sides. It is now the version from this Mac; "
+                       "a.txt changed on this Mac and on Phone. It is now the version from this Mac; "
                            + "the one from Phone is kept too; choose one under Devices.")
         XCTAssertTrue(conflictMessage([copy, copy], here: "a", there: "b").hasPrefix("2 files"))
+    }
+
+    func testDeletionsSayOnWhichDevice() {
+        let here = PendingDeletion(path: "a.txt", size: 1, deletedOn: .thisDevice)
+        XCTAssertEqual(deletionQuestion([here], here: "this Mac", there: "Phone"),
+                       "1 file was deleted on this Mac. Delete it on Phone too?")
+        let full = FailedFile(path: "a.txt", error: "disk full", side: .otherDevice)
+        XCTAssertEqual(failureText(full, here: "this Mac", there: "SSD"),
+                       "Not updated on SSD: disk full")
+        XCTAssertEqual(names(["Phone", "Mac", "SSD"]), "Phone, Mac and SSD")
     }
 
     func testTheWatcherReportsUserFilesOnly() throws {
