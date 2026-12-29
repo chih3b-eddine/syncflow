@@ -13,14 +13,15 @@ use crate::conflicts::{conflict_relative_path, original_of};
 use crate::folder::{self, Folder, LocalFolder, StoredBase};
 use crate::folder_net::list_partners;
 use crate::listing::{usage, FileList, OverviewFile, Usage};
+use crate::local::LocalEndpoint;
 use crate::model::{FileEntry, Manifest};
 use crate::network::{is_excluded, PeerError, PeerResult};
+use crate::retention;
 use crate::util;
 
 const DRIVES_FILE: &str = "drives.json";
 
-/// How long deleted and replaced files can be restored.
-const KEEP_DAYS: f64 = 30.0;
+const OLD_COPIES_FILE: &str = "old-copies.json";
 
 /// An SSD or USB drive this device syncs with.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
@@ -286,9 +287,58 @@ fn list_files(directory: &Path, prefix: &str, out: &mut Vec<(String, u64)>) -> P
     Ok(())
 }
 
-/// Remove deleted and replaced files kept for more than 30 days.
-pub(crate) fn prune_old_copies(root: &Path) -> PeerResult<()> {
-    crate::retention::prune_preserved(root, None, Some(KEEP_DAYS), true, None, false)?;
+/// The space deleted and replaced files take on this device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct OldCopies {
+    pub used: u64,
+    /// In bytes; none for no limit.
+    pub limit: Option<u64>,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct OldCopiesSetting {
+    limit: Option<u64>,
+}
+
+/// The most space old copies may take. If the setting cannot be read, nothing extra is deleted.
+pub(crate) fn old_copies_limit(state_dir: &Path) -> Option<u64> {
+    let text = fs::read_to_string(state_dir.join(OLD_COPIES_FILE)).ok()?;
+    serde_json::from_str::<OldCopiesSetting>(&text).ok()?.limit
+}
+
+pub fn old_copies(root: &Path, state_dir: &Path) -> PeerResult<OldCopies> {
+    let local = LocalFolder::device(root, state_dir)?;
+    Ok(OldCopies {
+        used: retention::used(local.metadata()),
+        limit: old_copies_limit(state_dir),
+    })
+}
+
+/// Bytes that this limit would delete, here and on the drives plugged in now.
+pub fn limit_would_free(root: &Path, state_dir: &Path, limit: Option<u64>) -> PeerResult<u64> {
+    let local = LocalFolder::device(root, state_dir)?;
+    let drives = list_drives(state_dir)?;
+    let drives = drives
+        .iter()
+        .map(|drive| LocalEndpoint::new(Path::new(&drive.path)).metadata_root());
+    Ok(std::iter::once(local.metadata().to_path_buf())
+        .chain(drives)
+        .map(|metadata| retention::would_free(&metadata, limit))
+        .sum())
+}
+
+/// Limit the space of old copies, here and on the drives this device syncs.
+/// The oldest are deleted now if there are too many, and after each sync.
+pub fn limit_old_copies(root: &Path, state_dir: &Path, limit: Option<u64>) -> PeerResult<()> {
+    let mut local = LocalFolder::device(root, state_dir)?;
+    util::write_json_atomic(
+        &state_dir.join(OLD_COPIES_FILE),
+        &OldCopiesSetting { limit },
+    )?;
+    // During a sync, this waits for its end.
+    if local.lock().is_ok() {
+        retention::prune(local.metadata(), limit);
+    }
     Ok(())
 }
 
@@ -304,8 +354,9 @@ pub fn list_replaced(root: &Path, state_dir: &Path) -> PeerResult<Vec<TrashedFil
 }
 
 fn list_kept(root: &Path, state_dir: &Path, area: &str) -> PeerResult<Vec<TrashedFile>> {
-    prune_old_copies(root)?;
-    let directory: PathBuf = LocalFolder::device(root, state_dir)?.metadata().join(area);
+    let local = LocalFolder::device(root, state_dir)?;
+    retention::prune(local.metadata(), None);
+    let directory: PathBuf = local.metadata().join(area);
     let mut files = Vec::new();
     if directory.is_dir() {
         list_files(&directory, "", &mut files)?;
@@ -314,7 +365,7 @@ fn list_kept(root: &Path, state_dir: &Path, area: &str) -> PeerResult<Vec<Trashe
         .into_iter()
         .filter_map(|(id, size)| {
             let (stamp, path) = id.split_once('/')?;
-            let since = crate::retention::stamp_epoch(stamp).unwrap_or(0.0);
+            let since = retention::stamp_epoch(stamp).unwrap_or(0.0);
             let path = path.to_string();
             let location = directory.join(&id).to_string_lossy().into_owned();
             Some(TrashedFile {

@@ -215,6 +215,8 @@ pub struct LocalFolder {
     metadata: PathBuf,
     id: String,
     stamp: String,
+    /// The device whose limit on old copies applies, if not this one.
+    limit_from: Option<PathBuf>,
     /// Held from [`Folder::open`] so two syncs cannot interleave.
     lease: Option<DestinationLease>,
 }
@@ -230,6 +232,12 @@ impl LocalFolder {
     /// identity so any computer or phone recognises it.
     pub fn drive(root: &Path) -> PeerResult<Self> {
         Self::open_root(root, None)
+    }
+
+    /// Limit the old copies on this drive as on the device with this `state_dir`.
+    pub fn limit_copies_as(mut self, state_dir: &Path) -> Self {
+        self.limit_from = Some(state_dir.to_path_buf());
+        self
     }
 
     fn open_root(root: &Path, state_dir: Option<&Path>) -> PeerResult<Self> {
@@ -255,6 +263,7 @@ impl LocalFolder {
             metadata,
             id,
             stamp,
+            limit_from: None,
             lease: None,
         })
     }
@@ -448,8 +457,9 @@ impl Folder for LocalFolder {
         let mut base = base.clone();
         base.root = util::path_string(&self.endpoint.root);
         save_base(&self.state_dir, other_id, &base)?;
-        // Only frees space; a failure can wait for the next sync.
-        let _ = crate::home::prune_old_copies(&self.endpoint.root);
+        let limit =
+            crate::home::old_copies_limit(self.limit_from.as_ref().unwrap_or(&self.state_dir));
+        crate::retention::prune(&self.metadata, limit);
         Ok(())
     }
 }

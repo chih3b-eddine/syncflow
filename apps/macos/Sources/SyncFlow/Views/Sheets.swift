@@ -57,6 +57,7 @@ struct SheetHost: View {
         case .deletedPreview(let file, _, _): return (file.path as NSString).lastPathComponent
         case .filter: return "Filter"
         case .sort: return "Sort by"
+        case .limitCopies(let limit, _): return "Limit old copies to \(limitName(limit))?"
         case .checked: return "Updates"
         }
     }
@@ -119,6 +120,18 @@ private struct SheetContent: View {
                         Image(systemName: "checkmark").foregroundColor(palette.accentText)
                     }
                 }
+            }
+        case let .limitCopies(limit, frees):
+            if frees > 0 {
+                Note("This deletes \(formatBytes(frees)) of deleted and replaced files for good, "
+                    + "the oldest first. Your current files stay.")
+            }
+            if model.hasDrives {
+                Note("Drives follow at their next sync, even if they are not plugged in now.")
+            }
+            PillButton(title: frees > 0 ? "Delete old copies" : "Set the limit",
+                       primary: false, wide: true, color: palette.bad) {
+                model.applyLimit(limit)
             }
         case let .checked(update, failed):
             checked(update, failed: failed)

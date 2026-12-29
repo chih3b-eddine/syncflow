@@ -40,9 +40,10 @@ pub use folder::{
 };
 pub use folder_net::{list_partners, pair_partner, unpair, Identity, Partner, RemoteFolder};
 pub use home::{
-    add_drive, list_drives, list_replaced, list_trash, overview, remove_drive, remove_duplicates,
-    resolve_two_versions, restore_replaced, restore_trashed, DeviceKind, DeviceSummary, Drive,
-    KeepVersion, Overview, TrashedFile, TwoVersions, VersionFile,
+    add_drive, limit_old_copies, limit_would_free, list_drives, list_replaced, list_trash,
+    old_copies, overview, remove_drive, remove_duplicates, resolve_two_versions, restore_replaced,
+    restore_trashed, DeviceKind, DeviceSummary, Drive, KeepVersion, Overview, TrashedFile,
+    TwoVersions, VersionFile,
 };
 pub use model::{FileEntry, Manifest};
 pub use network::{PeerClientConfig, PeerError, PeerResult, PeerServer, PeerServerConfig};

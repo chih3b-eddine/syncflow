@@ -42,6 +42,8 @@ enum Sheet: Equatable {
     case deletedPreview(TrashedFile, [TrashedFile], replaced: Bool)
     case filter
     case sort
+    /// Asks before a limit deletes `frees` bytes of old copies.
+    case limitCopies(UInt64?, frees: UInt64)
     case checked(AvailableUpdate?, failed: Bool)
 }
 
@@ -95,6 +97,8 @@ final class AppModel: ObservableObject {
     @Published var sheet: Sheet?
     @Published var message = ""
     @Published private(set) var overview: Overview?
+    /// Space taken by deleted and replaced files.
+    @Published private(set) var copies: OldCopies?
     /// Ids of devices that answered, and drives that are plugged in.
     @Published private(set) var connected: Set<String> = []
     @Published private(set) var running: RunState?
@@ -293,6 +297,8 @@ final class AppModel: ObservableObject {
                     try folderOverview(root: root, stateDir: state, ignored: ignoring)
                 }
                 if seen != overview { overview = seen }
+                let kept = try? await background { try oldCopies(root: root, stateDir: state) }
+                if kept != copies { copies = kept }
                 syncWhenQuiet()
                 if probe { checkConnections(seen.devices) }
             } catch {
@@ -674,6 +680,36 @@ final class AppModel: ObservableObject {
             self.message = "Restored \(file.path)."
             self.showDeleted(replaced: replaced)
         }
+    }
+
+    var hasDrives: Bool { overview?.devices.contains { $0.kind == .drive } ?? false }
+
+    /// Limits the space of old copies, asking first if that deletes some.
+    func chooseLimit(_ limit: UInt64?) {
+        let current = copies?.limit
+        guard limit != current else { return }
+        let lower = (limit ?? .max) < (current ?? .max)
+        let (root, state) = (folder, stateDirectory)
+        Task {
+            do {
+                let frees = try await background {
+                    try limitWouldFree(root: root, stateDir: state, limit: limit)
+                }
+                if frees > 0 || (lower && hasDrives) {
+                    sheet = .limitCopies(limit, frees: frees)
+                } else {
+                    applyLimit(limit)
+                }
+            } catch {
+                message = describe(error)
+            }
+        }
+    }
+
+    func applyLimit(_ limit: UInt64?) {
+        close()
+        let (root, state) = (folder, stateDirectory)
+        perform { try limitOldCopies(root: root, stateDir: state, limit: limit) }
     }
 
     /// Settles a file with two versions; the other devices follow at the next sync.
