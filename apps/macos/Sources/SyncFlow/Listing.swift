@@ -122,6 +122,22 @@ func extensions(_ files: [OverviewFile]) -> [String] {
         .map(\.name)
 }
 
+// MARK: Conflicts
+
+/// Which version kept its name, and what the other one is called now.
+func conflictMessage(_ conflicts: [ConflictCopy], here: String, there: String) -> String {
+    func fileName(_ path: String) -> String { String(path.split(separator: "/").last ?? "") }
+    guard let first = conflicts.first else { return "" }
+    let name = fileName(first.path)
+    if conflicts.count > 1 {
+        return "\(conflicts.count) files changed on both sides, such as \(name). Both versions "
+            + "were kept: the older one has “syncflow-conflict” in its name."
+    }
+    let mine = first.keptFrom == .thisDevice
+    return "\(name) changed on both sides. It is now the version from \(mine ? here : there); "
+        + "the one from \(mine ? there : here) is \(fileName(first.copy))."
+}
+
 // MARK: Duplicates
 
 /// Which copy of each file to keep when choosing for all groups at once.

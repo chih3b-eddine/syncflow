@@ -117,6 +117,9 @@ private struct SheetContent: View {
             choice("Type a code", "Shown by SyncFlow on the other device") {
                 model.sheet = .typeCode
             }
+            if !model.usbPhones {
+                Note("For a phone on a USB cable, first turn on “Phones over USB” in Settings.")
+            }
         case let .showCode(link, address, code):
             codeView(link: link, address: address, code: code)
         case .typeCode:

@@ -27,6 +27,12 @@ fun SettingsScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
     GlassCard(1) {
         Heading("Syncing")
         Toggle("Reachable while open", "Other devices can start a sync", model.reachable, model::updateReachable)
+        if (model.reachable) {
+            Toggle(
+                "Reachable in the background", "Also while hidden; shows a notification",
+                model.stayReachable, model::updateStayReachable,
+            )
+        }
         Toggle("Wi-Fi only", "Never use mobile data", model.wifiOnly, model::updateWifiOnly)
         Toggle("Daily SSD sync", "While charging, if plugged in", model.dailyDriveSync, model::updateDaily)
         Toggle("Check for updates", "Once a day", model.checkUpdates, model::updateCheckUpdates)

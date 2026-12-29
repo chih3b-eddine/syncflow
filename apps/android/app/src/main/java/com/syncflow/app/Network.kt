@@ -30,8 +30,8 @@ fun localAddress(): String? =
         .firstOrNull { it.isSiteLocalAddress }
         ?.hostAddress
 
-/** Answers paired devices and discovery while the app is open. */
-class PhoneServer(context: Context) {
+/** Answers paired devices and discovery. One per app, shared with [ReachableService]. */
+class PhoneServer private constructor(context: Context) {
     private val lock = context.applicationContext
         .getSystemService(WifiManager::class.java)
         .createMulticastLock("syncflow")
@@ -50,6 +50,9 @@ class PhoneServer(context: Context) {
 
     val running get() = server != null
 
+    /** Whether another device is syncing with this phone right now. */
+    val syncing get() = server?.isSyncing() == true
+
     /** While a code is set, a device presenting it may pair. */
     fun offerPairing(code: String?) {
         server?.setPairingCode(code)
@@ -63,5 +66,13 @@ class PhoneServer(context: Context) {
         discovery?.close()
         discovery = null
         if (lock.isHeld) lock.release()
+    }
+
+    companion object {
+        private var shared: PhoneServer? = null
+
+        @Synchronized
+        fun of(context: Context): PhoneServer =
+            shared ?: PhoneServer(context.applicationContext).also { shared = it }
     }
 }

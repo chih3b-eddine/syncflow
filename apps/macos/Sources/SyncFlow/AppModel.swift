@@ -145,6 +145,7 @@ final class AppModel: ObservableObject {
     private var discovery: DiscoveryResponderHandle?
     private var cancel: SyncCancelHandle?
     private var timer: Timer?
+    private var watcher: FolderWatcher?
     private var checking = false
     private var ticks = 0
 
@@ -174,7 +175,8 @@ final class AppModel: ObservableObject {
         }
         restartServer()
         refresh()
-        timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
+        watchFolder()
+        timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
         // Catch up at once when the window comes back to the front.
@@ -185,6 +187,16 @@ final class AppModel: ObservableObject {
         }
         cableTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.checkCable() }
+        }
+    }
+
+    /// Shows changes to the folder as they happen.
+    private func watchFolder() {
+        watcher = FolderWatcher(path: folder) { [weak self] in
+            Task { @MainActor in
+                guard let self, NSApp.isActive, self.running == nil else { return }
+                self.refresh(probe: false)
+            }
         }
     }
 
@@ -203,11 +215,10 @@ final class AppModel: ObservableObject {
 
     private func tick() {
         ticks += 1
-        // Nothing is shown while another app is in front. Asking every device
-        // whether it answers is the costly part, so it is done once a minute.
-        if NSApp.isActive { refresh(probe: ticks % 4 == 0) }
+        // Nothing is shown while another app is in front.
+        if NSApp.isActive { refresh() }
         // Every half hour, sync plugged-in drives that are a day behind.
-        if dailyDriveSync && ticks % 120 == 1 { syncStaleDrives() }
+        if dailyDriveSync && ticks % 30 == 1 { syncStaleDrives() }
     }
 
     private func syncStaleDrives() {
@@ -378,8 +389,7 @@ final class AppModel: ObservableObject {
         if let failure = report.failed.first {
             message = "\(count(report.failed.count, "file")) could not be synced: \(failure.error)"
         } else if !report.conflicts.isEmpty {
-            message = "\(count(report.conflicts.count, "file")) changed on both sides; "
-                + "both versions were kept."
+            message = conflictMessage(report.conflictCopies, here: "this Mac", there: device.name)
         } else if report.cancelled {
             message = "Sync stopped."
         }
@@ -549,6 +559,7 @@ final class AppModel: ObservableObject {
         overview = nil
         fileView = FileView(sort: fileView.sort)
         restartServer()
+        watchFolder()
         refresh()
     }
 

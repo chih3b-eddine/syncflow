@@ -6,7 +6,7 @@ struct Preferences {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        defaults.register(defaults: ["usbPhones": true, "reachable": true, "vibrate": true,
+        defaults.register(defaults: ["reachable": true, "vibrate": true,
                                      "theme": ThemeChoice.system.rawValue])
     }
 
