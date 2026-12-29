@@ -13,4 +13,6 @@
     <issue id="UseTomlInstead" severity="ignore" />
     <!-- Phones only. -->
     <issue id="ChromeOsAbiSupport" severity="ignore" />
+    <!-- Wrong here: it misses "value = ..." in Preview.kt. Try again after updating Compose. -->
+    <issue id="ProduceStateDoesNotAssignValue" severity="ignore" />
 </lint>
