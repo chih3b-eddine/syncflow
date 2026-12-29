@@ -594,7 +594,7 @@ RustBuffer uniffi_sync_engine_fn_func_render_pairing_qr(RustBuffer text, RustCal
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_SAVE_PEER_CREDENTIALS
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_SAVE_PEER_CREDENTIALS
-RustBuffer uniffi_sync_engine_fn_func_save_peer_credentials(RustBuffer state_dir, RustBuffer host, uint16_t port, RustBuffer device_id, RustBuffer token, RustBuffer server_name, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_sync_engine_fn_func_save_peer_credentials(RustBuffer state_dir, RustBuffer host, uint16_t port, RustBuffer device_id, RustBuffer token, RustBuffer server_name, RustBuffer fingerprint, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_START_DISCOVERY_RESPONDER
@@ -620,6 +620,11 @@ RustBuffer uniffi_sync_engine_fn_func_add_sync_drive(RustBuffer state_dir, RustB
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_DEVICE_NODE_ID
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_DEVICE_NODE_ID
 RustBuffer uniffi_sync_engine_fn_func_device_node_id(RustBuffer state_dir, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_DEVICE_TLS_FILES
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_DEVICE_TLS_FILES
+RustBuffer uniffi_sync_engine_fn_func_device_tls_files(RustBuffer state_dir, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_FOLDER_OVERVIEW
@@ -1021,6 +1026,12 @@ uint16_t uniffi_sync_engine_checksum_func_add_sync_drive(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_DEVICE_NODE_ID
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_DEVICE_NODE_ID
 uint16_t uniffi_sync_engine_checksum_func_device_node_id(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_DEVICE_TLS_FILES
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_DEVICE_TLS_FILES
+uint16_t uniffi_sync_engine_checksum_func_device_tls_files(void
     
 );
 #endif

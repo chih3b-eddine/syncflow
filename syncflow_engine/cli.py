@@ -94,15 +94,15 @@ def _mode_cli_name(mode) -> str:
     }.get(mode.name, mode.name.lower().replace("_", "-"))
 
 
-def _tls(module, cert=None, key=None, cafile=None, insecure=False):
-    """PeerTlsFiles when any TLS option was given, else None (plaintext)."""
-    if not (cert or key or cafile or insecure):
-        return None
+def _tls(module, cert=None, key=None, cafile=None, insecure=False,
+         fingerprint=None):
+    """PeerTlsFiles from the TLS options."""
     return module.PeerTlsFiles(
         cert_file=_path(cert) if cert else None,
         key_file=_path(key) if key else None,
         ca_file=_path(cafile) if cafile else None,
         insecure=insecure,
+        fingerprint=fingerprint,
     )
 
 
@@ -118,19 +118,24 @@ def _lan_address(bind_host: str) -> str:
             return "127.0.0.1"
 
 
-def _pairing_link(host: str, port: int, code: str) -> str:
-    return "syncflow://pair?" + urlencode(
-        {"host": host, "port": port, "code": code})
+def _pairing_link(host: str, port: int, code: str,
+                  fingerprint: Optional[str]) -> str:
+    query = {"host": host, "port": port, "code": code}
+    if fingerprint:
+        query["fp"] = fingerprint
+    return "syncflow://pair?" + urlencode(query)
 
 
 def _apply_pairing_link(args: argparse.Namespace) -> None:
     """Accept either `pair HOST PORT CODE` or `pair syncflow://pair?...`."""
+    args.fingerprint = None
     if args.host.startswith("syncflow://"):
         query = parse_qs(urlsplit(args.host).query)
         try:
             args.host = query["host"][0]
             args.port = _port(query["port"][0])
             args.code = query["code"][0]
+            args.fingerprint = query.get("fp", [None])[0]
         except (KeyError, argparse.ArgumentTypeError) as exc:
             raise ValueError("invalid pairing link") from exc
     elif args.port is None or args.code is None:
@@ -599,10 +604,20 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     state_dir = _state_dir(engine, args)
     name = _device_name(args.name)
     pairing_code = module.generate_pairing_code() if args.pair else None
+    fingerprint = None
+    if args.plaintext:
+        if args.cert or args.key:
+            raise ValueError("--plaintext cannot be used with --cert/--key")
+        tls = None
+    elif args.cert or args.key:
+        tls = _tls(module, cert=args.cert, key=args.key)
+    else:
+        # This device's own certificate, created on first use.
+        tls = module.device_tls_files(state_dir)
+        fingerprint = module.pairing_fingerprint(state_dir)
     server = module.start_peer_server(
         _path(args.path), state_dir, args.host, args.port,
-        name, pairing_code,
-        _tls(module, cert=args.cert, key=args.key),
+        name, pairing_code, tls,
     )
     try:
         responder = module.start_discovery_responder(
@@ -618,12 +633,14 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     except (ValueError, OSError):
         pass  # not the main thread (embedded/test caller)
     print(f"Serving {args.path} as '{name}' on {args.host}:{server.port()}"
+          f"{' WITHOUT ENCRYPTION' if tls is None else ''}"
           ". Ctrl-C to stop.", flush=True)
     if pairing_code:
         print(f"Pairing code: {pairing_code}  "
-              "(enter it on the other device; shown only here)", flush=True)
+              "(enter it on the other device within 10 minutes; "
+              "works once)", flush=True)
         link = _pairing_link(
-            _lan_address(args.host), server.port(), pairing_code)
+            _lan_address(args.host), server.port(), pairing_code, fingerprint)
         print(f"Pairing link: {link}", flush=True)
         if args.qr:
             print(module.render_pairing_qr(link), flush=True)
@@ -638,13 +655,26 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     return 0
 
 
-def _peer_connection(module, args):
+def _peer_connection(module, args, fingerprint=None, pairing=False):
+    if args.plaintext:
+        tls = None
+    elif args.cafile:
+        tls = _tls(module, cafile=args.cafile)
+    elif fingerprint:
+        tls = _tls(module, fingerprint=fingerprint)
+    elif pairing or args.insecure:
+        # While pairing, the code itself proves the certificate.
+        tls = _tls(module, insecure=True)
+    else:
+        raise ValueError(
+            "this peer was paired without encryption; pair again, "
+            "or pass --plaintext")
     return module.PeerConnectionConfig(
         host=args.host,
         port=args.port,
         device_name=_device_name(args.name),
         platform="unknown",
-        tls=_tls(module, cafile=args.cafile, insecure=args.insecure),
+        tls=tls,
     )
 
 
@@ -652,10 +682,12 @@ def _cmd_pair(args: argparse.Namespace) -> int:
     _apply_pairing_link(args)
     module, engine = _load()
     state_dir = _state_dir(engine, args)
-    paired = module.pair_with_peer(_peer_connection(module, args), args.code)
+    paired = module.pair_with_peer(
+        _peer_connection(module, args, args.fingerprint, pairing=True),
+        args.code)
     path = module.save_peer_credentials(
         state_dir, args.host, args.port, paired.device_id, paired.token,
-        paired.server_name or "",
+        paired.server_name or "", paired.server_fingerprint,
     )
     print(f"Paired with '{paired.server_name}' "
           f"({args.host}:{args.port}); credentials saved to {path} (0600).")
@@ -666,15 +698,15 @@ def _cmd_peer_sync(args: argparse.Namespace) -> int:
     module, engine = _load()
     state_dir = _state_dir(engine, args)
     device_id, token = args.device_id, args.token
+    saved = module.load_peer_credentials(state_dir, args.host, args.port)
     if not device_id or not token:
-        saved = module.load_peer_credentials(state_dir, args.host, args.port)
         if saved is None:
             print("No saved pairing for this peer; run `pair` first or pass "
                   "--device-id/--token.", file=sys.stderr)
             return 2
         device_id, token = saved.device_id, saved.token
     report = module.sync_with_peer(
-        _peer_connection(module, args),
+        _peer_connection(module, args, saved.fingerprint if saved else None),
         _path(args.source),
         _mode(module, args.mode),
         device_id,
@@ -698,8 +730,7 @@ def _cmd_encryption_status(args: argparse.Namespace) -> int:
     status = {
         "at_rest": "not implemented",
         "provider": "none (plaintext)",
-        "in_transit": "optional TLS (--cert/--key, --cafile); "
-                      "plaintext unless requested",
+        "in_transit": "TLS 1.3, unless --plaintext is given",
     }
     for key, value in status.items():
         print(f"{key}: {value}")
@@ -952,9 +983,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--qr", action="store_true",
                    help="with --pair, also show the pairing link as a QR code")
     p.add_argument("--cert",
-                   help="PEM certificate; enables TLS (needs --key)")
+                   help="PEM certificate to use instead of this device's own "
+                        "(needs --key)")
     p.add_argument("--key",
                    help="PEM private key for --cert")
+    p.add_argument("--plaintext", action="store_true",
+                   help="do not encrypt (trusted networks only)")
     p.set_defaults(func=_cmd_serve)
 
     for name, func, help_text in (
@@ -976,9 +1010,11 @@ def build_parser() -> argparse.ArgumentParser:
             p.add_argument("--exclude", action="append", metavar="GLOB")
         p.add_argument("--name", help="this device's name")
         p.add_argument("--cafile",
-                   help="server certificate or CA to trust; enables TLS")
+                       help="server certificate or CA to trust")
         p.add_argument("--insecure", action="store_true",
                        help="TLS without verifying the server (testing only)")
+        p.add_argument("--plaintext", action="store_true",
+                       help="do not encrypt (trusted networks only)")
         p.set_defaults(func=func)
 
     p = sub.add_parser("encryption-status",

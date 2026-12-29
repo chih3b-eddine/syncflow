@@ -145,8 +145,7 @@ fn pairing_wrong_code_rejected_right_code_issues_token() {
     let stored = fs::read_to_string(fixture.state_dir.join("devices.json")).unwrap();
     assert!(!stored.contains(&paired.token));
 
-    // Withdrawing the pairing code stops new pairings.
-    fixture.server.set_pairing_code(None);
+    // A code pairs one device only.
     let err = fixture.client.pair("123456").unwrap_err();
     assert!(matches!(err, PeerError::Pairing(_)), "{err}");
     assert!(err.to_string().contains("pairing not offered"), "{err}");

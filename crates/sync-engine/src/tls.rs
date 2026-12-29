@@ -60,8 +60,11 @@ pub fn device_identity(state_dir: &Path) -> PeerResult<PeerTlsConfig> {
 /// The fingerprint partners pin, as carried in the pairing QR code.
 pub fn device_fingerprint(state_dir: &Path) -> PeerResult<String> {
     let identity = device_identity(state_dir)?;
-    let cert_file = identity.cert_file.unwrap_or_default();
-    Ok(hash_bytes(certificates(&cert_file)?[0].as_ref()))
+    certificate_fingerprint(&identity.cert_file.unwrap_or_default())
+}
+
+pub(crate) fn certificate_fingerprint(cert_file: &Path) -> PeerResult<String> {
+    Ok(hash_bytes(certificates(cert_file)?[0].as_ref()))
 }
 
 fn certificates(path: &Path) -> PeerResult<Vec<CertificateDer<'static>>> {

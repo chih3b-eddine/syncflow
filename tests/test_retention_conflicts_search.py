@@ -199,7 +199,7 @@ class SearchStorageEncryptionTests(CliTestCase):
         out = self.assert_cli_ok("encryption-status")
         self.assertIn("at_rest: not implemented", out)
         self.assertIn("provider: none (plaintext)", out)
-        self.assertIn("in_transit: optional TLS", out)
+        self.assertIn("in_transit: TLS 1.3", out)
 
 
 if __name__ == "__main__":

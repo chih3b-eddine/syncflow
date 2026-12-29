@@ -16,6 +16,7 @@ pub mod lease;
 pub mod library;
 pub mod model;
 pub mod network;
+mod pake;
 pub mod plan;
 pub mod queue;
 pub mod recovery;
@@ -61,11 +62,11 @@ pub use model::{
 };
 pub use network::{
     default_state_dir, discover_peers, generate_pairing_code, load_peer_credentials,
-    pairing_codes_match, save_peer_credentials, Device, DeviceRegistry, DiscoveredPeer,
-    DiscoveryResponder, PairingResult, PeerActionResult, PeerClient, PeerClientConfig,
-    PeerCredentials, PeerError, PeerEvent, PeerResult, PeerServer, PeerServerConfig,
-    PeerSyncReport, PeerTlsConfig, ProgressCallback, DEFAULT_DISCOVERY_PORT, DEFAULT_PEER_PORT,
-    NETWORK_CHUNK_SIZE, PROTOCOL_VERSION, TRUST_PENDING, TRUST_REVOKED, TRUST_TRUSTED,
+    save_peer_credentials, Device, DeviceRegistry, DiscoveredPeer, DiscoveryResponder,
+    PairingResult, PeerActionResult, PeerClient, PeerClientConfig, PeerCredentials, PeerError,
+    PeerEvent, PeerResult, PeerServer, PeerServerConfig, PeerSyncReport, PeerTlsConfig,
+    ProgressCallback, DEFAULT_DISCOVERY_PORT, DEFAULT_PEER_PORT, NETWORK_CHUNK_SIZE,
+    PROTOCOL_VERSION, TRUST_PENDING, TRUST_REVOKED, TRUST_TRUSTED,
 };
 pub use plan::build_plan;
 pub use plan::detect_renames;

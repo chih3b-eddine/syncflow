@@ -33,13 +33,20 @@ class PeerSyncTests(CliTestCase):
         self.pairing_code = bindings.generate_pairing_code()
         self.server = bindings.start_peer_server(
             str(self.server_dir), str(self.server_state),
-            "127.0.0.1", 0, "Test Mac", self.pairing_code, None)
+            "127.0.0.1", 0, "Test Mac", self.pairing_code,
+            bindings.device_tls_files(str(self.server_state)))
         self.addCleanup(self.server.stop)
         self.port = str(self.server.port())
 
     def test_pair_with_link(self):
-        link = ("syncflow://pair?host=127.0.0.1&port=%s&code=%s"
-                % (self.port, self.pairing_code))
+        fingerprint = self.bindings.pairing_fingerprint(str(self.server_state))
+        link = "syncflow://pair?host=127.0.0.1&port=%s&code=%s&fp=" % (
+            self.port, self.pairing_code)
+        # Another device's certificate is refused before the code is tried.
+        code, _out, _err = self.cli(
+            "--state-dir", str(self.client_state), "pair", link + "0" * 64)
+        self.assertEqual(code, 2)
+        link += fingerprint
         code, out, err = self.cli(
             "--state-dir", str(self.client_state), "pair", link)
         self.assertEqual(code, 0, err)
@@ -58,6 +65,18 @@ class PeerSyncTests(CliTestCase):
             "--state-dir", str(self.client_state),
             "peer-sync", str(self.client_dir), "127.0.0.1", self.port,
             *extra)
+
+    def test_credentials_without_encryption_are_not_used_silently(self):
+        self.pair_ok()
+        peers_file = self.client_state / "peers.json"
+        peers = json.loads(peers_file.read_text())
+        for entry in peers.values():
+            self.assertEqual(len(entry["fingerprint"]), 64)
+            entry["fingerprint"] = None
+        peers_file.write_text(json.dumps(peers))
+        code, _out, err = self.peer_sync()
+        self.assertEqual(code, 2)
+        self.assertIn("pair again", err)
 
     def pair_ok(self):
         code, out, err = self.pair()
@@ -105,7 +124,8 @@ class PeerSyncTests(CliTestCase):
     def test_unauthenticated_and_revoked_rejected(self):
         write(self.client_dir, "a.txt", b"alpha")
         code, _out, err = self.peer_sync(
-            "--device-id", "nonexistent", "--token", "wrong-token")
+            "--device-id", "nonexistent", "--token", "wrong-token",
+            "--insecure")
         self.assertEqual(code, 2)
         self.assertIn("authentication", err)
         self.assertFalse((self.server_dir / "a.txt").exists())
