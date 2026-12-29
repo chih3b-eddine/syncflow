@@ -1,4 +1,4 @@
-//! Prunes old copies in `versions/` and `trash/`, only when asked.
+//! Prunes old copies in `versions/` and `trash/`: after 30 days in the apps, when asked on the command line.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;

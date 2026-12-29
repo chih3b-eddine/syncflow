@@ -388,12 +388,33 @@ mod tests {
         port
     }
 
-    /// Two linked ends, and what to shut down to pull the cable out.
-    fn cable(left_server: u16, right_server: u16) -> (Arc<Link>, Arc<Link>, [UnixStream; 2]) {
+    /// Reads that look again now and then, as the real ones do (`usb_host::Reading`).
+    /// macOS sometimes leaves a read asleep when its socket pair is shut down.
+    struct Reading(UnixStream);
+
+    impl Read for Reading {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            loop {
+                match self.0.read(buffer) {
+                    Err(err) if err.kind() == io::ErrorKind::WouldBlock => {}
+                    other => return other,
+                }
+            }
+        }
+    }
+
+    fn reading(socket: &UnixStream) -> Reading {
+        let socket = socket.try_clone().unwrap();
+        let often = Some(Duration::from_millis(100));
+        socket.set_read_timeout(often).unwrap();
+        Reading(socket)
+    }
+
+    fn cable(left_server: u16, right_server: u16) -> (Arc<Link>, Arc<Link>, UnixStream) {
         let (a, b) = UnixStream::pair().unwrap();
-        let cut = [a.try_clone().unwrap(), b.try_clone().unwrap()];
-        let left = Link::start(a.try_clone().unwrap(), a, left_server, 1).unwrap();
-        let right = Link::start(b.try_clone().unwrap(), b, right_server, 2).unwrap();
+        let cut = a.try_clone().unwrap();
+        let left = Link::start(reading(&a), a, left_server, 1).unwrap();
+        let right = Link::start(reading(&b), b, right_server, 2).unwrap();
         wait_for(|| left.is_connected() && right.is_connected());
         (left, right, cut)
     }
@@ -436,11 +457,7 @@ mod tests {
         let (left, right, cut) = cable(echo(), unused);
         let mut socket = TcpStream::connect((Ipv4Addr::LOCALHOST, left.port())).unwrap();
         assert_eq!(socket.read(&mut [0; 1]).unwrap_or(0), 0);
-        // Each device loses the cable by itself; macOS does not always tell
-        // one end of a socket pair that the other was shut down.
-        for end in &cut {
-            let _ = end.shutdown(Shutdown::Both);
-        }
+        cut.shutdown(Shutdown::Both).unwrap();
         wait_for(|| !left.is_open() && !right.is_open());
     }
 }

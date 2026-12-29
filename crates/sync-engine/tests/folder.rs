@@ -660,3 +660,26 @@ fn a_conflict_says_where_each_version_went() {
     assert_eq!(a.read("notes.txt"), "from b");
     assert_eq!(a.read(&conflict.copy), "from a");
 }
+
+#[test]
+fn a_sync_removes_copies_kept_for_over_a_month() {
+    let (a, b) = (Device::new(), Device::new());
+    for side in [&a, &b] {
+        side.write(".syncflow/trash/20200101T000000.000Z/old.txt", "old");
+        side.write(".syncflow/versions/20200101T000000.000Z/old.txt", "old");
+    }
+    a.write("notes.txt", "one");
+    sync(&a, &b);
+    // Replaced now, so kept, however old the file itself is.
+    a.write("notes.txt", "two");
+    sync(&a, &b);
+
+    for side in [&a, &b] {
+        assert!(!side.exists(".syncflow/trash/20200101T000000.000Z"));
+        assert!(!side.exists(".syncflow/versions/20200101T000000.000Z"));
+    }
+    let versions: Vec<_> = fs::read_dir(b.root.join(".syncflow/versions"))
+        .unwrap()
+        .collect();
+    assert_eq!(versions.len(), 1);
+}
