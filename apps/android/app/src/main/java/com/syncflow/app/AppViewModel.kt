@@ -53,16 +53,18 @@ sealed interface Sheet {
 
     data class Approve(val outcome: Outcome) : Sheet
 
-    /** Deleted files, or with [replaced] earlier versions of files. */
-    data class Deleted(val files: List<TrashedFile>, val replaced: Boolean = false) : Sheet
+    /** Deleted files, or with [replaced] earlier versions of files; [restored] was just put back. */
+    data class Deleted(val files: List<TrashedFile>, val replaced: Boolean, val restored: String = "") : Sheet
 
     /** Files with two versions; read from the overview, so it follows each choice. */
     data object Conflicts : Sheet
 
     data class Failed(val files: List<FailedFile>) : Sheet
 
-    /** How a sync the user started went. */
-    data class Finished(val name: String, val text: String, val failed: Boolean, val conflicts: Boolean) : Sheet
+    /** Something to tell; with [conflicts], files wait for a choice between two versions. */
+    data class Notice(val title: String, val text: String, val conflicts: Boolean = false) : Sheet
+
+    data object Pairing : Sheet
 
     /** Asks before the settings go back to their defaults. */
     data object Reset : Sheet
@@ -101,7 +103,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var sheet by mutableStateOf<Sheet?>(null)
         private set
-    var message by mutableStateOf("")
     var overview by mutableStateOf<Overview?>(null)
         private set
 
@@ -151,6 +152,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     val version: String =
         app.packageManager.getPackageInfo(app.packageName, 0).versionName.orEmpty()
+
+    /** Popups that came while another was open. */
+    private val waiting = ArrayDeque<Sheet>()
+
+    /** The last notice for each problem that is found again and again, such as a missing folder. */
+    private val told = mutableMapOf<String, Sheet>()
 
     private var visible = false
 
@@ -227,7 +234,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         server.stop()
         if (!visible || !reachable) return
         runCatching { server.start(folder, stateDir, deviceName) }
-            .onFailure { message = "Other devices cannot reach this phone. ${explain(it)}" }
+            .onFailure { tellOnce("server", "Not reachable", "Other devices cannot reach this phone. ${explain(it)}") }
+            .onSuccess { told -= "server" }
     }
 
     /** Runs a blocking engine call off the main thread. */
@@ -235,7 +243,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching { withContext(Dispatchers.IO) { block() } }
                 .onSuccess { then() }
-                .onFailure { message = explain(it) }
+                .onFailure { tell("Something went wrong", explain(it)) }
         }
     }
 
@@ -243,7 +251,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val seen = runCatching {
                 withContext(Dispatchers.IO) { look() }
-            }.onFailure { message = explain(it) }.getOrNull() ?: return@launch
+            }.onFailure { tellOnce("folder", "Cannot read the sync folder", explain(it)) }
+                .getOrNull() ?: return@launch
+            told -= "folder"
             overview = seen
             copies = withContext(Dispatchers.IO) {
                 runCatching { oldCopies(folder, stateDir) }.getOrNull()
@@ -291,8 +301,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun show(next: Screen) {
-        // A message belongs to the screen it appeared on.
-        if (next != screen) message = ""
         screen = next
     }
 
@@ -323,17 +331,41 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         sheet = next
     }
 
-    fun close() = open(null)
+    /** Closes the popup, or shows the next one waiting. */
+    fun close() = open(waiting.removeFirstOrNull())
+
+    /** Answers something the user did, in place of the popup they did it in. */
+    private fun tell(title: String, text: String) {
+        val notice = Sheet.Notice(title, text)
+        when (sheet) {
+            is Sheet.Notice, is Sheet.Approve, is Sheet.Failed, is Sheet.ShowCode -> showLater(notice)
+            else -> open(notice)
+        }
+    }
+
+    /** Shows what nobody is waiting for, once no other popup is open. */
+    private fun showLater(next: Sheet) {
+        if (sheet == null) {
+            open(next)
+        } else if (next != sheet && next !in waiting) {
+            waiting += next
+        }
+    }
+
+    /** Says it again only when it changed, or went away in between. */
+    private fun tellOnce(problem: String, title: String, text: String) {
+        val notice = Sheet.Notice(title, text)
+        if (told.put(problem, notice) != notice) showLater(notice)
+    }
 
     // Syncing
 
     fun sync(device: DeviceSummary, decisions: Map<String, Decision> = emptyMap()) {
         val isDrive = device.kind == DeviceKind.DRIVE
         if (!isDrive && wifiOnly && device.id !in onUsb && !onWifi(getApplication())) {
-            message = "Waiting for Wi-Fi. You can change this in Settings."
+            tell("Waiting for Wi-Fi", "To sync without it, turn off “Wi-Fi only” in Settings.")
             return
         }
-        message = ""
         setPaused(device.id, false)
         SyncWorker.enqueue(getApplication(), SyncRequest(device.id, device.name, isDrive, decisions))
     }
@@ -355,37 +387,40 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val failed = report?.failed.orEmpty()
         when {
             // An automatic sync tries again by itself.
-            report == null -> if (!outcome.auto) tell(outcome, outcome.error.orEmpty(), failed = true)
+            report == null -> if (!outcome.auto) {
+                showLater(Sheet.Notice("Could not sync", outcome.error.orEmpty()))
+            }
 
             // Nothing opens over what the user is doing unless they asked for this sync.
             pending.isNotEmpty() -> if (outcome.auto) {
-                message = "${count(pending.size, "deletion")} to review: press Sync on ${outcome.name}."
+                tellOnce(
+                    outcome.deviceId,
+                    "${count(pending.size, "deletion")} to review",
+                    "Press Sync on ${outcome.name} to look at them.",
+                )
             } else {
                 open(Sheet.Approve(outcome))
             }
 
             failed.isNotEmpty() -> if (outcome.auto) {
-                message = "${count(failed.size, "file")} could not be synced: ${failed.first().error}"
+                tellOnce(outcome.deviceId, "${count(failed.size, "file")} not synced", failed.first().error)
             } else {
                 open(Sheet.Failed(failed))
             }
 
             // A paused device says so on its card.
-            report.cancelled -> if (outcome.deviceId !in paused) message = "Sync stopped."
+            report.cancelled -> if (outcome.deviceId !in paused) {
+                showLater(Sheet.Notice("Sync stopped", "Press Sync on ${outcome.name} to go on."))
+            }
 
-            outcome.asked -> tell(outcome, syncSummary(report, "this phone", outcome.name), failed = false)
+            else -> {
+                told -= outcome.deviceId
+                val text = syncSummary(report, "this phone", outcome.name)
+                val conflicts = report.conflicts.isNotEmpty()
+                if (outcome.asked) showLater(Sheet.Notice("In sync with ${outcome.name}", text, conflicts))
+            }
         }
         refresh()
-    }
-
-    /** In a popup, unless another one is open or nobody asked. */
-    private fun tell(outcome: Outcome, text: String, failed: Boolean) {
-        if (outcome.asked && sheet == null) {
-            val conflicts = !outcome.report?.conflicts.isNullOrEmpty()
-            open(Sheet.Finished(outcome.name, text, failed, conflicts))
-        } else if (failed) {
-            message = text
-        }
     }
 
     fun confirmDeletions(outcome: Outcome, decisions: Map<String, Decision>) {
@@ -406,13 +441,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun showCode() {
         if (!server.running) {
-            message = "Turn on \"Reachable while open\" in Settings first."
+            tell("Cannot show a code", "Turn on “Reachable while open” in Settings first.")
             return
         }
         // With only a cable, the address is a placeholder: the cable is tried first.
         val address = localAddress() ?: "127.0.0.1".takeIf { isUsbConnected() }
         if (address == null) {
-            message = "Connect to Wi-Fi first."
+            tell("Cannot show a code", "Connect to Wi-Fi first.")
             return
         }
         val before = overview?.devices?.size ?: 0
@@ -440,7 +475,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (seen.devices.size > devicesBefore) {
                     overview = seen
                     close()
-                    message = "Paired."
+                    tell("Paired", "Press Sync on the new device to start.")
                     refresh()
                 }
             }
@@ -453,7 +488,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val host = uri.getQueryParameter("host")
         val code = uri.getQueryParameter("code")
         if (uri.scheme != "syncflow" || uri.host != "pair" || host == null || code == null) {
-            message = "That is not a SyncFlow pairing code."
+            tell("Not a SyncFlow code", "Scan the code SyncFlow shows on the other device.")
             return
         }
         val port = uri.getQueryParameter("port")?.toIntOrNull() ?: SERVER_PORT
@@ -461,8 +496,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun pair(address: String, port: Int, code: String, fingerprint: String?) {
-        close()
-        message = "Pairing…"
+        open(Sheet.Pairing)
         work({
             pairDevice(
                 connectionTo(address.trim(), port, deviceName),
@@ -472,7 +506,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 fingerprint,
             )
         }) {
-            message = "Paired."
+            tell("Paired", "Press Sync on the new device to start.")
             refresh()
         }
     }
@@ -486,7 +520,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         close()
         setPaused(device.id, false)
         work({ forgetDevice(stateDir, device.id) }) {
-            message = "Removed ${device.name}. No files were deleted."
+            tell("Removed ${device.name}", "No files were deleted.")
             refresh()
         }
     }
@@ -508,19 +542,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         var removed = 0uL
         work({ removed = removeDuplicateFiles(folder, stateDir, paths, others) }) {
             val noun = if (removed == 1uL) "copy" else "copies"
-            message = "Moved $removed $noun to the trash."
+            tell("Moved $removed $noun to the trash", "Restore them under Recently deleted in Settings.")
             refresh()
         }
     }
 
-    fun showDeleted() {
+    fun showDeleted(restored: String = "") {
         var files = emptyList<TrashedFile>()
-        work({ files = recentlyDeleted(folder, stateDir) }) { open(Sheet.Deleted(files)) }
+        work({ files = recentlyDeleted(folder, stateDir) }) { open(Sheet.Deleted(files, false, restored)) }
     }
 
-    fun showReplaced() {
+    fun showReplaced(restored: String = "") {
         var files = emptyList<TrashedFile>()
-        work({ files = replacedFiles(folder, stateDir) }) { open(Sheet.Deleted(files, replaced = true)) }
+        work({ files = replacedFiles(folder, stateDir) }) { open(Sheet.Deleted(files, true, restored)) }
     }
 
     fun restore(file: TrashedFile, replaced: Boolean) {
@@ -532,8 +566,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 restoreDeleted(folder, stateDir, file.id)
             }
         }) {
-            message = "Restored $path."
-            if (replaced) showReplaced() else showDeleted()
+            if (replaced) showReplaced(path) else showDeleted(path)
             refresh()
         }
     }

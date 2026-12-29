@@ -18,7 +18,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.delay
 
 /** Runs an action once file access is granted. */
 typealias Access = (() -> Unit) -> Unit
@@ -36,22 +35,10 @@ private val TABS = listOf(
 fun AppShell(model: AppViewModel, withAccess: Access) {
     val palette = LocalPalette.current
     BackHandler(enabled = model.screen != Screen.DEVICES) { model.show(Screen.DEVICES) }
-    // Messages do not linger.
-    LaunchedEffect(model.message) {
-        if (model.message.isNotEmpty()) {
-            delay(6_000)
-            model.message = ""
-        }
-    }
     CompositionLocalProvider(LocalBuzz provides model.vibrate) {
         Box(Modifier.fillMaxSize().background(palette.background)) {
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
                 Header(model, withAccess)
-                if (model.message.isNotEmpty()) {
-                    Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                        ItemRow(onClick = { model.message = "" }) { Note(model.message, color = palette.text) }
-                    }
-                }
                 AnimatedContent(
                     targetState = model.screen,
                     modifier = Modifier.weight(1f),
