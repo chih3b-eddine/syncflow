@@ -40,6 +40,10 @@ wait two minutes.
 **Settings to know**
 
 - **Reachable while open**: paired devices can start a sync with this one.
+- **Reachable in the background** (phone): the same while the app is hidden, with
+  a notification. Without it, only a sync already running is finished.
+- **Phones over USB** (Mac, off at first): sync over the cable. The Mac then
+  switches *any* Android phone you plug in, which stops file transfer and `adb`.
 - **Daily SSD sync**: on the phone while charging, on the Mac while SyncFlow runs.
 - **Ignored files**: patterns separated by commas, such as `*.tmp, cache/*`.
 
@@ -55,7 +59,7 @@ Files are encrypted while they travel between the apps, not where they are store
 - `versions/<time>/`: files before they were replaced
 - `trash/<time>/`: deleted files
 
-Opening **Recently deleted** removes copies older than 30 days, of both kinds.
+Copies older than 30 days, of both kinds, are removed after a sync.
 
 ## Replace a device
 
@@ -66,6 +70,16 @@ Opening **Recently deleted** removes copies older than 30 days, of both kinds.
   the new folder.
 
 If you are asked about deletions you did not make, choose **Keep**.
+
+## When something goes wrong
+
+| You see | Do |
+|---|---|
+| A device stays offline | Open SyncFlow on it, use the same Wi-Fi, and check **Reachable while open**. Guest networks often block devices from each other |
+| Wrong pairing code, or pairing not offered | Show a new code; each works once, for 10 minutes |
+| It no longer accepts this device | Remove it on both devices, then pair again |
+| The folder is in use | Another sync is running, or one crashed: wait two minutes |
+| A name cannot be stored | Rename the file without `< > : " \| ? * \` |
 
 ## Command line
 

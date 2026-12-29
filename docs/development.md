@@ -29,6 +29,38 @@ storage, or `~/.syncflow` for the command line.
 Devices use TCP port 49320 and UDP port 49321. A USB cable carries the same
 protocol through Android's accessory mode (`usb.rs`, `usb_host.rs`).
 
+### Files
+
+| In `.syncflow/` | Holds |
+|---|---|
+| `manifests/folder-cache.json` | Known hashes; safe to delete, costs a full read |
+| `staging/` | Unfinished copies (`.part`) and how far they got |
+| `versions/`, `trash/` | Replaced and deleted files, by time |
+
+| In the app's private storage | Holds |
+|---|---|
+| `node.json` | This device's id |
+| `links/<id>.json` | What both sides held after the last sync |
+| `partners.json`, `devices.json` | Paired devices: tokens to use, and hashes of tokens given out |
+| `drives.json`, `approved-deletions.json` | Drives; deletions approved but not yet done |
+| `tls/` | This device's certificate and key |
+
+### Protocol
+
+Each message is a 4-byte big-endian length and a JSON object with a `type`. File
+data follows its `chunk` message as raw bytes.
+
+1. `hello` / `hello_ack`: versions (`min_protocol` to `protocol`), names, ids.
+2. `auth` with a token, or pairing: `pair_start` and `pair_share` (SPAKE2), then
+   `pair` and `paired`, each with a proof of the shared key.
+3. `folder_open`: the other device lists its folder, sending `working` meanwhile,
+   and answers `folder_opened` with its files and its record of the last sync.
+4. `folder_get`, `folder_put`, `folder_remove`, `folder_rename`, one at a time.
+5. `folder_save` with the new record, then `folder_close`.
+
+A new message or field must not break the previous version; otherwise raise
+`PROTOCOL_VERSION`.
+
 ## Build
 
 Needs [Rust](https://rustup.rs). Run from the repository root.
@@ -47,21 +79,22 @@ sh scripts/build-macos-engine.sh      # again after changing the engine
 cd apps/macos && swift run SyncFlow
 ```
 
-**Android app** (Android 11+, arm64; needs the Android SDK and NDK, Gradle 8.9+
+**Android app** (Android 11+, arm64; needs the Android SDK and NDK, Java 17
 and `cargo-ndk`):
 
 ```sh
 rustup target add aarch64-linux-android
 (cd crates && cargo ndk -t arm64-v8a -o ../apps/android/app/src/main/jniLibs build --release -p sync-engine)
-(cd apps/android && gradle assembleDebug)
+(cd apps/android && ./gradlew assembleDebug)
 ```
 
 ## Test
 
 ```sh
-(cd crates && cargo fmt --all -- --check && cargo clippy --all-targets --all-features && cargo test --all)
+(cd crates && cargo fmt --all -- --check && cargo clippy --all-targets --all-features -- -D warnings && cargo test --all)
 python3 -m unittest discover -s tests
 (cd apps/macos && swift test)
+(cd apps/android && ./gradlew testDebugUnitTest)
 ```
 
 After changing the engine's interface (`ffi.rs`, `ffi_folder.rs` or any exported
