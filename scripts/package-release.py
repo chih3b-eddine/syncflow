@@ -9,6 +9,7 @@ import hashlib
 import io
 import os
 import platform
+import plistlib
 import shutil
 import subprocess
 import sys
@@ -243,7 +244,6 @@ def package_macos_app(out: Path, ver: str, arch: str) -> list[Path]:
         raise SystemExit("--only macos-app requires a macOS host")
     # The engine is linked statically, so the app is a single file.
     run(["sh", str(ROOT / "scripts" / "build-macos-engine.sh")])
-    # A bare executable: no .app bundle, signature or notarization yet.
     run(["swift", "build", "-c", "release", "--arch", arch],
         cwd=ROOT / "apps" / "macos")
     binary = (ROOT / "apps" / "macos" / ".build" / f"{arch}-apple-macosx"
@@ -258,22 +258,51 @@ def package_macos_app(out: Path, ver: str, arch: str) -> list[Path]:
 
     tarball = out / f"syncflow-v{ver}-macos-{arch}-unsigned.tar.gz"
     prefix = f"SyncFlow-{ver}-macos-{arch}-unsigned"
-    tar = _open_tar(tarball)
-    try:
-        _add_file(tar, binary, f"{prefix}/SyncFlow")
-        _add_tree(tar, ROOT / "VERSION", f"{prefix}/VERSION")
-        _add_bytes(tar, (
-            f"SyncFlow {ver} for macOS ({arch}) — UNSIGNED BUILD.\n\n"
-            "This is a bare SwiftPM-built executable with the Rust sync\n"
-            "engine statically linked. It is not code-signed\n"
-            "or notarized, so Gatekeeper will refuse to open it by default\n"
-            "(right-click > Open, or `xattr -d com.apple.quarantine`, at\n"
-            "your own risk). Signing + notarization are TODO pending Apple\n"
-            "Developer certificates.\n"
-        ).encode(), f"{prefix}/UNSIGNED-README.txt")
-    finally:
-        _close_tar(tar)
+    with tempfile.TemporaryDirectory() as tmp:
+        app = make_app_bundle(binary, ver, Path(tmp))
+        tar = _open_tar(tarball)
+        try:
+            _add_tree(tar, app, f"{prefix}/SyncFlow.app")
+            _add_bytes(tar, (
+                f"SyncFlow {ver} for macOS ({arch})\n\n"
+                "Move SyncFlow.app to Applications and open it. It is not signed\n"
+                "with an Apple certificate, so macOS blocks it the first time:\n"
+                "allow it in System Settings > Privacy & Security > Open Anyway.\n"
+            ).encode(), f"{prefix}/README.txt")
+        finally:
+            _close_tar(tar)
     return [tarball]
+
+
+def make_app_bundle(binary: Path, ver: str, folder: Path) -> Path:
+    """Wrap the executable as SyncFlow.app, signed for this Mac only (ad hoc)."""
+    app = folder / "SyncFlow.app"
+    contents = app / "Contents"
+    (contents / "MacOS").mkdir(parents=True)
+    (contents / "Resources").mkdir()
+    shutil.copyfile(binary, contents / "MacOS" / "SyncFlow")
+    (contents / "MacOS" / "SyncFlow").chmod(0o755)
+
+    with open(ROOT / "apps" / "macos" / "Info.plist", "rb") as handle:
+        info = plistlib.load(handle)
+    # Apple allows digits and dots only, so 1.2.0-rc.1 becomes 1.2.0.
+    info["CFBundleShortVersionString"] = info["CFBundleVersion"] = ver.split("-")[0]
+    with open(contents / "Info.plist", "wb") as handle:
+        plistlib.dump(info, handle)
+
+    logo = (ROOT / "apps" / "android" / "app" / "src" / "main" / "res"
+            / "drawable-nodpi" / "logo.png")
+    icons = folder / "SyncFlow.iconset"
+    icons.mkdir()
+    for size in (16, 32, 128, 256, 512):
+        for scale, suffix in ((1, ""), (2, "@2x")):
+            pixels = str(size * scale)
+            run(["sips", "-z", pixels, pixels, str(logo), "--out",
+                 str(icons / f"icon_{size}x{size}{suffix}.png")])
+    run(["iconutil", "-c", "icns", str(icons), "-o",
+         str(contents / "Resources" / "SyncFlow.icns")])
+    run(["codesign", "--force", "--sign", "-", str(app)])
+    return app
 
 
 # --- Checksums ---
