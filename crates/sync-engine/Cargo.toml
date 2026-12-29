@@ -25,6 +25,7 @@ required-features = ["bindgen"]
 # Regenerate the bindings whenever the uniffi version changes.
 [dependencies]
 blake3 = "1"
+libc = "0.2"
 mdns-sd = "0.13"
 rcgen = "0.13"
 qrcode = { version = "0.14", default-features = false }

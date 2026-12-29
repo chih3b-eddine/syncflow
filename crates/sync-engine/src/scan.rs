@@ -53,6 +53,9 @@ pub struct ScanCache {
     hash_algorithm: String,
     #[serde(default)]
     records: BTreeMap<String, CacheRecord>,
+    /// Whether the last scan found anything new, so the cache needs saving.
+    #[serde(skip)]
+    changed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -84,9 +87,14 @@ impl ScanCache {
             .unwrap_or_default()
     }
 
-    /// Persist the cache. Best-effort by design: callers may ignore errors.
+    /// Persist the cache if the last scan changed it. Best-effort by design:
+    /// callers may ignore errors.
     pub fn save(&self, path: &Path) -> Result<()> {
-        util::write_json_atomic(path, &serde_json::to_value(self)?)
+        if !self.changed && path.is_file() {
+            return Ok(());
+        }
+        // Read by programs only, so not indented: smaller and faster.
+        util::write_bytes_atomic(path, &serde_json::to_vec(self)?)
     }
 }
 
@@ -107,6 +115,7 @@ pub fn scan_directory_with_cache(root: &Path, cache: &mut ScanCache) -> Result<M
     };
     scan_into(root, "", true, &mut entries, Some(&mut run))?;
     let records = run.new;
+    cache.changed = cache.records != records || cache.hash_algorithm != HASH_ALGORITHM;
     cache.records = records;
     cache.hash_algorithm = HASH_ALGORITHM.to_string();
     let mut manifest = Manifest::new(util::path_string(root));

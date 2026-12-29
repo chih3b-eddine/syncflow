@@ -177,6 +177,12 @@ final class AppModel: ObservableObject {
         timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
+        // Catch up at once when the window comes back to the front.
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.refresh() }
+        }
         cableTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.checkCable() }
         }
@@ -196,8 +202,10 @@ final class AppModel: ObservableObject {
     }
 
     private func tick() {
-        refresh()
         ticks += 1
+        // Nothing is shown while another app is in front. Asking every device
+        // whether it answers is the costly part, so it is done once a minute.
+        if NSApp.isActive { refresh(probe: ticks % 4 == 0) }
         // Every half hour, sync plugged-in drives that are a day behind.
         if dailyDriveSync && ticks % 120 == 1 { syncStaleDrives() }
     }
@@ -241,13 +249,13 @@ final class AppModel: ObservableObject {
                              platform: "macos", tls: nil)
     }
 
-    func refresh() {
+    func refresh(probe: Bool = true) {
         let (root, state) = (folder, stateDirectory)
         Task {
             do {
                 let seen = try await background { try folderOverview(root: root, stateDir: state) }
                 if seen != overview { overview = seen }
-                checkConnections(seen.devices)
+                if probe { checkConnections(seen.devices) }
             } catch {
                 overview = nil
                 message = describe(error)
