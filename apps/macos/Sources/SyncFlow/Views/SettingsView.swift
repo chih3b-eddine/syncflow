@@ -74,6 +74,10 @@ struct SettingsView: View {
                     Note("v\(SyncFlowVersion.current)")
                 }
             }
+            ItemRow(action: { model.sheet = .reset }) {
+                Text("Reset settings to default")
+                Spacer()
+            }
             if let update = updates.availableUpdate {
                 Link("Get version \(update.version)", destination: update.releaseURL)
                     .foregroundColor(palette.accentText)

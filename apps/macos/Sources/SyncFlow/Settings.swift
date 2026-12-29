@@ -80,4 +80,12 @@ struct Preferences {
         get { defaults.string(forKey: "exclusions") ?? "" }
         nonmutating set { defaults.set(newValue, forKey: "exclusions") }
     }
+
+    /// Back to the defaults; the sync folder and paused devices are no settings.
+    func reset() {
+        for key in ["theme", "deviceName", "reachable", "usbPhones", "autoSync",
+                    "dailyDriveSync", "vibrate", "exclusions"] {
+            defaults.removeObject(forKey: key)
+        }
+    }
 }

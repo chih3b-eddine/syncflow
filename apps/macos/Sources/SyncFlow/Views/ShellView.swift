@@ -198,6 +198,8 @@ private struct Dock: View {
             .padding(.horizontal, edge)
         }
         .frame(height: 72)
+        // The bounce must not leave the dock.
+        .clipShape(RoundedRectangle(cornerRadius: 36, style: .continuous))
         .glass(36, fill: palette.sheet)
         .highPriorityGesture(DragGesture(minimumDistance: 6)
             .onChanged { value in

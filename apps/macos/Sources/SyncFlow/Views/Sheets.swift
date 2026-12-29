@@ -30,7 +30,10 @@ struct SheetHost: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-        .animation(Motion.spring(0.5), value: model.sheet)
+        // A sheet on its way out must not catch clicks meant for what is behind it.
+        .allowsHitTesting(model.sheet != nil)
+        .animation(model.sheet == nil ? .easeOut(duration: 0.2) : Motion.spring(0.5),
+                   value: model.sheet)
     }
 
     private func isPreview(_ sheet: Sheet) -> Bool {
@@ -53,6 +56,9 @@ struct SheetHost: View {
         case .deleted(_, let replaced): return replaced ? "Earlier versions" : "Recently deleted"
         case .conflicts: return "Choose a version"
         case .failed(let files): return "\(count(files.count, "file")) not synced"
+        case .finished(let result):
+            return result.failed ? "Could not sync" : "In sync with \(result.name)"
+        case .reset: return "Reset settings?"
         case .preview(let path, _): return (path as NSString).lastPathComponent
         case .deletedPreview(let file, _, _): return (file.path as NSString).lastPathComponent
         case .filter: return "Filter"
@@ -65,6 +71,7 @@ struct SheetHost: View {
 
 private struct SheetContent: View {
     @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var updates: UpdateChecker
     @Environment(\.palette) private var palette
     let sheet: Sheet
 
@@ -105,6 +112,20 @@ private struct SheetContent: View {
                         Spacer()
                     }
                 }
+            }
+        case .finished(let result):
+            Note(result.text)
+            if result.conflicts {
+                PillButton(title: "Choose a version", primary: false, wide: true) {
+                    model.sheet = .conflicts
+                }
+            }
+            PillButton(title: "OK", wide: true) { model.close() }
+        case .reset:
+            Note("Your files, sync folder and devices stay as they are. "
+                + "The device name is reset too.")
+            PillButton(title: "Reset settings", primary: false, wide: true, color: palette.bad) {
+                model.resetSettings(updates)
             }
         case .filter:
             FilterSheet()

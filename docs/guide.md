@@ -49,6 +49,7 @@ wait two minutes.
 - **Phones over USB** (Mac, off at first): sync over the cable. The Mac then
   switches *any* Android phone you plug in, which stops file transfer and `adb`.
 - **Daily SSD sync**: on the phone while charging, on the Mac while SyncFlow runs.
+- **Reset settings to default**: files, the sync folder and devices stay.
 - **Ignored files**: patterns separated by commas, such as `*.tmp, cache/*`. Set
   the same on every device: the one that starts a sync decides.
 

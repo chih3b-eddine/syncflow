@@ -129,6 +129,20 @@ struct InfinitySpinner: View {
     }
 }
 
+/// Space beside the highlight. SwiftUI redraws it at every step of an animation, so
+/// each side can follow its own spring.
+private struct Side: ViewModifier, Animatable {
+    let edge: Edge.Set
+    var space: CGFloat
+
+    var animatableData: CGFloat {
+        get { space }
+        set { space = newValue }
+    }
+
+    func body(content: Content) -> some View { content.padding(edge, space) }
+}
+
 /// A sliding highlight that stretches like a drop of liquid and swells while dragged.
 struct LiquidPill<Fill: View>: View {
     /// Where it should be, measured in choices.
@@ -148,16 +162,17 @@ struct LiquidPill<Fill: View>: View {
 
     var body: some View {
         let at = shown ?? position
-        let left = max(0, slot * at + inset)
-        let right = max(0, slot * (CGFloat(count - 1) - at) + inset)
-        // Each side has its own spring, and the highlight fills what is between.
-        HStack(spacing: 0) {
-            Color.clear.frame(width: left)
-                .animation(forward ? behind : ahead, value: left)
-            fill()
-            Color.clear.frame(width: right)
-                .animation(forward ? ahead : behind, value: right)
+        let left = slot * at + inset
+        let right = slot * (CGFloat(count - 1) - at) + inset
+        GeometryReader { area in
+            // Longer than it rests, so thinner, as on Android.
+            let stretch = (area.size.width + 2 * inset) / slot - 1
+            fill().scaleEffect(x: 1, y: 1 - 0.14 * min(max(stretch, 0), 1))
         }
+        .modifier(Side(edge: .leading, space: left))
+        .animation(forward ? behind : ahead, value: left)
+        .modifier(Side(edge: .trailing, space: right))
+        .animation(forward ? ahead : behind, value: right)
         .scaleEffect(lifted ? 1.14 : 1)
         .animation(.spring(response: 0.3, dampingFraction: 0.5), value: lifted)
         .onChange(of: position) { next in
@@ -214,6 +229,8 @@ struct DragSegments: View {
         }
         .frame(height: 34)
         .padding(4)
+        // The bounce must not leave the control.
+        .clipShape(Capsule())
         .glass(21)
     }
 }

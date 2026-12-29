@@ -5,7 +5,7 @@ import PDFKit
 import SwiftUI
 import SyncFlowEngine
 
-/// A picture, a song player, PDF pages, or a placeholder for anything else.
+/// A picture, a song or video player, PDF pages, or a placeholder for anything else.
 struct FilePreview: View {
     let url: URL
 
@@ -33,7 +33,8 @@ struct FilePreview: View {
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         } else {
             switch kindOf(path: url.path) {
-            case .music: SongPreview(url: url)
+            case .music: MediaPreview(url: url, video: false)
+            case .videos: MediaPreview(url: url, video: true)
             case .photos: ImagePreview(url: url)
             default: NoPreview(url: url)
             }
@@ -75,98 +76,173 @@ private func thumbnail(_ url: URL) -> CGImage? {
     return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
 }
 
+/// The width of a picture for a height of 1, read without decoding it.
+private func shape(of url: URL) -> CGFloat? {
+    guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+          let facts = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+          let width = facts[kCGImagePropertyPixelWidth] as? CGFloat,
+          let height = facts[kCGImagePropertyPixelHeight] as? CGFloat,
+          width > 0, height > 0 else { return nil }
+    // From 5 on, the camera was held sideways.
+    let sideways = (facts[kCGImagePropertyOrientation] as? Int ?? 1) >= 5
+    return sideways ? height / width : width / height
+}
+
 private struct ImagePreview: View {
     let url: URL
     @State var picture: CGImage?
     @State var failed = false
 
     var body: some View {
-        Group {
-            if let picture {
-                Image(decorative: picture, scale: 1)
-                    .resizable()
-                    .scaledToFit()
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .accessibilityLabel(url.lastPathComponent)
-            } else if failed {
-                NoPreview(url: url)
-            } else {
-                InfinitySpinner(width: 56)
+        if !failed, let ratio = shape(of: url) {
+            // The space is kept from the start, so the sheet opens at its final size.
+            ZStack {
+                Color.clear
+                if let picture {
+                    Image(decorative: picture, scale: 1)
+                        .resizable()
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .accessibilityLabel(url.lastPathComponent)
+                        .transition(.opacity)
+                } else {
+                    InfinitySpinner(width: 56)
+                }
             }
+            .aspectRatio(ratio, contentMode: .fit)
+            .frame(maxWidth: .infinity, maxHeight: 380)
+            .task { await load() }
+        } else {
+            NoPreview(url: url)
         }
-        .frame(maxWidth: .infinity, maxHeight: 380)
-        .task {
-            let source = url
-            picture = await Task.detached { thumbnail(source) }.value
-            failed = picture == nil
-        }
+    }
+
+    private func load() async {
+        let source = url
+        let decoding = Task.detached { thumbnail(source) }
+        // Shown while the sheet still slides up, it would appear ahead of the sheet.
+        try? await Task.sleep(nanoseconds: 550_000_000)
+        let decoded = await decoding.value
+        failed = decoded == nil
+        withAnimation(.easeOut(duration: 0.2)) { picture = decoded }
     }
 }
 
-private struct SongPreview: View {
+/// Plays a song or a video.
+private struct MediaPreview: View {
+    @Environment(\.palette) var palette
     let url: URL
-    @State var player: AVAudioPlayer?
+    let video: Bool
+    @State var player: AVPlayer?
     @State var failed = false
     @State var playing = false
     @State var position = 0.0
+    @State var length = 0.0
     private let clock = Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()
 
-    init(url: URL) { self.url = url }
+    init(url: URL, video: Bool) {
+        self.url = url
+        self.video = video
+    }
 
     var body: some View {
         Group {
             if failed {
                 NoPreview(url: url)
             } else {
-                controls
+                VStack(spacing: 12) {
+                    picture
+                    controls
+                }
             }
         }
-        .onAppear {
-            player = try? AVAudioPlayer(contentsOf: url)
-            failed = player == nil
-        }
-        .onDisappear { player?.stop() }
+        .frame(maxWidth: .infinity)
+        .onAppear { player = AVPlayer(url: url) }
+        .onDisappear { player?.pause() }
         .onReceive(clock) { _ in
-            guard let player else { return }
-            position = player.currentTime
-            playing = player.isPlaying
+            guard let player, let item = player.currentItem else { return }
+            failed = item.status == .failed
+            if item.duration.isNumeric { length = item.duration.seconds }
+            position = player.currentTime().seconds
+            playing = player.rate != 0
         }
     }
 
-    private var controls: some View {
-        VStack(spacing: 12) {
+    @ViewBuilder
+    private var picture: some View {
+        if video {
+            VideoPicture(player: player).frame(height: 320)
+        } else {
             Image(systemName: "music.note")
                 .font(.system(size: 52))
                 .foregroundColor(.white)
                 .frame(width: 140, height: 140)
                 .background(Brand.button,
                             in: RoundedRectangle(cornerRadius: 30, style: .continuous))
-            Slider(value: Binding(get: { position }, set: { seek($0) }),
-                   in: 0...max(player?.duration ?? 0, 0.1))
-            HStack {
-                Note(clockText(position))
-                Spacer()
-                Note(clockText(player?.duration ?? 0))
-            }
-            PillButton(title: playing ? "Pause" : "Play",
-                       symbol: playing ? "pause.fill" : "play.fill") { toggle() }
         }
-        .frame(maxWidth: .infinity)
+    }
+
+    private var controls: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Button { toggle() } label: {
+                Image(systemName: playing ? "pause.fill" : "play.fill")
+                    .font(.system(size: 20))
+                    .foregroundColor(palette.text)
+                    .frame(width: 32, height: 24)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            // Level with the time line.
+            .offset(y: -4)
+            .help(playing ? "Pause" : "Play")
+            .accessibilityLabel(playing ? "Pause" : "Play")
+            VStack(spacing: 4) {
+                Slider(value: Binding(get: { min(position, length) }, set: { seek($0) }),
+                       in: 0...max(length, 0.1))
+                HStack {
+                    Note(clockText(position))
+                    Spacer()
+                    Note(clockText(length))
+                }
+            }
+        }
     }
 
     private func seek(_ time: Double) {
         position = time
-        player?.currentTime = time
+        player?.seek(to: CMTime(seconds: time, preferredTimescale: 600),
+                     toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
     private func toggle() {
         guard let player else { return }
-        if player.isPlaying { player.pause() } else { player.play() }
-        playing = player.isPlaying
+        if player.rate != 0 {
+            player.pause()
+        } else {
+            // At the end, start again.
+            if length > 0 && position >= length - 0.1 { seek(0) }
+            player.play()
+        }
+        playing = player.rate != 0
     }
 
     private func clockText(_ seconds: Double) -> String {
         String(format: "%d:%02d", Int(seconds) / 60, Int(seconds) % 60)
+    }
+}
+
+/// The moving picture of a video, without the system's own controls.
+private struct VideoPicture: NSViewRepresentable {
+    let player: AVPlayer?
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        view.layer = AVPlayerLayer()
+        view.wantsLayer = true
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        (view.layer as? AVPlayerLayer)?.player = player
     }
 }
 
