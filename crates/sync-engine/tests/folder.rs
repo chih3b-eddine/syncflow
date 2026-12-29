@@ -392,6 +392,33 @@ fn overview_duplicates_and_trash() {
 }
 
 #[test]
+fn restoring_a_file_that_is_already_back_adds_no_copy() {
+    let a = Device::new();
+    let trash = |stamp: &str, content: &str| {
+        let folder = a.root.join(".syncflow/trash").join(stamp);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("song.mp3"), content).unwrap();
+        format!("{stamp}/song.mp3")
+    };
+    let stamps = ["20991229T190020.000Z-a", "20991229T190021.000Z-b"];
+    let [first, second] = stamps.map(|stamp| trash(stamp, "same"));
+    let other = trash("20991229T190022.000Z-c", "another");
+
+    for id in [&first, &second] {
+        assert_eq!(restore_trashed(&a.root, &a.state, id).unwrap(), "song.mp3");
+    }
+    let seen = overview(&a.root, &a.state, &[]).unwrap();
+    assert_eq!(seen.usage.files, 1);
+    assert_eq!(list_trash(&a.root, &a.state).unwrap().len(), 1);
+
+    // Other content is still restored beside it.
+    let beside = restore_trashed(&a.root, &a.state, &other).unwrap();
+    assert_ne!(beside, "song.mp3");
+    assert_eq!(a.read(&beside), "another");
+    assert_eq!(a.read("song.mp3"), "same");
+}
+
+#[test]
 fn paired_apps_talk_encrypted_and_pin_each_other() {
     let (phone, mac) = (Device::new(), Device::new());
     let serve_tls = |device: &Device| {
