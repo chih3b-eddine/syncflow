@@ -43,14 +43,6 @@ def targets(version: str) -> list[tuple[Path, str, str]]:
     """(path, current, expected) for every synced copy."""
     out: list[tuple[Path, str, str]] = []
 
-    path = ROOT / "syncflow_engine" / "_version.py"
-    current, expected = _sub(
-        path,
-        r'_FALLBACK_VERSION = "[^"]*"',
-        f'_FALLBACK_VERSION = "{version}"',
-    )
-    out.append((path, current, expected))
-
     path = ROOT / "crates" / "sync-engine" / "Cargo.toml"
     current, expected = _sub(
         path,

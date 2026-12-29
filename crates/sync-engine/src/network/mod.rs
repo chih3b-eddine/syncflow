@@ -1,7 +1,5 @@
-//! Peer sync: discovery, pairing by short code, and authenticated transfer over TCP.
-//! The server plans, and keeps the checkpoint, journal and history.
+//! Talking to other devices: discovery, pairing with a short code, and logging in over TLS.
 //! Frames are a 4-byte big-endian length and a JSON header; file chunks follow as raw bytes.
-//! TLS is optional; see [`crate::tls`].
 
 mod client;
 mod discovery;
@@ -20,13 +18,10 @@ pub use secrets::generate_pairing_code;
 use secrets::*;
 pub use server::*;
 
-use crate::storage::ensure_free_space;
-use crate::tls::{self, Stream};
-use crate::{folder, folder_net, pake};
 use std::collections::BTreeMap;
 use std::fmt;
-use std::fs::{self, File, OpenOptions};
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::fs::{self, File};
+use std::io::{Read, Write};
 use std::net::{IpAddr, TcpListener, TcpStream, ToSocketAddrs, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -38,17 +33,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::error::Error as EngineError;
-use crate::hash::{hash_file, HASH_ALGORITHM};
-use crate::model::{
-    ActionKind, ActionResult, ActionStatus, Direction, Manifest, PlanAction, SyncMode, SyncPlan,
-};
-use crate::plan::{build_plan, detect_renames};
+use crate::hash::HASH_ALGORITHM;
+use crate::model::Manifest;
 use crate::scan::ROOT_METADATA_DIRS;
-use crate::sync::{self, LocalEndpoint};
-use crate::transfer::{
-    move_into_place, preserve_file, resume_offset, staging_paths, write_sidecar,
-};
-use crate::util;
+use crate::tls::{self, DeviceIdentity, ServerCheck, Stream};
+use crate::{folder, folder_net, pake, util};
 
 /// Wire protocol version.
 pub const PROTOCOL_VERSION: u32 = 1;
@@ -181,55 +170,6 @@ impl From<EngineError> for PeerError {
     }
 }
 
-/// TLS settings for a peer connection; see [`crate::tls`]. Supplying this
-/// requires encryption: there is never a plaintext fallback.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct PeerTlsConfig {
-    /// PEM certificate file (server side).
-    pub cert_file: Option<PathBuf>,
-    /// PEM private-key file (server side).
-    pub key_file: Option<PathBuf>,
-    /// PEM CA file to verify the server against (client side), e.g. a
-    /// self-signed certificate pinned at pairing time.
-    pub ca_file: Option<PathBuf>,
-    /// Disable certificate verification (encryption without
-    /// authentication). Only ever for testing, never a default;
-    pub insecure: bool,
-    /// Accept only the certificate with this fingerprint.
-    pub fingerprint: Option<String>,
-}
-
-/// A progress event.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct PeerEvent {
-    /// `paired` | `plan` | `action` | `sending` | `receiving`.
-    pub event: String,
-    pub path: Option<String>,
-    pub status: Option<String>,
-    pub device: Option<String>,
-    pub received: Option<u64>,
-    pub sent: Option<u64>,
-    pub size: Option<u64>,
-}
-
-impl PeerEvent {
-    fn new(event: &str) -> Self {
-        PeerEvent {
-            event: event.to_string(),
-            ..PeerEvent::default()
-        }
-    }
-}
-
-/// Progress callback for server/client operations.
-pub type ProgressCallback = Arc<dyn Fn(PeerEvent) + Send + Sync>;
-
-fn emit(progress: &Option<ProgressCallback>, event: PeerEvent) {
-    if let Some(callback) = progress {
-        callback(event);
-    }
-}
-
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     // The state is still usable after another thread panicked while holding the lock.
     mutex.lock().unwrap_or_else(|err| err.into_inner())
@@ -297,5 +237,31 @@ mod tests {
         assert!(resolve_peer_path(root, ".syncflow/journal/x.json").is_err());
         assert!(resolve_peer_path(root, "SyncFlow/library.json").is_err());
         assert!(resolve_peer_path(root, "/absolute.txt").is_err());
+    }
+
+    #[test]
+    fn a_listing_with_other_hashes_is_refused() {
+        let mut manifest = Manifest::new("/phone".to_string());
+        assert!(validate_peer_manifest(&manifest).is_ok());
+        manifest.hash_algorithm = "blake2b-256".to_string();
+        let err = validate_peer_manifest(&manifest).unwrap_err();
+        assert!(err.to_string().contains("hash algorithm"), "{err}");
+    }
+
+    #[test]
+    fn a_device_is_found_on_the_network() {
+        let responder = DiscoveryResponder::start("Test Mac", 1234, "127.0.0.1", 0);
+        let found =
+            responder.and_then(|r| discover_peers(Duration::from_secs(2), r.port(), "127.0.0.1"));
+        match found {
+            Ok(peers) => {
+                assert!(peers
+                    .iter()
+                    .any(|p| p.name == "Test Mac" && p.tcp_port == 1234));
+            }
+            // Some sandboxes forbid UDP.
+            Err(PeerError::Io(err)) if err.kind() == std::io::ErrorKind::PermissionDenied => {}
+            Err(err) => panic!("{err}"),
+        }
     }
 }

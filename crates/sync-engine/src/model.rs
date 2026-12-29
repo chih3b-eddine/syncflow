@@ -1,15 +1,10 @@
-//! Core types: file entries, manifests, plans and results.
+//! Core types: file entries, manifests and planned actions.
 
 use std::collections::BTreeMap;
-use std::fmt;
-use std::path::Path;
-use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
-use crate::error::{Error, Result};
 use crate::hash::HASH_ALGORITHM;
-use crate::util;
 
 /// Current manifest JSON schema version.
 pub const MANIFEST_SCHEMA_VERSION: u32 = 1;
@@ -61,90 +56,11 @@ impl Manifest {
             entries: BTreeMap::new(),
         }
     }
-
-    /// Total size of all files in the manifest, in bytes.
-    pub fn total_bytes(&self) -> u64 {
-        self.entries.values().map(|entry| entry.size).sum()
-    }
-
-    /// Write this manifest to `path` as JSON, atomically.
-    pub fn save(&self, path: &Path) -> Result<()> {
-        util::write_json_atomic(path, self)
-    }
-
-    /// Load a manifest previously written with [`Manifest::save`].
-    pub fn load(path: &Path) -> Result<Self> {
-        let text = std::fs::read_to_string(path)?;
-        let manifest: Manifest = serde_json::from_str(&text)?;
-        Ok(manifest)
-    }
-}
-
-/// Synchronization modes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SyncMode {
-    /// Send-only: source wins; source deletions never delete destination
-    /// copies.
-    Backup,
-    /// Destination reflects source; destination-only files are deleted
-    /// (execution moves them to trash, never hard-deletes).
-    Mirror,
-    /// Changes and deletions go both ways; a path changed on both sides is a conflict.
-    TwoWay,
-}
-
-impl SyncMode {
-    /// Name used in stored files (`two_way`).
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            SyncMode::Backup => "backup",
-            SyncMode::Mirror => "mirror",
-            SyncMode::TwoWay => "two_way",
-        }
-    }
-
-    /// Name as shown to users / on a command line (`two-way`).
-    pub fn cli_name(&self) -> &'static str {
-        match self {
-            SyncMode::Backup => "backup",
-            SyncMode::Mirror => "mirror",
-            SyncMode::TwoWay => "two-way",
-        }
-    }
-
-    /// Parse a mode string (`backup` | `mirror` | `two-way` | `two_way`), ignoring case.
-    pub fn parse(value: &str) -> Result<Self> {
-        let normalized = value.trim().to_lowercase().replace('-', "_");
-        match normalized.as_str() {
-            "backup" => Ok(SyncMode::Backup),
-            "mirror" => Ok(SyncMode::Mirror),
-            "two_way" => Ok(SyncMode::TwoWay),
-            _ => Err(Error::InvalidInput(format!(
-                "unknown sync mode {value:?}; expected backup, mirror or two-way"
-            ))),
-        }
-    }
-}
-
-impl fmt::Display for SyncMode {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.cli_name())
-    }
-}
-
-impl FromStr for SyncMode {
-    type Err = Error;
-
-    fn from_str(value: &str) -> Result<Self> {
-        SyncMode::parse(value)
-    }
 }
 
 /// What planning decided to do with one path.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ActionKind {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ActionKind {
     Add,
     Update,
     Delete,
@@ -152,278 +68,28 @@ pub enum ActionKind {
     Conflict,
 }
 
-impl ActionKind {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            ActionKind::Add => "add",
-            ActionKind::Update => "update",
-            ActionKind::Delete => "delete",
-            ActionKind::Unchanged => "unchanged",
-            ActionKind::Conflict => "conflict",
-        }
-    }
-}
-
-impl fmt::Display for ActionKind {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
-
-/// Direction an action flows. For deletions, the side that loses the file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum Direction {
-    #[serde(rename = "source_to_destination")]
+/// Where a change goes. For deletions, the side that loses the file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Direction {
     SourceToDestination,
-    #[serde(rename = "destination_to_source")]
     DestinationToSource,
-    #[serde(rename = "destination")]
     DeleteDestination,
-    #[serde(rename = "source")]
     DeleteSource,
 }
 
-impl Direction {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Direction::SourceToDestination => "source_to_destination",
-            Direction::DestinationToSource => "destination_to_source",
-            Direction::DeleteDestination => "destination",
-            Direction::DeleteSource => "source",
-        }
-    }
-}
-
-impl fmt::Display for Direction {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
-
-/// One classified path in a sync plan (see [`crate::plan::build_plan`]).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct PlanAction {
-    pub kind: ActionKind,
-    /// Relative POSIX path the action applies to.
-    pub path: String,
-    pub direction: Option<Direction>,
-    /// Human-readable explanation, shown in journals/history and UIs.
-    pub reason: String,
-    pub source_entry: Option<FileEntry>,
-    pub dest_entry: Option<FileEntry>,
-}
-
-impl PlanAction {
-    pub fn new(
-        kind: ActionKind,
-        path: String,
-        direction: Option<Direction>,
-        reason: &str,
-        source_entry: Option<FileEntry>,
-        dest_entry: Option<FileEntry>,
-    ) -> Self {
-        PlanAction {
-            kind,
-            path,
-            direction,
-            reason: reason.to_string(),
-            source_entry,
-            dest_entry,
-        }
-    }
-}
-
-/// The dry-run result of comparing source, destination and checkpoint.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SyncPlan {
-    pub mode: SyncMode,
-    pub source_root: String,
-    pub dest_root: String,
-    pub actions: Vec<PlanAction>,
-}
-
-impl SyncPlan {
-    /// All actions of one kind, in plan (path-sorted) order.
-    pub fn by_kind(&self, kind: ActionKind) -> Vec<&PlanAction> {
-        self.actions.iter().filter(|a| a.kind == kind).collect()
-    }
-
-    pub fn conflicts(&self) -> Vec<&PlanAction> {
-        self.by_kind(ActionKind::Conflict)
-    }
-
-    pub fn deletions(&self) -> Vec<&PlanAction> {
-        self.by_kind(ActionKind::Delete)
-    }
-
-    /// Actions that would modify something (everything but unchanged).
-    pub fn changes(&self) -> Vec<&PlanAction> {
-        self.actions
-            .iter()
-            .filter(|a| a.kind != ActionKind::Unchanged)
-            .collect()
-    }
-
-    /// Count of actions per kind name; every kind is present, even at 0.
-    pub fn counts(&self) -> BTreeMap<String, usize> {
-        let mut result: BTreeMap<String, usize> = [
-            ActionKind::Add,
-            ActionKind::Update,
-            ActionKind::Delete,
-            ActionKind::Unchanged,
-            ActionKind::Conflict,
-        ]
-        .iter()
-        .map(|kind| (kind.as_str().to_string(), 0usize))
-        .collect();
-        for action in &self.actions {
-            *result.entry(action.kind.as_str().to_string()).or_insert(0) += 1;
-        }
-        result
-    }
-}
-
-/// Outcome status of executing one [`PlanAction`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ActionStatus {
-    Applied,
-    Unchanged,
-    Conflict,
-    Failed,
-    /// Not done because the run was cancelled; a partial copy can be resumed.
-    Cancelled,
-}
-
-impl ActionStatus {
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            ActionStatus::Applied => "applied",
-            ActionStatus::Unchanged => "unchanged",
-            ActionStatus::Conflict => "conflict",
-            ActionStatus::Failed => "failed",
-            ActionStatus::Cancelled => "cancelled",
-        }
-    }
-}
-
-impl fmt::Display for ActionStatus {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
-
-/// Outcome of executing one [`PlanAction`].
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ActionResult {
-    pub action: PlanAction,
-    pub status: ActionStatus,
-    pub detail: String,
-    /// Bytes already present in staging when a transfer resumed (0 = fresh).
-    pub resumed_from_bytes: u64,
-    /// Where an overwritten/deleted file was preserved (versions/trash).
-    pub preserved_path: Option<String>,
-    /// Where the source version was saved for a both-changed conflict.
-    pub conflict_copy: Option<String>,
-}
-
-impl ActionResult {
-    pub fn new(action: PlanAction, status: ActionStatus, detail: String) -> Self {
-        ActionResult {
-            action,
-            status,
-            detail,
-            resumed_from_bytes: 0,
-            preserved_path: None,
-            conflict_copy: None,
-        }
-    }
-}
-
-/// Outcome of a whole sync run, including where records were written.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SyncResult {
-    pub transaction_id: String,
-    pub mode: SyncMode,
-    pub source_root: String,
-    pub dest_root: String,
-    pub started_at: String,
-    pub finished_at: String,
-    pub results: Vec<ActionResult>,
-    /// Set only when the checkpoint advanced (fully successful run).
-    pub checkpoint_path: Option<String>,
-    pub journal_path: Option<String>,
-    pub history_path: Option<String>,
-    /// The run was cancelled, so the checkpoint did not advance.
-    #[serde(default)]
-    pub cancelled: bool,
-    /// Recovery replay performed at sync start, when an interrupted
-    /// previous run was found under the destination lease.
-    #[serde(default)]
-    pub recovery: Option<crate::recovery::RecoveryReport>,
-}
-
-impl SyncResult {
-    pub fn failures(&self) -> Vec<&ActionResult> {
-        self.results
-            .iter()
-            .filter(|r| r.status == ActionStatus::Failed)
-            .collect()
-    }
-
-    pub fn conflicts(&self) -> Vec<&ActionResult> {
-        self.results
-            .iter()
-            .filter(|r| r.status == ActionStatus::Conflict)
-            .collect()
-    }
-
-    pub fn applied(&self) -> Vec<&ActionResult> {
-        self.results
-            .iter()
-            .filter(|r| r.status == ActionStatus::Applied)
-            .collect()
-    }
-
-    /// True only if nothing failed, conflicted or was cancelled; the checkpoint then advances.
-    pub fn success(&self) -> bool {
-        !self.cancelled && self.failures().is_empty() && self.conflicts().is_empty()
-    }
-
-    /// Count of results per status name; every status is present, even at 0.
-    pub fn counts(&self) -> BTreeMap<String, usize> {
-        let mut result: BTreeMap<String, usize> = [
-            ActionStatus::Applied,
-            ActionStatus::Unchanged,
-            ActionStatus::Conflict,
-            ActionStatus::Failed,
-            ActionStatus::Cancelled,
-        ]
-        .iter()
-        .map(|status| (status.as_str().to_string(), 0usize))
-        .collect();
-        for item in &self.results {
-            *result.entry(item.status.as_str().to_string()).or_insert(0) += 1;
-        }
-        result
-    }
+/// One classified path; see [`crate::plan::build_plan`].
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct PlanAction {
+    pub(crate) kind: ActionKind,
+    pub(crate) path: String,
+    pub(crate) direction: Option<Direction>,
+    pub(crate) source_entry: Option<FileEntry>,
+    pub(crate) dest_entry: Option<FileEntry>,
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn sync_mode_parse_and_names() {
-        assert_eq!(SyncMode::parse("backup").unwrap(), SyncMode::Backup);
-        assert_eq!(SyncMode::parse(" Mirror ").unwrap(), SyncMode::Mirror);
-        assert_eq!(SyncMode::parse("two-way").unwrap(), SyncMode::TwoWay);
-        assert_eq!(SyncMode::parse("two_way").unwrap(), SyncMode::TwoWay);
-        assert!(SyncMode::parse("sideways").is_err());
-        assert_eq!(SyncMode::TwoWay.as_str(), "two_way");
-        assert_eq!(SyncMode::TwoWay.cli_name(), "two-way");
-        assert_eq!(SyncMode::TwoWay.to_string(), "two-way");
-    }
 
     #[test]
     fn manifest_json_shape_matches_reference() {

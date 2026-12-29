@@ -30,9 +30,7 @@ def main(argv: list[str]) -> int:
     print(f"## SyncFlow {version}\n")
     print(commit_log(version))
     print("\n---\n")
-    print("- `-python-macos-arm64.tar.gz`: command line; extract and run "
-          "`./syncflow` (needs Python 3.11+)\n"
-          "- `-macos-arm64-unsigned.tar.gz`: macOS app, unsigned\n"
+    print("- `-macos-arm64-unsigned.tar.gz`: macOS app, unsigned\n"
           "- `-android-arm64.apk`: Android app; `-debug` means it is not "
           "signed with a release key\n"
           "- `SHA256SUMS`: checksums of the files above")

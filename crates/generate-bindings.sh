@@ -1,6 +1,5 @@
 #!/usr/bin/env sh
-# Regenerates the Swift, Kotlin and Python bindings. Run after changing the FFI or the uniffi
-# version.
+# Regenerates the Swift and Kotlin bindings. Run after changing the FFI or the uniffi version.
 set -eu
 
 cd "$(dirname "$0")"
@@ -15,7 +14,7 @@ case "$(uname -s)" in
 esac
 
 # --no-format keeps the output the same on every machine.
-for language in swift kotlin python; do
+for language in swift kotlin; do
   ./target/debug/uniffi-bindgen generate \
     --language "$language" \
     --no-format \
@@ -27,4 +26,4 @@ done
 cp sync-engine/bindings/swift/SyncFlowEngine.swift \
   ../apps/macos/Sources/SyncFlowEngine/SyncFlowEngine.swift
 
-echo "Bindings written to sync-engine/bindings/{swift,kotlin,python}"
+echo "Bindings written to sync-engine/bindings/{swift,kotlin}"

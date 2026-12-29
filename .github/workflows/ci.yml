@@ -19,32 +19,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  python-cli:
-    # The CLI tests need the native engine library built first.
-    name: Python CLI tests (py${{ matrix.python-version }})
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.11", "3.12"]
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        with:
-          python-version: ${{ matrix.python-version }}
-      - uses: dtolnay/rust-toolchain@4c1076c8ca0c844a9e464ff36e47574445b0b40a # 1.101.0
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          workspaces: crates
-      - name: Version copies match VERSION
-        run: python scripts/sync-version.py --check
-      - name: Compile check
-        run: python -m compileall -q syncflow_engine tests
-      - name: Build + stage Rust engine for the Python CLI
-        run: python3 scripts/build-python-cli.py --debug
-      - name: Run unit tests
-        run: python -m unittest discover -s tests -v
-
   rust-engine:
     name: Rust engine (fmt, clippy, test)
     runs-on: ubuntu-latest
@@ -59,6 +33,9 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: crates
+      - name: Version copies match VERSION
+        working-directory: .
+        run: python3 scripts/sync-version.py --check
       - name: Format check
         run: cargo fmt --all -- --check
       - name: Clippy

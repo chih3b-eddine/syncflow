@@ -1,24 +1,22 @@
-//! TLS for peer sync. A certificate in `ca_file` is pinned; others need a valid chain and name.
-//! The apps create their own certificate and pin each other's fingerprint at pairing.
+//! TLS between devices. Each has its own certificate; pairing pins the fingerprint.
 
 use std::fs;
 use std::io::{Read, Write};
 use std::net::TcpStream;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
-use rustls::client::WebPkiServerVerifier;
 use rustls::crypto::{ring, verify_tls12_signature, verify_tls13_signature, CryptoProvider};
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName, UnixTime};
 use rustls::{
-    ClientConfig, ClientConnection, DigitallySignedStruct, RootCertStore, ServerConfig,
-    ServerConnection, SignatureScheme, StreamOwned,
+    ClientConfig, ClientConnection, DigitallySignedStruct, ServerConfig, ServerConnection,
+    SignatureScheme, StreamOwned,
 };
 
 use crate::hash::hash_bytes;
-use crate::network::{PeerError, PeerResult, PeerTlsConfig};
+use crate::network::{PeerError, PeerResult};
 use crate::util::write_bytes_atomic;
 
 /// A plain or encrypted connection.
@@ -34,8 +32,22 @@ fn provider() -> Arc<CryptoProvider> {
     Arc::new(ring::default_provider())
 }
 
-/// This device's own certificate and key, created on first use.
-pub fn device_identity(state_dir: &Path) -> PeerResult<PeerTlsConfig> {
+/// This device's own certificate and key, as PEM files.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeviceIdentity {
+    pub cert_file: PathBuf,
+    pub key_file: PathBuf,
+}
+
+impl DeviceIdentity {
+    /// What partners pin, as carried in the pairing QR code.
+    pub fn fingerprint(&self) -> PeerResult<String> {
+        Ok(hash_bytes(certificates(&self.cert_file)?[0].as_ref()))
+    }
+}
+
+/// This device's identity, created on first use.
+pub fn device_identity(state_dir: &Path) -> PeerResult<DeviceIdentity> {
     let directory = state_dir.join("tls");
     let (cert_file, key_file) = (directory.join("cert.pem"), directory.join("key.pem"));
     if !cert_file.is_file() || !key_file.is_file() {
@@ -50,21 +62,19 @@ pub fn device_identity(state_dir: &Path) -> PeerResult<PeerTlsConfig> {
         }
         write_bytes_atomic(&cert_file, identity.cert.pem().as_bytes())?;
     }
-    Ok(PeerTlsConfig {
-        cert_file: Some(cert_file),
-        key_file: Some(key_file),
-        ..PeerTlsConfig::default()
+    Ok(DeviceIdentity {
+        cert_file,
+        key_file,
     })
 }
 
-/// The fingerprint partners pin, as carried in the pairing QR code.
-pub fn device_fingerprint(state_dir: &Path) -> PeerResult<String> {
-    let identity = device_identity(state_dir)?;
-    certificate_fingerprint(&identity.cert_file.unwrap_or_default())
-}
-
-pub(crate) fn certificate_fingerprint(cert_file: &Path) -> PeerResult<String> {
-    Ok(hash_bytes(certificates(cert_file)?[0].as_ref()))
+/// How a client knows it reached the right device.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ServerCheck {
+    /// Accept only this certificate.
+    Fingerprint(String),
+    /// Accept any certificate, because the pairing code proves it right after.
+    PairingCode,
 }
 
 fn certificates(path: &Path) -> PeerResult<Vec<CertificateDer<'static>>> {
@@ -78,26 +88,20 @@ fn certificates(path: &Path) -> PeerResult<Vec<CertificateDer<'static>>> {
     Ok(certs)
 }
 
-pub(crate) fn server_config(tls: &PeerTlsConfig) -> PeerResult<Arc<ServerConfig>> {
-    let (Some(cert), Some(key)) = (&tls.cert_file, &tls.key_file) else {
-        return Err(tls_error("a TLS server needs both a certificate and a key"));
-    };
-    let key = PrivateKeyDer::from_pem_file(key).map_err(tls_error)?;
+pub(crate) fn server_config(identity: &DeviceIdentity) -> PeerResult<Arc<ServerConfig>> {
+    let key = PrivateKeyDer::from_pem_file(&identity.key_file).map_err(tls_error)?;
     let config = ServerConfig::builder_with_provider(provider())
         .with_protocol_versions(&[&rustls::version::TLS13])
         .map_err(tls_error)?
         .with_no_client_auth()
-        .with_single_cert(certificates(cert)?, key)
+        .with_single_cert(certificates(&identity.cert_file)?, key)
         .map_err(tls_error)?;
     Ok(Arc::new(config))
 }
 
 #[derive(Debug)]
 struct Verifier {
-    pinned: Vec<CertificateDer<'static>>,
-    webpki: Option<Arc<WebPkiServerVerifier>>,
-    insecure: bool,
-    fingerprint: Option<String>,
+    check: ServerCheck,
     seen: SeenCertificate,
     provider: Arc<CryptoProvider>,
 }
@@ -109,35 +113,20 @@ impl ServerCertVerifier for Verifier {
     fn verify_server_cert(
         &self,
         end_entity: &CertificateDer<'_>,
-        intermediates: &[CertificateDer<'_>],
-        server_name: &ServerName<'_>,
-        ocsp: &[u8],
-        now: UnixTime,
+        _intermediates: &[CertificateDer<'_>],
+        _server_name: &ServerName<'_>,
+        _ocsp: &[u8],
+        _now: UnixTime,
     ) -> Result<ServerCertVerified, rustls::Error> {
         let actual = hash_bytes(end_entity.as_ref());
         if let Ok(mut seen) = self.seen.lock() {
             *seen = Some(actual.clone());
         }
-        // A pinned fingerprint is the only acceptable answer.
-        if let Some(expected) = &self.fingerprint {
-            return if *expected == actual {
-                Ok(ServerCertVerified::assertion())
-            } else {
-                Err(rustls::Error::General(
-                    "this is not the device that was paired".into(),
-                ))
-            };
-        }
-        if self.insecure || self.pinned.iter().any(|cert| cert == end_entity) {
-            return Ok(ServerCertVerified::assertion());
-        }
-        match &self.webpki {
-            Some(webpki) => {
-                webpki.verify_server_cert(end_entity, intermediates, server_name, ocsp, now)
-            }
-            None => Err(rustls::Error::General(
-                "server certificate is not trusted; pass its certificate as the CA file".into(),
-            )),
+        match &self.check {
+            ServerCheck::Fingerprint(expected) if *expected != actual => Err(
+                rustls::Error::General("this is not the device that was paired".into()),
+            ),
+            _ => Ok(ServerCertVerified::assertion()),
         }
     }
 
@@ -179,31 +168,11 @@ impl ServerCertVerifier for Verifier {
 pub(crate) fn connect(
     tcp: TcpStream,
     host: &str,
-    tls: &PeerTlsConfig,
+    check: &ServerCheck,
     seen: SeenCertificate,
 ) -> PeerResult<Box<dyn Stream>> {
-    let pinned = match &tls.ca_file {
-        Some(path) => certificates(path)?,
-        None => Vec::new(),
-    };
-    let mut roots = RootCertStore::empty();
-    for cert in &pinned {
-        let _ = roots.add(cert.clone());
-    }
-    let webpki = if roots.is_empty() {
-        None
-    } else {
-        Some(
-            WebPkiServerVerifier::builder_with_provider(Arc::new(roots), provider())
-                .build()
-                .map_err(tls_error)?,
-        )
-    };
     let verifier = Verifier {
-        pinned,
-        webpki,
-        insecure: tls.insecure,
-        fingerprint: tls.fingerprint.clone(),
+        check: check.clone(),
         seen,
         provider: provider(),
     };

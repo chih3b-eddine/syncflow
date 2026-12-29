@@ -1,18 +1,17 @@
-//! FFI surface of one-folder sync: what the Android and macOS apps call.
+//! Syncing the folder, and everything the apps show about it.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use crate::ffi::{
-    PeerConnectionConfig, PeerServerHandle, PeerSyncError, PeerTlsFiles, SyncCancelHandle,
-    SyncProgressListener,
+use super::{
+    PeerConnectionConfig, PeerServerHandle, PeerSyncError, SyncCancelHandle, SyncProgressListener,
 };
 use crate::folder::{self, Decision, Folder, FolderSyncOptions, FolderSyncReport, LocalFolder};
 use crate::folder_net::{self, Identity, RemoteFolder};
 use crate::home::{self, Drive, KeepVersion, Overview, TrashedFile};
-use crate::network::{PeerError, PeerServer, PeerServerConfig, PeerTlsConfig};
-use crate::tls::{device_fingerprint, device_identity};
+use crate::network::{PeerError, PeerServer, PeerServerConfig};
+use crate::tls::{device_identity, ServerCheck};
 use crate::usb;
 
 type FolderResult<T> = Result<T, PeerSyncError>;
@@ -27,30 +26,10 @@ pub struct FolderOptions {
     pub dry_run: bool,
 }
 
-/// This device's id, shown to nobody but needed to tell devices apart.
-#[uniffi::export]
-pub fn device_node_id(state_dir: String) -> FolderResult<String> {
-    Ok(folder::node_id(Path::new(&state_dir))?)
-}
-
 /// The fingerprint to put in this device's pairing QR code.
 #[uniffi::export]
 pub fn pairing_fingerprint(state_dir: String) -> FolderResult<String> {
-    Ok(device_fingerprint(Path::new(&state_dir))?)
-}
-
-/// This device's own certificate, for a server started with [`crate::ffi::start_peer_server`].
-#[uniffi::export]
-pub fn device_tls_files(state_dir: String) -> FolderResult<PeerTlsFiles> {
-    let identity = device_identity(Path::new(&state_dir))?;
-    let text = |path: Option<std::path::PathBuf>| path.map(|p| p.to_string_lossy().into_owned());
-    Ok(PeerTlsFiles {
-        cert_file: text(identity.cert_file),
-        key_file: text(identity.key_file),
-        ca_file: None,
-        insecure: false,
-        fingerprint: None,
-    })
+    Ok(device_identity(Path::new(&state_dir))?.fingerprint()?)
 }
 
 /// Answer paired devices, encrypted with this device's own certificate.
@@ -87,15 +66,12 @@ pub fn pair_device(
         port: listen_port,
     };
     let mut config = connection.client_config();
-    config.tls = Some(PeerTlsConfig {
-        insecure: fingerprint.is_none(),
-        fingerprint,
-        ..PeerTlsConfig::default()
-    });
+    let scanned = fingerprint.is_some();
+    config.tls = Some(fingerprint.map_or(ServerCheck::PairingCode, ServerCheck::Fingerprint));
     let state_dir = Path::new(&state_dir);
     // With the code's certificate to check against, a cable can stand in for
     // the network.
-    if config.tls.as_ref().is_some_and(|tls| !tls.insecure) {
+    if scanned {
         for port in usb::ports() {
             let mut cable = config.clone();
             cable.host = "127.0.0.1".to_string();

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::auto;
-use crate::conflicts::parse_conflict_name;
+use crate::conflicts::{conflict_relative_path, original_of};
 use crate::folder::{self, Folder, LocalFolder, StoredBase};
 use crate::folder_net::list_partners;
 use crate::model::{FileEntry, Manifest};
@@ -154,7 +154,7 @@ fn two_versions(manifest: &Manifest) -> Vec<TwoVersions> {
         .entries
         .values()
         .filter_map(|copy| {
-            let original = parse_conflict_name(&copy.path)?.original_path;
+            let original = original_of(&copy.path)?;
             Some(TwoVersions {
                 file: manifest.entries.get(&original)?.into(),
                 copy: copy.into(),
@@ -375,8 +375,8 @@ pub fn restore_trashed(root: &Path, state_dir: &Path, id: &str) -> PeerResult<St
         .ok_or_else(|| PeerError::InvalidInput("not a trash entry".to_string()))?;
     let mut restored = path.to_string();
     if local.path_of(&restored)?.exists() {
-        restored = crate::sync::conflict_relative_path(path, &util::timestamp_slug())
-            .replace("conflict", "restored");
+        restored =
+            conflict_relative_path(path, &util::timestamp_slug()).replace("conflict", "restored");
     }
     crate::transfer::move_into_place(&source, &local.path_of(&restored)?)?;
     Ok(restored)
@@ -419,7 +419,7 @@ pub fn resolve_two_versions(
     let manifest = local.scan()?;
     let gone = || PeerError::InvalidInput(format!("{copy} is no longer there"));
     let entry = manifest.entries.get(copy).ok_or_else(gone)?;
-    let original = parse_conflict_name(copy).ok_or_else(gone)?.original_path;
+    let original = original_of(copy).ok_or_else(gone)?;
     if keep == KeepVersion::Both {
         let free = free_name(&local, &original)?;
         local.rename(copy, &free, &entry.hash)?;
