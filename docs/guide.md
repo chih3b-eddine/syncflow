@@ -72,6 +72,11 @@ Settings → **Space for old copies** on each device:
 - A deleted or replaced file larger than the limit cannot be restored.
 - SyncFlow says how much a lower limit deletes before you accept it.
 
+To delete copies yourself, on the device you are using:
+
+- All of them: Settings → **Delete old copies now**. Copies on drives stay.
+- One: open it under **Recently deleted** or **Earlier versions** → **Delete for good**.
+
 ## Replace a device
 
 - **Lost phone**: remove it on every device it was paired with. This stops it

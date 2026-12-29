@@ -4,12 +4,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use sync_engine::{
-    add_drive, device_identity, limit_old_copies, limit_would_free, link_status, list_partners,
-    list_replaced, list_trash, load_base, note_auto_sync, old_copies, overview, pair_partner,
-    remove_drive, remove_duplicates, resolve_two_versions, restore_replaced, restore_trashed,
-    sync_folders, unpair, CancellationToken, Decision, Folder, FolderSyncOptions, FolderSyncReport,
-    Identity, KeepVersion, LocalFolder, PeerClientConfig, PeerServer, PeerServerConfig,
-    RemoteFolder, ServerCheck, Side, Transfer,
+    add_drive, delete_old_copies, delete_old_copy, device_identity, limit_old_copies,
+    limit_would_free, link_status, list_partners, list_replaced, list_trash, load_base,
+    note_auto_sync, old_copies, overview, pair_partner, remove_drive, remove_duplicates,
+    resolve_two_versions, restore_replaced, restore_trashed, sync_folders, unpair,
+    CancellationToken, Decision, Folder, FolderSyncOptions, FolderSyncReport, Identity,
+    KeepVersion, LocalFolder, PeerClientConfig, PeerServer, PeerServerConfig, RemoteFolder,
+    ServerCheck, Side, Transfer,
 };
 
 struct Device {
@@ -924,7 +925,7 @@ fn old_copies_stay_within_each_devices_limit() {
     }
     assert_eq!(replaced(&b), ["three", "two..", "one.."]);
     let seen = old_copies(&b.root, &b.state).unwrap();
-    assert_eq!((seen.used, seen.limit), (15, None));
+    assert_eq!((seen.deleted, seen.replaced, seen.limit), (0, 15, None));
 
     // Setting it says first how much goes, then removes the oldest.
     assert_eq!(limit_would_free(&b.root, &b.state, Some(10)).unwrap(), 5);
@@ -950,6 +951,58 @@ fn old_copies_stay_within_each_devices_limit() {
     limit_old_copies(&b.root, &b.state, None).unwrap();
     edit("seven");
     assert_eq!(replaced(&b), ["six..", "five."]);
+}
+
+#[test]
+fn old_copies_can_be_deleted_for_good() {
+    let (a, b) = (Device::new(), Device::new());
+    for text in ["one..", "two..", "three"] {
+        a.write("notes.txt", text);
+        sync(&a, &b);
+    }
+    for name in ["x.txt", "y.txt", "z.txt"] {
+        b.write(name, "same.");
+    }
+    remove_duplicates(
+        &b.root,
+        &b.state,
+        &["x.txt".to_string(), "y.txt".to_string()],
+        &[],
+    )
+    .unwrap();
+    let kept = || {
+        (
+            list_trash(&b.root, &b.state).unwrap(),
+            list_replaced(&b.root, &b.state).unwrap(),
+        )
+    };
+
+    // One at a time.
+    let (trash, replaced) = kept();
+    assert_eq!((trash.len(), replaced.len()), (2, 2));
+    delete_old_copy(&b.root, &b.state, &trash[0].id, false).unwrap();
+    delete_old_copy(&b.root, &b.state, &replaced[0].id, true).unwrap();
+    let left = kept();
+    assert_eq!(left, (trash[1..].to_vec(), replaced[1..].to_vec()));
+    assert!(delete_old_copy(&b.root, &b.state, &trash[0].id, false).is_err());
+    assert!(delete_old_copy(&b.root, &b.state, "../../notes.txt", false).is_err());
+
+    // Not during a sync, which may be adding some.
+    let mut busy = b.folder();
+    busy.open(a.folder().id()).unwrap();
+    assert!(delete_old_copies(&b.root, &b.state, true, true).is_err());
+    drop(busy);
+    assert_eq!(kept(), left);
+
+    // All of one kind, then the other. The files themselves stay.
+    assert_eq!(
+        delete_old_copies(&b.root, &b.state, true, false).unwrap(),
+        5
+    );
+    assert_eq!(kept(), (vec![], left.1));
+    assert_eq!(delete_old_copies(&b.root, &b.state, true, true).unwrap(), 5);
+    assert_eq!(kept(), (vec![], vec![]));
+    assert_eq!(b.read("notes.txt"), "three");
 }
 
 #[test]

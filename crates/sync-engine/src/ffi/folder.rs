@@ -313,6 +313,39 @@ pub fn limit_old_copies(root: String, state_dir: String, limit: Option<u64>) -> 
     )?)
 }
 
+/// Delete deleted files, replaced ones, or both, for good, on this device only.
+/// Returns the bytes freed.
+#[uniffi::export]
+pub fn delete_old_copies(
+    root: String,
+    state_dir: String,
+    deleted: bool,
+    replaced: bool,
+) -> FolderResult<u64> {
+    Ok(home::delete_old_copies(
+        Path::new(&root),
+        Path::new(&state_dir),
+        deleted,
+        replaced,
+    )?)
+}
+
+/// Delete one deleted or replaced file for good.
+#[uniffi::export]
+pub fn delete_old_copy(
+    root: String,
+    state_dir: String,
+    id: String,
+    replaced: bool,
+) -> FolderResult<()> {
+    Ok(home::delete_old_copy(
+        Path::new(&root),
+        Path::new(&state_dir),
+        &id,
+        replaced,
+    )?)
+}
+
 /// A tunnel over a USB cable to another device.
 #[derive(uniffi::Object)]
 pub struct UsbLinkHandle(Arc<usb::Link>);

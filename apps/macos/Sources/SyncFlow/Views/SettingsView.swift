@@ -99,9 +99,15 @@ struct SettingsView: View {
             }
         }
         if let copies = model.copies {
-            Note("They use \(formatBytes(copies.used)) on this Mac.")
+            Note("They use \(formatBytes(copies.deleted + copies.replaced)) on this Mac.")
             if let limit = copies.limit {
                 Note("A deleted file larger than \(limitName(limit)) cannot be restored.")
+            }
+            if copies.deleted + copies.replaced > 0 {
+                PillButton(title: "Delete old copies now", primary: false, wide: true,
+                           color: palette.bad) {
+                    model.sheet = .deleteCopies
+                }
             }
         }
     }

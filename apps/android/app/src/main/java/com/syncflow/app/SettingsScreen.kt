@@ -69,8 +69,13 @@ fun SettingsScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
             }
         }
         model.copies?.let { copies ->
-            Note("They use ${formatBytes(copies.used.toLong())} on this phone.")
+            Note("They use ${formatBytes((copies.deleted + copies.replaced).toLong())} on this phone.")
             copies.limit?.let { Note("A deleted file larger than ${limitName(it)} cannot be restored.") }
+            if (copies.deleted + copies.replaced > 0uL) {
+                PillButton("Delete old copies now", Modifier.fillMaxWidth(), primary = false, color = palette.bad) {
+                    withAccess { model.open(Sheet.DeleteCopies) }
+                }
+            }
         }
         ItemRow(onClick = { withAccess { model.showDeleted() } }) {
             Label("Recently deleted", Modifier.weight(1f))

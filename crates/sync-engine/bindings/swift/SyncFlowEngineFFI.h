@@ -390,6 +390,16 @@ void uniffi_sync_engine_fn_init_callback_vtable_syncprogresslistener(const Uniff
 RustBuffer uniffi_sync_engine_fn_func_add_sync_drive(RustBuffer state_dir, RustBuffer name, RustBuffer path, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_DELETE_OLD_COPIES
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_DELETE_OLD_COPIES
+uint64_t uniffi_sync_engine_fn_func_delete_old_copies(RustBuffer root, RustBuffer state_dir, int8_t deleted, int8_t replaced, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_DELETE_OLD_COPY
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_DELETE_OLD_COPY
+void uniffi_sync_engine_fn_func_delete_old_copy(RustBuffer root, RustBuffer state_dir, RustBuffer id, int8_t replaced, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_FOLDER_OVERVIEW
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_FOLDER_OVERVIEW
 RustBuffer uniffi_sync_engine_fn_func_folder_overview(RustBuffer root, RustBuffer state_dir, RustBuffer ignored, RustCallStatus *_Nonnull out_status
@@ -785,6 +795,18 @@ void ffi_sync_engine_rust_future_complete_void(uint64_t handle, RustCallStatus *
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_ADD_SYNC_DRIVE
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_ADD_SYNC_DRIVE
 uint16_t uniffi_sync_engine_checksum_func_add_sync_drive(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_DELETE_OLD_COPIES
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_DELETE_OLD_COPIES
+uint16_t uniffi_sync_engine_checksum_func_delete_old_copies(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_DELETE_OLD_COPY
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_DELETE_OLD_COPY
+uint16_t uniffi_sync_engine_checksum_func_delete_old_copy(void
     
 );
 #endif

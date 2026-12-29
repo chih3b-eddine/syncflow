@@ -81,8 +81,54 @@ struct SheetHost: View {
         case .deletedPreview(let file, _, _): return (file.path as NSString).lastPathComponent
         case .filter: return "Filter"
         case .sort: return "Sort by"
+        case .deleteCopies: return "Delete old copies on this Mac?"
         case .limitCopies(let limit, _): return "Limit old copies to \(limitName(limit))?"
         case .checked: return "Updates"
+        }
+    }
+}
+
+/// Deletes the file in the preview for good, at the second click.
+private struct DeleteForGood: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.palette) private var palette
+    let file: TrashedFile
+    let replaced: Bool
+    @State private var sure = false
+
+    var body: some View {
+        if sure { Note("This deletes the copy on this Mac. You can’t undo this.") }
+        PillButton(title: sure ? "Yes, delete it for good" : "Delete for good",
+                   primary: false, wide: true, color: palette.bad) {
+            if sure { model.deleteForGood(file, replaced: replaced) } else { sure = true }
+        }
+    }
+}
+
+private struct DeleteCopiesView: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.palette) private var palette
+    @State private var deleted = true
+    @State private var replaced = true
+
+    var body: some View {
+        if let copies = model.copies {
+            let frees = (deleted ? copies.deleted : 0) + (replaced ? copies.replaced : 0)
+            Note("They can’t be restored after this. Your current files stay."
+                + (model.hasDrives ? " Copies on your drives stay too." : ""))
+            if copies.deleted > 0 {
+                SwitchRow(title: "Deleted files", help: formatBytes(copies.deleted),
+                          isOn: $deleted)
+            }
+            if copies.replaced > 0 {
+                SwitchRow(title: "Earlier versions", help: formatBytes(copies.replaced),
+                          isOn: $replaced)
+            }
+            PillButton(title: "Delete \(formatBytes(frees)) for good", primary: false, wide: true,
+                       color: palette.bad) {
+                model.deleteCopies(deleted: deleted, replaced: replaced)
+            }
+            .disabled(frees == 0)
         }
     }
 }
@@ -113,6 +159,8 @@ private struct SheetContent: View {
             FilePreview(url: URL(fileURLWithPath: file.location))
                 .id(file.id)
             PillButton(title: "Restore", wide: true) { model.restore(file, replaced: replaced) }
+            DeleteForGood(file: file, replaced: replaced)
+                .id(file.id)
             PillButton(title: "Back to the list", primary: false, wide: true) {
                 model.sheet = .deleted(files, replaced: replaced)
             }
@@ -176,6 +224,8 @@ private struct SheetContent: View {
                        primary: false, wide: true, color: palette.bad) {
                 model.applyLimit(limit)
             }
+        case .deleteCopies:
+            DeleteCopiesView()
         case let .checked(update, failed):
             checked(update, failed: failed)
         case .add:
