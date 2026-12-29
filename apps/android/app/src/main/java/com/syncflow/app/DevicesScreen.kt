@@ -48,17 +48,17 @@ fun DevicesScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
             Chip("This phone", palette.accentText)
         }
         FolderPath(model.folder) { withAccess { model.open(Sheet.Folder(model.folder)) } }
-        if (overview != null) {
+        overview?.usage?.let { usage ->
             Note(
-                "${count(overview.usage.files.toInt(), "file")} · ${count(overview.usage.folders.toInt(), "folder")} · " +
-                    formatBytes(overview.usage.bytes.toLong()),
+                "${count(usage.files.toInt(), "file")} · ${count(usage.folders.toInt(), "folder")} · " +
+                    formatBytes(usage.bytes.toLong()),
             )
         }
     }
 
     val conflicts = overview?.conflicts?.size ?: 0
     if (conflicts > 0) {
-        GlassCard(1) {
+        GlassCard(index = 1) {
             Heading(if (conflicts == 1) "1 file has two versions" else "${count(conflicts, "file")} have two versions")
             Note("They were changed on two devices. Choose which version to keep.")
             PillButton("Choose", Modifier.fillMaxWidth()) { withAccess { model.open(Sheet.Conflicts) } }
@@ -70,9 +70,11 @@ fun DevicesScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
     }
 
     if (overview != null && overview.devices.isEmpty()) {
-        GlassCard(1) {
+        GlassCard(index = 1) {
             Heading("Add your first device")
-            Note("Tap + at the top to pair your Mac, or to add an SSD. Everything in your sync folder is then kept the same on both.")
+            Note(
+                "Tap + at the top to pair your Mac, or to add an SSD. Everything in your sync folder is then kept the same on both.",
+            )
         }
     }
 }
@@ -96,7 +98,7 @@ private fun DeviceCard(model: AppViewModel, device: DeviceSummary, index: Int, w
     val waiting = device.waiting.toInt()
     val paused = device.id in model.paused
 
-    GlassCard(index, Modifier.animateContentSize()) {
+    GlassCard(Modifier.animateContentSize(), index) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             IconTile(platformIcon(device))
             Column(Modifier.weight(1f)) {

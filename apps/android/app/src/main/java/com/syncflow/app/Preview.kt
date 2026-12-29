@@ -27,10 +27,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.syncflow.engine.FileKind
 import com.syncflow.engine.kindOf
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /** A picture, a song player, PDF pages, or a placeholder for anything else. */
 @Composable
@@ -112,7 +112,7 @@ private fun SongPreview(file: File) {
     if (player == null) return NoPreview(file)
 
     var playing by remember { mutableStateOf(false) }
-    var position by remember { mutableStateOf(0) }
+    var position by remember { mutableIntStateOf(0) }
     val lifecycle = LocalLifecycleOwner.current
     DisposableEffect(player) {
         player.setOnCompletionListener { playing = false }

@@ -156,12 +156,18 @@ private struct Dock: View {
     @Environment(\.palette) private var palette
     @State private var dragged: CGFloat?
 
-    private static let tabs: [(screen: Screen, name: String, symbol: String)] = [
-        (.devices, "Devices", "laptopcomputer.and.iphone"),
-        (.files, "Files", "folder"),
-        (.clean, "Duplicates", "square.on.square"),
-        (.stats, "Stats", "chart.bar"),
-        (.settings, "Settings", "gearshape")
+    private struct Tab {
+        let screen: Screen
+        let name: String
+        let symbol: String
+    }
+
+    private static let tabs = [
+        Tab(screen: .devices, name: "Devices", symbol: "laptopcomputer.and.iphone"),
+        Tab(screen: .files, name: "Files", symbol: "folder"),
+        Tab(screen: .clean, name: "Duplicates", symbol: "square.on.square"),
+        Tab(screen: .stats, name: "Stats", symbol: "chart.bar"),
+        Tab(screen: .settings, name: "Settings", symbol: "gearshape")
     ]
     private let tabWidth: CGFloat = 70
     private let gap: CGFloat = 12

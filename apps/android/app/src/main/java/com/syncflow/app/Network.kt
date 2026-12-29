@@ -20,15 +20,14 @@ fun onWifi(context: Context): Boolean {
 }
 
 /** The address other devices on the network can reach, or null. */
-fun localAddress(): String? =
-    NetworkInterface.getNetworkInterfaces()?.asSequence().orEmpty()
-        .filter { it.isUp && !it.isLoopback }
-        // Wi-Fi before anything else, so mobile data is never advertised.
-        .sortedBy { if (it.name.startsWith("wlan")) 0 else 1 }
-        .flatMap { it.inetAddresses.asSequence() }
-        .filterIsInstance<Inet4Address>()
-        .firstOrNull { it.isSiteLocalAddress }
-        ?.hostAddress
+fun localAddress(): String? = NetworkInterface.getNetworkInterfaces()?.asSequence().orEmpty()
+    .filter { it.isUp && !it.isLoopback }
+    // Wi-Fi before anything else, so mobile data is never advertised.
+    .sortedBy { if (it.name.startsWith("wlan")) 0 else 1 }
+    .flatMap { it.inetAddresses.asSequence() }
+    .filterIsInstance<Inet4Address>()
+    .firstOrNull { it.isSiteLocalAddress }
+    ?.hostAddress
 
 /** Answers paired devices and discovery. One per app, shared with [ReachableService]. */
 class PhoneServer private constructor(context: Context) {
@@ -72,7 +71,6 @@ class PhoneServer private constructor(context: Context) {
         private var shared: PhoneServer? = null
 
         @Synchronized
-        fun of(context: Context): PhoneServer =
-            shared ?: PhoneServer(context.applicationContext).also { shared = it }
+        fun of(context: Context): PhoneServer = shared ?: PhoneServer(context.applicationContext).also { shared = it }
     }
 }

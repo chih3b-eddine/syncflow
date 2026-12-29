@@ -6,9 +6,9 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -27,12 +27,12 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** How things move; the Mac app uses the same values. */
 object Motion {
@@ -42,7 +42,8 @@ object Motion {
     /** Cards are large, so they give much less than buttons. */
     const val CARD_SCALE = 0.985f
 
-    fun <T> spring(): FiniteAnimationSpec<T> = androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 380f)
+    fun <T> spring(): FiniteAnimationSpec<T> =
+        androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 380f)
 }
 
 /** Press glow and shrink; fades slowly so that a quick tap is still seen. */
@@ -99,6 +100,7 @@ fun Modifier.dragToChoose(count: Int, onDrag: (Float?) -> Unit, onPick: (Int) ->
     val pick by rememberUpdatedState(onPick)
     return pointerInput(count) {
         var at = 0f
+
         fun place(x: Float) {
             at = (x / size.width * count - 0.5f).coerceIn(0f, count - 1f)
             drag(at)

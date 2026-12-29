@@ -1,9 +1,9 @@
 package com.syncflow.app
 
 import com.syncflow.engine.isNewer
-import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import org.json.JSONObject
 
 private const val LATEST = "https://api.github.com/repos/chih3b-eddine/syncflow/releases/latest"
 

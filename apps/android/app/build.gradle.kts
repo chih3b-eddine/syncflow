@@ -45,6 +45,8 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
+    // Exceptions are in lint.xml.
+    lint { warningsAsErrors = true }
     // The checked-in UniFFI bindings are compiled directly.
     sourceSets["main"].java.srcDir("../../../crates/sync-engine/bindings/kotlin")
 }

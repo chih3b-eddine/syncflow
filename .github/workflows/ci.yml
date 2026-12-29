@@ -55,6 +55,30 @@ jobs:
             exit 1
           fi
 
+  lint:
+    name: Linters (SwiftLint, ktlint)
+    runs-on: ubuntu-latest
+    env:
+      SWIFTLINT: https://github.com/realm/SwiftLint/releases/download/0.65.1/swiftlint_linux_amd64.zip
+      SWIFTLINT_SHA256: caeed6f4a679c35539ffaf124f6c4ab4a8416917f7d8796279dc52b74026059d
+      KTLINT: https://github.com/ktlint/ktlint/releases/download/2.0.0/ktlint
+      KTLINT_SHA256: 863fb449dff3d682a28eef9d00efec86e7da80228a413a11d235eda7472478e5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Get the linters
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfL -o swiftlint.zip "$SWIFTLINT"
+          curl -sSfL -o ktlint "$KTLINT"
+          echo "$SWIFTLINT_SHA256  swiftlint.zip" | sha256sum -c
+          echo "$KTLINT_SHA256  ktlint" | sha256sum -c
+          unzip -q swiftlint.zip swiftlint-static
+          chmod +x ktlint
+      - name: SwiftLint
+        run: '"$RUNNER_TEMP/swiftlint-static" lint --quiet'
+      - name: ktlint
+        run: '"$RUNNER_TEMP/ktlint" "apps/android/**/*.kt" "apps/android/**/*.kts"'
+
   android:
     name: Android debug APK
     runs-on: ubuntu-latest
@@ -77,9 +101,9 @@ jobs:
       - name: Build Rust engine for arm64
         working-directory: crates
         run: cargo ndk -t arm64-v8a -o ../apps/android/app/src/main/jniLibs build --release -p sync-engine
-      - name: Unit tests and APK
+      - name: Android Lint, unit tests and APK
         working-directory: apps/android
-        run: ./gradlew testDebugUnitTest assembleDebug
+        run: ./gradlew lintDebug testDebugUnitTest assembleDebug
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         # Not when called by the release, which publishes every artifact it finds.
         if: github.workflow == 'CI'

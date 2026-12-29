@@ -1,6 +1,7 @@
 package com.syncflow.app
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -11,18 +12,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.foundation.background
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.syncflow.engine.FileKind
 import com.syncflow.engine.DeviceSummary
 import com.syncflow.engine.Entry
+import com.syncflow.engine.FileKind
 import java.io.File
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FilesScreen(model: AppViewModel, withAccess: Access) {
     val view = model.fileView
+
     fun goTo(directory: String) {
         model.fileView = view.copy(directory = directory, query = "", extension = "", device = null)
     }
@@ -95,6 +96,7 @@ private fun PathBar(root: String, directory: String, goTo: (String) -> Unit) {
 
 private fun icon(entry: Entry) = when {
     entry.isFolder -> Glyphs.folder
+
     else -> when (entry.kind) {
         FileKind.PHOTOS -> Glyphs.image
         FileKind.MUSIC -> Glyphs.music

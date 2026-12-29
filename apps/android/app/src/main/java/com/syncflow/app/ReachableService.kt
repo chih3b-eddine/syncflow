@@ -39,7 +39,8 @@ class ReachableService : Service() {
         val preferences = Preferences(this)
         val shown = runCatching {
             startForeground(
-                NOTIFICATION_ID, notification(),
+                NOTIFICATION_ID,
+                notification(),
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
             )
         }.isSuccess
@@ -75,10 +76,15 @@ class ReachableService : Service() {
             NotificationChannel(CHANNEL, "Reachable", NotificationManager.IMPORTANCE_LOW),
         )
         val open = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+            this,
+            0,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE,
         )
         val stop = PendingIntent.getService(
-            this, 0, Intent(this, ReachableService::class.java).setAction(STOP),
+            this,
+            0,
+            Intent(this, ReachableService::class.java).setAction(STOP),
             PendingIntent.FLAG_IMMUTABLE,
         )
         return NotificationCompat.Builder(this, CHANNEL)

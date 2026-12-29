@@ -1,0 +1,15 @@
+root = true
+
+[*.{kt,kts}]
+ktlint_code_style = android_studio
+max_line_length = 120
+ij_kotlin_allow_trailing_comma = true
+ij_kotlin_allow_trailing_comma_on_call_site = true
+# Compose functions are named like types.
+ktlint_function_naming_ignore_when_annotated_with = Composable
+# Compose and the engine need dozens of names each.
+ktlint_standard_no-wildcard-imports = disabled
+
+# Generated.
+[crates/sync-engine/bindings/**]
+ktlint = disabled

@@ -44,9 +44,8 @@ fun ago(timestamp: String, now: Instant = Instant.now()): String {
 }
 
 /** A file's modification day, from seconds since 1970. */
-fun day(seconds: Double): String =
-    DateTimeFormatter.ofPattern("d MMM yyyy")
-        .format(Instant.ofEpochSecond(seconds.toLong()).atZone(ZoneId.systemDefault()))
+fun day(seconds: Double): String = DateTimeFormatter.ofPattern("d MMM yyyy")
+    .format(Instant.ofEpochSecond(seconds.toLong()).atZone(ZoneId.systemDefault()))
 
 /** The choices for the space old copies may take, in bytes; null for no limit. */
 val copyLimits: List<ULong?> = listOf(null) + listOf(1uL, 5uL, 10uL, 50uL).map { it * 1_000_000_000uL }

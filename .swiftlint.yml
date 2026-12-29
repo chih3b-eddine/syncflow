@@ -1,0 +1,23 @@
+included:
+  - apps/macos/Package.swift
+  - apps/macos/Sources/SyncFlow
+  - apps/macos/Tests
+strict: true
+opt_in_rules:
+  - contains_over_filter_count
+  - contains_over_first_not_nil
+  - empty_count
+  - first_where
+  - force_unwrapping
+  - last_where
+  - redundant_nil_coalescing
+disabled_rules:
+  - file_length
+  - identifier_name
+  # The usual way to write a SwiftUI button.
+  - multiple_closures_with_trailing_closure
+  # Needs Xcode's libraries, which the check in CI does without.
+  - statement_position
+  - type_body_length
+cyclomatic_complexity:
+  ignores_case_statements: true
