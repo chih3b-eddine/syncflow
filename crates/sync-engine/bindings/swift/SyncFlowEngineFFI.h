@@ -289,6 +289,11 @@ uint64_t uniffi_sync_engine_fn_clone_peerserverhandle(uint64_t handle, RustCallS
 void uniffi_sync_engine_fn_free_peerserverhandle(uint64_t handle, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_PEERSERVERHANDLE_IS_SYNCING
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_PEERSERVERHANDLE_IS_SYNCING
+int8_t uniffi_sync_engine_fn_method_peerserverhandle_is_syncing(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_PEERSERVERHANDLE_PORT
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_PEERSERVERHANDLE_PORT
 uint16_t uniffi_sync_engine_fn_method_peerserverhandle_port(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -1134,6 +1139,12 @@ uint16_t uniffi_sync_engine_checksum_method_discoveryresponderhandle_port(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_DISCOVERYRESPONDERHANDLE_STOP
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_DISCOVERYRESPONDERHANDLE_STOP
 uint16_t uniffi_sync_engine_checksum_method_discoveryresponderhandle_stop(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_PEERSERVERHANDLE_IS_SYNCING
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_PEERSERVERHANDLE_IS_SYNCING
+uint16_t uniffi_sync_engine_checksum_method_peerserverhandle_is_syncing(void
     
 );
 #endif

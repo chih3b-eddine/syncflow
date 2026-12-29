@@ -791,6 +791,11 @@ public func FfiConverterTypeDiscoveryResponderHandle_lift(_ handle: UInt64) thro
 public protocol PeerServerHandleProtocol: AnyObject, Sendable {
     
     /**
+     * Whether another device is syncing with this one right now.
+     */
+    func isSyncing()  -> Bool
+    
+    /**
      * The bound TCP port (useful when started with port 0).
      */
     func port()  -> UInt16
@@ -862,6 +867,18 @@ open class PeerServerHandle: PeerServerHandleProtocol, @unchecked Sendable {
 
     
 
+    
+    /**
+     * Whether another device is syncing with this one right now.
+     */
+open func isSyncing() -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_peerserverhandle_is_syncing(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
     
     /**
      * The bound TCP port (useful when started with port 0).
@@ -2069,6 +2086,79 @@ public func FfiConverterTypeActionResult_lift(_ buf: RustBuffer) throws -> Actio
 
 
 /**
+ * The two versions of a file changed on both sides.
+ */
+public struct ConflictCopy: Equatable, Hashable {
+    public var path: String
+    /**
+     * Whose version kept the name; the later edit does.
+     */
+    public var keptFrom: Side
+    /**
+     * The new name of the other side's version.
+     */
+    public var copy: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(path: String, 
+        /**
+         * Whose version kept the name; the later edit does.
+         */keptFrom: Side, 
+        /**
+         * The new name of the other side's version.
+         */copy: String) {
+        self.path = path
+        self.keptFrom = keptFrom
+        self.copy = copy
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension ConflictCopy: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeConflictCopy: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ConflictCopy {
+        return
+            try ConflictCopy(
+                path: FfiConverterString.read(from: &buf), 
+                keptFrom: FfiConverterTypeSide.read(from: &buf), 
+                copy: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ConflictCopy, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.path, into: &buf)
+        FfiConverterTypeSide.write(value.keptFrom, into: &buf)
+        FfiConverterString.write(value.copy, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeConflictCopy_lift(_ buf: RustBuffer) throws -> ConflictCopy {
+    return try FfiConverterTypeConflictCopy.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeConflictCopy_lower(_ value: ConflictCopy) -> RustBuffer {
+    return FfiConverterTypeConflictCopy.lower(value)
+}
+
+
+/**
  * An unresolved conflict copy (see `conflicts.rs`).
  */
 public struct ConflictInfo: Equatable, Hashable {
@@ -2776,6 +2866,10 @@ public struct FolderSyncReport: Equatable, Hashable {
      */
     public var conflicts: [String]
     /**
+     * Where each version in `conflicts` went.
+     */
+    public var conflictCopies: [ConflictCopy]
+    /**
      * Deletions waiting for a [`Decision`]; nothing happened to them.
      */
     public var pendingDeletions: [PendingDeletion]
@@ -2790,6 +2884,9 @@ public struct FolderSyncReport: Equatable, Hashable {
          * Files changed on both sides; both versions were kept.
          */conflicts: [String], 
         /**
+         * Where each version in `conflicts` went.
+         */conflictCopies: [ConflictCopy], 
+        /**
          * Deletions waiting for a [`Decision`]; nothing happened to them.
          */pendingDeletions: [PendingDeletion], failed: [FailedFile], bytesTotal: UInt64, cancelled: Bool) {
         self.sent = sent
@@ -2797,6 +2894,7 @@ public struct FolderSyncReport: Equatable, Hashable {
         self.deletedHere = deletedHere
         self.deletedThere = deletedThere
         self.conflicts = conflicts
+        self.conflictCopies = conflictCopies
         self.pendingDeletions = pendingDeletions
         self.failed = failed
         self.bytesTotal = bytesTotal
@@ -2824,6 +2922,7 @@ public struct FfiConverterTypeFolderSyncReport: FfiConverterRustBuffer {
                 deletedHere: FfiConverterSequenceString.read(from: &buf), 
                 deletedThere: FfiConverterSequenceString.read(from: &buf), 
                 conflicts: FfiConverterSequenceString.read(from: &buf), 
+                conflictCopies: FfiConverterSequenceTypeConflictCopy.read(from: &buf), 
                 pendingDeletions: FfiConverterSequenceTypePendingDeletion.read(from: &buf), 
                 failed: FfiConverterSequenceTypeFailedFile.read(from: &buf), 
                 bytesTotal: FfiConverterUInt64.read(from: &buf), 
@@ -2837,6 +2936,7 @@ public struct FfiConverterTypeFolderSyncReport: FfiConverterRustBuffer {
         FfiConverterSequenceString.write(value.deletedHere, into: &buf)
         FfiConverterSequenceString.write(value.deletedThere, into: &buf)
         FfiConverterSequenceString.write(value.conflicts, into: &buf)
+        FfiConverterSequenceTypeConflictCopy.write(value.conflictCopies, into: &buf)
         FfiConverterSequenceTypePendingDeletion.write(value.pendingDeletions, into: &buf)
         FfiConverterSequenceTypeFailedFile.write(value.failed, into: &buf)
         FfiConverterUInt64.write(value.bytesTotal, into: &buf)
@@ -6254,6 +6354,31 @@ fileprivate struct FfiConverterSequenceTypeActionResult: FfiConverterRustBuffer 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeConflictCopy: FfiConverterRustBuffer {
+    typealias SwiftType = [ConflictCopy]
+
+    public static func write(_ value: [ConflictCopy], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeConflictCopy.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ConflictCopy] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ConflictCopy]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeConflictCopy.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeConflictInfo: FfiConverterRustBuffer {
     typealias SwiftType = [ConflictInfo]
 
@@ -7233,6 +7358,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_method_discoveryresponderhandle_stop() != 11057) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_method_peerserverhandle_is_syncing() != 58565) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_method_peerserverhandle_port() != 19259) {

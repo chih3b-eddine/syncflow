@@ -5,6 +5,7 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::RecvTimeoutError;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -22,8 +23,10 @@ use crate::transfer::{resume_offset, write_sidecar, CHECKPOINT_BYTES};
 use crate::{usb, util};
 
 const PARTNERS_FILE: &str = "partners.json";
-/// How long the other device may take to list its folder; a first scan hashes every file.
+/// How long an older version, which sends no sign of life, may take to list its folder.
 const SCAN_TIMEOUT: Duration = Duration::from_secs(60 * 60);
+/// How often a device that is still listing its folder says so.
+const SIGN_OF_LIFE: Duration = Duration::from_secs(10);
 
 /// A device this one is paired with.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -350,12 +353,15 @@ impl Folder for RemoteFolder {
     }
 
     fn open(&mut self, other_id: &str) -> PeerResult<(Manifest, StoredBase)> {
-        self.io
-            .send_msg(&json!({"type": "folder_open", "node_id": other_id}))?;
+        self.io.send_msg(
+            &json!({"type": "folder_open", "node_id": other_id, "signs_of_life": true}),
+        )?;
         self.io.set_read_timeout(SCAN_TIMEOUT);
-        let reply = self.io.recv_msg();
+        let mut reply = self.io.recv_msg()?;
         self.io.set_read_timeout(self.timeout);
-        let reply = reply?;
+        while msg_type(&reply) == "working" {
+            reply = self.io.recv_msg()?;
+        }
         if msg_type(&reply) != "folder_opened" {
             return Err(PeerError::Protocol(msg_str(&reply, "reason").to_string()));
         }
@@ -610,7 +616,11 @@ pub(crate) fn serve_folder(
         ));
     }
     let mut local = LocalFolder::device(root, state_dir)?;
-    let (manifest, base) = local.open(&other_id)?;
+    let (manifest, base) = if request["signs_of_life"] == json!(true) {
+        open_with_signs_of_life(&mut local, io, &other_id, SIGN_OF_LIFE)?
+    } else {
+        local.open(&other_id)?
+    };
     io.send_msg(&json!({
         "type": "folder_opened",
         "root": util::path_string(local.root()),
@@ -645,6 +655,30 @@ pub(crate) fn serve_folder(
             Err(err) => send_failure(io, &err)?,
         }
     }
+}
+
+/// List the folder, telling the other device now and then that it is not forgotten.
+fn open_with_signs_of_life(
+    local: &mut LocalFolder,
+    io: &mut FrameIo,
+    other_id: &str,
+    every: Duration,
+) -> PeerResult<(Manifest, StoredBase)> {
+    std::thread::scope(|scope| {
+        let (done, listed) = std::sync::mpsc::channel();
+        scope.spawn(move || {
+            let _ = done.send(local.open(other_id));
+        });
+        loop {
+            match listed.recv_timeout(every) {
+                Ok(result) => return result,
+                Err(RecvTimeoutError::Timeout) => io.send_msg(&json!({"type": "working"}))?,
+                Err(RecvTimeoutError::Disconnected) => {
+                    return Err(PeerError::Protocol("listing the folder failed".to_string()))
+                }
+            }
+        }
+    })
 }
 
 fn send_failure(io: &mut FrameIo, err: &PeerError) -> PeerResult<()> {

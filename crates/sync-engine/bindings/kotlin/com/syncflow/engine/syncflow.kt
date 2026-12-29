@@ -813,6 +813,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sync_engine_checksum_method_discoveryresponderhandle_stop(
     ): Int
+    external fun uniffi_sync_engine_checksum_method_peerserverhandle_is_syncing(
+    ): Int
     external fun uniffi_sync_engine_checksum_method_peerserverhandle_port(
     ): Int
     external fun uniffi_sync_engine_checksum_method_peerserverhandle_set_pairing_code(
@@ -945,6 +947,8 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_sync_engine_fn_free_peerserverhandle(`handle`: Long,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_sync_engine_fn_method_peerserverhandle_is_syncing(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Byte
     external fun uniffi_sync_engine_fn_method_peerserverhandle_port(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Int
     external fun uniffi_sync_engine_fn_method_peerserverhandle_set_pairing_code(`ptr`: Long,`pairingCode`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1313,6 +1317,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_method_discoveryresponderhandle_stop() and 0xFFFF) != 11057) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_peerserverhandle_is_syncing() and 0xFFFF) != 58565) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_method_peerserverhandle_port() and 0xFFFF) != 19259) {
@@ -2240,6 +2247,11 @@ public object FfiConverterTypeDiscoveryResponderHandle: FfiConverter<DiscoveryRe
 public interface PeerServerHandleInterface {
     
     /**
+     * Whether another device is syncing with this one right now.
+     */
+    fun `isSyncing`(): kotlin.Boolean
+    
+    /**
      * The bound TCP port (useful when started with port 0).
      */
     fun `port`(): kotlin.UShort
@@ -2366,6 +2378,22 @@ open class PeerServerHandle: Disposable, AutoCloseable, PeerServerHandleInterfac
             }
         }
     }
+
+    
+    /**
+     * Whether another device is syncing with this one right now.
+     */override fun `isSyncing`(): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sync_engine_fn_method_peerserverhandle_is_syncing(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
 
     
     /**
@@ -4188,6 +4216,58 @@ public object FfiConverterTypeActionResult: FfiConverterRustBuffer<ActionResult>
 
 
 /**
+ * The two versions of a file changed on both sides.
+ */
+data class ConflictCopy (
+    var `path`: kotlin.String
+    , 
+    /**
+     * Whose version kept the name; the later edit does.
+     */
+    var `keptFrom`: Side
+    , 
+    /**
+     * The new name of the other side's version.
+     */
+    var `copy`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeConflictCopy: FfiConverterRustBuffer<ConflictCopy> {
+    override fun read(buf: ByteBuffer): ConflictCopy {
+        return ConflictCopy(
+            FfiConverterString.read(buf),
+            FfiConverterTypeSide.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ConflictCopy) = (
+            FfiConverterString.allocationSize(value.`path`) +
+            FfiConverterTypeSide.allocationSize(value.`keptFrom`) +
+            FfiConverterString.allocationSize(value.`copy`)
+    )
+
+    override fun write(value: ConflictCopy, buf: ByteBuffer) {
+            FfiConverterString.write(value.`path`, buf)
+            FfiConverterTypeSide.write(value.`keptFrom`, buf)
+            FfiConverterString.write(value.`copy`, buf)
+    }
+}
+
+
+
+/**
  * An unresolved conflict copy (see `conflicts.rs`).
  */
 data class ConflictInfo (
@@ -4737,6 +4817,11 @@ data class FolderSyncReport (
     var `conflicts`: List<kotlin.String>
     , 
     /**
+     * Where each version in `conflicts` went.
+     */
+    var `conflictCopies`: List<ConflictCopy>
+    , 
+    /**
      * Deletions waiting for a [`Decision`]; nothing happened to them.
      */
     var `pendingDeletions`: List<PendingDeletion>
@@ -4767,6 +4852,7 @@ public object FfiConverterTypeFolderSyncReport: FfiConverterRustBuffer<FolderSyn
             FfiConverterSequenceString.read(buf),
             FfiConverterSequenceString.read(buf),
             FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceTypeConflictCopy.read(buf),
             FfiConverterSequenceTypePendingDeletion.read(buf),
             FfiConverterSequenceTypeFailedFile.read(buf),
             FfiConverterULong.read(buf),
@@ -4780,6 +4866,7 @@ public object FfiConverterTypeFolderSyncReport: FfiConverterRustBuffer<FolderSyn
             FfiConverterSequenceString.allocationSize(value.`deletedHere`) +
             FfiConverterSequenceString.allocationSize(value.`deletedThere`) +
             FfiConverterSequenceString.allocationSize(value.`conflicts`) +
+            FfiConverterSequenceTypeConflictCopy.allocationSize(value.`conflictCopies`) +
             FfiConverterSequenceTypePendingDeletion.allocationSize(value.`pendingDeletions`) +
             FfiConverterSequenceTypeFailedFile.allocationSize(value.`failed`) +
             FfiConverterULong.allocationSize(value.`bytesTotal`) +
@@ -4792,6 +4879,7 @@ public object FfiConverterTypeFolderSyncReport: FfiConverterRustBuffer<FolderSyn
             FfiConverterSequenceString.write(value.`deletedHere`, buf)
             FfiConverterSequenceString.write(value.`deletedThere`, buf)
             FfiConverterSequenceString.write(value.`conflicts`, buf)
+            FfiConverterSequenceTypeConflictCopy.write(value.`conflictCopies`, buf)
             FfiConverterSequenceTypePendingDeletion.write(value.`pendingDeletions`, buf)
             FfiConverterSequenceTypeFailedFile.write(value.`failed`, buf)
             FfiConverterULong.write(value.`bytesTotal`, buf)
@@ -7694,6 +7782,34 @@ public object FfiConverterSequenceTypeActionResult: FfiConverterRustBuffer<List<
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeActionResult.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeConflictCopy: FfiConverterRustBuffer<List<ConflictCopy>> {
+    override fun read(buf: ByteBuffer): List<ConflictCopy> {
+        val len = buf.getInt()
+        return List<ConflictCopy>(len) {
+            FfiConverterTypeConflictCopy.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ConflictCopy>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeConflictCopy.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ConflictCopy>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeConflictCopy.write(it, buf)
         }
     }
 }
