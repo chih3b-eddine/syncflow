@@ -5,5 +5,5 @@
 // `scripts/sync-version.py --check` in packaging and releases).
 
 enum SyncFlowVersion {
-    static let current = "0.2.0"
+    static let current = "0.0.0"
 }

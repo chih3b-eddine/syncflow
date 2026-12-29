@@ -24,6 +24,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: crates
+      - name: Version copies match VERSION
+        run: python scripts/sync-version.py --check
       - name: Compile check
         run: python -m compileall -q syncflow_engine tests
       - name: Build + stage Rust engine for the Python CLI

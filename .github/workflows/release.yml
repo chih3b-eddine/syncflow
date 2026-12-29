@@ -1,9 +1,11 @@
 # Release packaging (docs/releasing.md).
 #
-# Triggered by pushing a vX.Y.Z tag (which must match the VERSION file)
-# or manually via workflow_dispatch. Manual runs default to dry-run:
-# every artifact is built and uploaded as a workflow artifact, but no
-# GitHub release is published.
+# Triggered by pushing a vX.Y.Z tag, or manually via workflow_dispatch.
+# The tag is the version: each job writes it to VERSION and its copies
+# before building, and nothing is committed back. Manual runs default to
+# dry-run: every artifact is built and uploaded as a workflow artifact,
+# but no GitHub release is published. On a branch they build the
+# placeholder version in VERSION; publishing needs a tag.
 #
 # NOTE: the GitHub App used by automation has no `workflows` permission,
 # so this file must be pushed by the repository owner personally.
@@ -24,7 +26,7 @@ permissions:
 
 jobs:
   verify:
-    name: Verify version + tests
+    name: Resolve version + tests
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -33,17 +35,19 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Tag must match VERSION; version copies must not drift
+      - name: Take the version from the tag
         id: version
+        env:
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
         run: |
-          version="$(cat VERSION)"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          if [ "${{ github.ref_type }}" = "tag" ] && \
-             [ "${{ github.ref_name }}" != "v$version" ]; then
-            echo "::error::tag ${{ github.ref_name }} != v$version (VERSION file)"
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            python3 scripts/sync-version.py --set "$GITHUB_REF_NAME"
+          elif [ "$DRY_RUN" != "true" ]; then
+            echo "::error::publishing needs a vX.Y.Z tag; run this workflow on a tag"
             exit 1
           fi
           python3 scripts/sync-version.py --check
+          echo "version=$(cat VERSION)" >> "$GITHUB_OUTPUT"
       # The Python CLI wraps the Rust engine, so its tests need the
       # native library staged (debug build: faster to compile).
       - uses: dtolnay/rust-toolchain@stable
@@ -61,6 +65,8 @@ jobs:
     name: Python CLI tarball (macos-arm64)
     needs: verify
     runs-on: macos-15
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -70,6 +76,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: crates
+      - name: Stamp the release version
+        run: python3 scripts/sync-version.py --set "$VERSION"
       - name: Package Python CLI (builds the Rust engine, release)
         run: python3 scripts/package-release.py --only python
       - uses: actions/upload-artifact@v4
@@ -86,6 +94,8 @@ jobs:
       matrix:
         arch: [arm64]
     runs-on: macos-15
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -97,6 +107,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: crates
+      - name: Stamp the release version
+        run: python3 scripts/sync-version.py --set "$VERSION"
       # Unsigned SwiftPM executable tarball, clearly labeled. The Rust
       # engine is statically linked (package-release.py builds the
       # XCFramework first). Signing + notarization hooks are TODO
@@ -118,8 +130,11 @@ jobs:
     runs-on: ubuntu-latest
     env:
       KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      VERSION: ${{ needs.verify.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+      - name: Stamp the release version
+        run: python3 scripts/sync-version.py --set "$VERSION"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -140,7 +155,6 @@ jobs:
           SYNCFLOW_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           SYNCFLOW_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           SYNCFLOW_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          VERSION: ${{ needs.verify.outputs.version }}
         run: |
           mkdir -p dist
           if [ -n "$KEYSTORE_BASE64" ]; then

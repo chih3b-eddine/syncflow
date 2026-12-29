@@ -49,7 +49,7 @@ verification pending · ⏳ decision needed (plan §19)
 | Python CLI (`syncflow_engine/`) | ✅ | Thin UniFFI wrapper, no sync logic of its own; build/stage the native library with `python3 scripts/build-python-cli.py` (`--version`/`check-update`/`update` work without it) |
 | Progress, pause/cancel, crash recovery, destination lease | ✅ | Rust engine + UniFFI callback/cancel handle; cancelled runs never advance the checkpoint; lease heartbeat/expiry takeover tested |
 | Performance benchmark | 🟡 | `scripts/benchmark.py` measures the Rust engine via the bindings; `docs/performance.md` Python-vs-Rust numbers are pre-migration history — full 50k-file profile still to run on real SSD hardware |
-| GitHub releases + auto-update | 🟡 | `VERSION` 0.2.0 single source of truth, `release.yml` (tag-triggered, dry-run dispatch) publishing the macOS arm64 app (unsigned) + `python-macos-arm64` CLI tarball (bundles the native library) + `SHA256SUMS`; packaging verified locally, Python `check-update`/`update` stages the platform-matching tarball + update check in both apps; workflow not yet run, builds unsigned (signing needs certs) |
+| GitHub releases + auto-update | 🟡 | version taken from the `vX.Y.Z` tag, `release.yml` (tag-triggered, dry-run dispatch) publishing the macOS arm64 app (unsigned) + `python-macos-arm64` CLI tarball (bundles the native library) + `SHA256SUMS`; packaging verified locally, Python `check-update`/`update` stages the platform-matching tarball + update check in both apps; workflow not yet run, builds unsigned (signing needs certs) |
 | UniFFI bindings for Kotlin/Swift/Python | 🟡 | `crates/sync-engine/src/ffi.rs` + generated bindings checked in under `crates/sync-engine/bindings/`; Python CLI, macOS and Android apps consume theirs |
 | One sync folder per device (two-way, deletions approved, encrypted) | ✅ | Rust `folder.rs`, `folder_net.rs`, `home.rs`; tested between folders and over localhost |
 | Android app (`apps/android/`) | 🟡 | Devices, Files, Duplicates, Dashboard and Settings around the sync folder; built by CI, not device-tested |
@@ -189,7 +189,7 @@ Details: [`docs/architecture.md`](docs/architecture.md).
 
 1. Run the macOS app on the MacBook Air M4, first against throwaway folders,
    then against a test folder on the SSD.
-2. Dry-run the release workflow, then cut the first `v0.2.0` tag — see
+2. Dry-run the release workflow, then push the first release tag — see
    `docs/releasing.md`.
 3. Test the Android app on the S25, including pairing over Wi-Fi and the
    daily SSD sync under Samsung One UI.
