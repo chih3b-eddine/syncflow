@@ -16,6 +16,9 @@ SyncFlow/
 # ...but not the macOS app sources, whose directory is also named SyncFlow
 !apps/macos/Sources/SyncFlow/
 !apps/macos/Sources/SyncFlow/**
+# ...nor the Kotlin package com.syncflow: a Mac ignores letter case
+!apps/android/app/src/*/java/com/syncflow/
+!crates/sync-engine/bindings/kotlin/com/syncflow/
 
 # Local test/demo data
 /tmp/
