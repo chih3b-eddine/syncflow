@@ -132,7 +132,7 @@ fn a_device_that_is_not_paired_sees_nothing() {
     let other = json!({"type": "folder_open", "node_id": "someone-else"});
     let answer = talk(port, &[hello.clone(), right.clone(), other]);
     assert_eq!(answer["type"], "error", "{answer}");
-    // The command line's own way of syncing is gone.
+    // A request only old versions send.
     let old = json!({"type": "sync_request", "mode": "mirror"});
     assert_eq!(talk(port, &[hello, right, old])["type"], "error");
 }

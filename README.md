@@ -3,7 +3,7 @@
 Keeps one folder the same on your Android phone, your Mac and a portable SSD.
 Files move directly between your devices. There is no cloud.
 
-- [Guide](docs/guide.md): use the apps and the command line
+- [Guide](docs/guide.md): use the apps
 - [Development](docs/development.md): how it works, build, test, release
 - [Security](SECURITY.md): what is protected, and how to report a problem
 
@@ -11,12 +11,11 @@ Files move directly between your devices. There is no cloud.
 
 - **Two-way sync** between phone, Mac and SSD, over the local network, a USB cable or the drive itself
 - **Automatic sync** soon after files change, if you turn it on; a sync can be paused and resumed
-- **Deletions are approved** by you; replaced and deleted files can be restored for 30 days
+- **Deletions are approved** by you; replaced and deleted files can be restored for 30 days, within a size limit you choose
 - **Edited on both sides**: both versions are kept, and you choose one in the app
 - **Safe copies**: resumable, and checked before they replace anything
 - **Pairing** by QR code or typed code; connections are encrypted
 - **In the apps**: file previews, search and filters, duplicate cleaning, statistics, recently deleted files, daily SSD sync, update check
-- **Command line**: backup, mirror and two-way sync, a job queue, search and pruning
 
 ## To do
 
@@ -38,7 +37,6 @@ Files move directly between your devices. There is no cloud.
 
 | Folder | Contents |
 |---|---|
-| `crates/sync-engine` | The sync engine, in Rust; everything else calls it |
+| `crates/sync-engine` | The sync engine and the logic both apps share, in Rust |
 | `apps/android`, `apps/macos` | The apps |
-| `syncflow_engine` | The command line, in Python |
-| `scripts` | Build, packaging and version scripts |
+| `scripts` | Build, release and version scripts |

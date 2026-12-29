@@ -63,7 +63,13 @@ replaces is kept in turn. Look on the device where the file was replaced: that i
 where the copy is. On an SSD, copies are in the hidden `.syncflow` folder, under
 `versions/` and `trash/`.
 
-Copies older than 30 days, of both kinds, are removed after a sync.
+Copies of both kinds are deleted for good after 30 days. To use less space, set
+Settings → **Space for old copies** on each device:
+
+- The oldest copies go first, now and after each sync.
+- A drive follows the limit of the device that syncs it, at its next sync.
+- A deleted or replaced file larger than the limit cannot be restored.
+- SyncFlow says how much a lower limit deletes before you accept it.
 
 ## Replace a device
 
@@ -84,37 +90,3 @@ If you are asked about deletions you did not make, choose **Keep**.
 | It no longer accepts this device | Remove it on both devices, then pair again |
 | The folder is in use | Another sync is running, or one crashed: wait two minutes |
 | A name cannot be stored | Rename the file without `< > : " \| ? * \` |
-
-## Command line
-
-Needs Python 3.11+. Download it from the releases page and run `./syncflow`, or
-[build it](development.md#build). `--help` lists every command.
-
-```sh
-syncflow plan ~/Photos /Volumes/SSD/Photos      # preview
-syncflow sync ~/Photos /Volumes/SSD/Photos      # backup
-syncflow sync A B --mode two-way
-syncflow conflicts list B
-syncflow prune B --max-versions 5 --dry-run     # free space
-```
-
-| Mode | Does |
-|---|---|
-| `backup` (default) | Copies to the destination; never deletes there |
-| `mirror` | Makes the destination identical; asks before deleting |
-| `two-way` | Changes and deletions go both ways |
-
-Between two computers:
-
-```sh
-syncflow serve ~/Files --pair                              # shows a code
-syncflow pair <address> 49320 <code>                       # on the other one
-syncflow peer-sync ~/Files <address> 49320 --mode two-way
-```
-
-The connection is encrypted. To use your own certificate, give `--cert` and
-`--key` to `serve` and `--cafile` to `pair` and `peer-sync`; `--plaintext` on
-both sides turns encryption off. A computer paired with an older version must
-be paired again.
-
-Exit codes: `0` success, `1` failures or conflicts, `2` wrong usage or cancelled.
