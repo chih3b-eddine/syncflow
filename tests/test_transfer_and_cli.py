@@ -1,11 +1,4 @@
-"""Checkpoint/history/journal rules and the CLI surface itself.
-
-Removed with no CLI equivalent: resumable transfer from a pre-seeded
-staging partial (the staging format is a Rust-engine internal; resume
-is covered by the Rust tests). The failed-file rule is covered here
-through a real failure the CLI can produce: a destination path where
-a directory is needed but a file sits.
-"""
+"""Checkpoint, history and journal rules, and the CLI itself."""
 
 import json
 import os

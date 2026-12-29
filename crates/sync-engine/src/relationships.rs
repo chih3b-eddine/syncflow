@@ -1,9 +1,4 @@
-//! Persistent sync relationships (plan §4: mode is per folder
-//! relationship). Port of `syncflow_engine/relationships.py`, including
-//! the `relationships.json` shape in the device state directory, so a
-//! state directory written by the Python engine is readable here and
-//! vice versa. The schedule field is stored and displayed; scheduled
-//! execution belongs to the native apps' background schedulers or cron.
+//! Saved source, destination and mode, in `relationships.json`. Schedules are stored but not run.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -24,7 +19,7 @@ pub struct Relationship {
     pub name: String,
     pub source: String,
     pub destination: String,
-    /// Serialized as the CLI name (`two-way`), matching Python.
+    /// Stored under its CLI name (`two-way`).
     #[serde(
         serialize_with = "serialize_mode",
         deserialize_with = "deserialize_mode"
@@ -62,9 +57,7 @@ fn deserialize_mode<'de, D: serde::Deserializer<'de>>(
     SyncMode::parse(&value).map_err(serde::de::Error::custom)
 }
 
-/// Resolve the state directory (override, else `$SYNCFLOW_HOME`, else
-/// `~/.syncflow`), creating it if needed. Shared with the device
-/// registry in [`crate::network`].
+/// The state directory: `override_dir`, else `$SYNCFLOW_HOME`, else `~/.syncflow`.
 pub fn resolve_state_dir(override_dir: Option<&Path>) -> Result<PathBuf> {
     default_state_dir(override_dir).map_err(|err| match err {
         crate::network::PeerError::Io(err) => Error::Io(err),
@@ -84,7 +77,7 @@ fn absolute(path: &Path) -> PathBuf {
 }
 
 /// JSON-backed CRUD store for relationships in the state directory.
-/// Loads/saves on every operation, like the Python store.
+/// Loads/saves on every operation.
 #[derive(Debug, Clone)]
 pub struct RelationshipStore {
     state_dir: PathBuf,

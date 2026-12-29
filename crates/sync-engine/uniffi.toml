@@ -5,6 +5,4 @@
 package_name = "com.syncflow.engine"
 
 [bindings.swift]
-# Generated Swift is imported as this module once packaged; the macOS app
-# still uses its Swift LocalSyncEngine until it swaps conformances.
 module_name = "SyncFlowEngine"

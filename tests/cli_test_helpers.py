@@ -1,18 +1,4 @@
-"""Shared helpers for the CLI-level test suite.
-
-The Python package is a thin CLI wrapper over the Rust engine (see
-docs/adr/0003-rust-source-of-truth.md), so tests drive
-``syncflow_engine.cli.main`` in-process and assert on exit codes,
-stdout/stderr, and the real files the engine leaves behind.
-
-Native library: engine commands need the UniFFI bindings + cdylib
-staged (``scripts/build-python-cli.py``) or findable in a dev checkout.
-``ensure_native()`` is a no-op when the loader can already load the
-engine (the normal case, and how CI runs: it pre-builds), and only
-then falls back to building/staging a debug build itself, so a bare
-``python3 -m unittest discover -s tests`` works from a fresh checkout
-with cargo on PATH.
-"""
+"""Shared helpers: run the CLI in-process, building the engine first if needed."""
 
 from __future__ import annotations
 
@@ -62,14 +48,7 @@ def ensure_native() -> None:
 
 
 def run_cli(*argv: str, stdin_text: str = "") -> tuple[int, str, str]:
-    """Run the CLI in-process; return (exit code, stdout, stderr).
-
-    stdin is replaced with a non-tty StringIO so confirmation prompts
-    (mirror deletions, `update`) behave deterministically whether or
-    not the test runner itself has a terminal. argparse --help /
-    --version / usage errors raise SystemExit, as they do in a shell;
-    tests for those assert on it directly.
-    """
+    """Run the CLI; return (exit code, stdout, stderr). stdin is not a terminal."""
     out, err = io.StringIO(), io.StringIO()
     with mock.patch.object(sys, "stdin", io.StringIO(stdin_text)), \
             redirect_stdout(out), redirect_stderr(err):

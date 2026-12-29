@@ -1,31 +1,7 @@
-//! Sync execution: apply a plan with journaling and verified checkpoints.
-//!
-//! Safety rules enforced here (plan §3.4, §4, §6.5, §9), identical to
-//! `sync.py` in the Python reference engine:
-//!
-//! - Writes are serialized: one file at a time, one transaction at a time.
-//! - A file is recorded as synced only after its transferred content
-//!   passes hash verification and is atomically renamed into place.
-//! - Overwritten files are preserved in `versions/`; deletions move to
-//!   `trash/`; conflicts keep both versions. Nothing is silently discarded.
-//! - Every run writes a journal entry (started as `in_progress` so a crash
-//!   or unplug leaves a recovery marker) and a history record, including
-//!   failed runs — failures are visible, never hidden.
-//! - The checkpoint manifest advances only on a fully successful run (no
-//!   failures, no unresolved conflicts, not cancelled). A failed file is
-//!   therefore never marked synced; it is simply re-planned next run,
-//!   where already-verified files show up as unchanged.
-//! - One writer per destination: the destination lease ([`crate::lease`])
-//!   is held for the whole run and released on completion, cancellation
-//!   and error. Under the lease, an `in_progress` journal from a crashed
-//!   run is recovered before planning ([`crate::recovery`]).
-//! - Cancellation is cooperative (between files and transfer chunks);
-//!   a cancelled run is journaled/history-recorded as cancelled and
-//!   leaves partial transfers resumable in staging.
-//!
-//! Sync state (checkpoint, journal, history, versions, trash, staging)
-//! lives in the destination's metadata root: `SyncFlow/` for a portable
-//! library, `.syncflow/` for a plain directory.
+//! Runs a plan, one file at a time.
+//! - A file counts as synced only once its hash is verified and it is renamed into place.
+//! - Replaced files go to `versions/`, deleted ones to `trash/`, and conflicts keep both.
+//! - The checkpoint advances only if the whole run succeeded.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
@@ -61,11 +37,7 @@ pub const CHECKPOINT_SCHEMA_VERSION: u32 = 1;
 /// Metadata directory name for a plain (non-library) destination.
 pub const PLAIN_METADATA_DIR_NAME: &str = ".syncflow";
 
-/// A sync endpoint backed by a local directory. This stands in for a
-/// directly attached SSD or a local folder; the Wi-Fi peer adapter in
-/// [`crate::network`] reuses this same surface (scan, resolve a relative
-/// path, expose a metadata root) so network sync shares local sync
-/// semantics instead of inventing separate ones (plan §5.2).
+/// A local folder as one side of a sync; peer sync uses it too.
 pub(crate) struct LocalEndpoint {
     pub(crate) root: PathBuf,
 }
@@ -117,9 +89,7 @@ impl LocalEndpoint {
     }
 }
 
-/// Move `old` to `new` on the side the rename applies to. Returns false,
-/// changing nothing, unless the old file still has the planned content and
-/// the new path is free.
+/// Rename `old` to `new`. Returns false if the old file changed or the new path is taken.
 fn apply_rename(
     action: &PlanAction,
     old: &str,
@@ -194,10 +164,8 @@ pub fn metadata_root_for(directory: &Path) -> Result<PathBuf> {
     LocalEndpoint::new(directory)?.metadata_root()
 }
 
-/// Absolute, lexically normalized form of `path`, with the longest
-/// existing ancestor canonicalized so symlinked parents (e.g. macOS
-/// `/var` -> `/private/var`) resolve the same way whether or not the
-/// final components exist yet. Checkpoint keys depend on this stability.
+/// Absolute path with symlinked parents resolved, even if the end does not exist yet.
+/// Checkpoint keys depend on it being stable.
 fn absolute_normalized(path: &Path) -> Result<PathBuf> {
     let absolute = if path.is_absolute() {
         path.to_path_buf()
@@ -258,9 +226,7 @@ pub(crate) fn checkpoint_path(
     dest_root: &Path,
     mode: SyncMode,
 ) -> PathBuf {
-    // Keyed by relationship identity. The Python reference uses BLAKE2b
-    // here; this engine uses BLAKE3, so Python checkpoints are not found
-    // by the Rust engine (safe: see the migration note in crates/README.md).
+    // One checkpoint per source, destination and mode.
     let key_source = format!(
         "{}|{}|{}",
         source_root.display(),
@@ -303,13 +269,8 @@ pub fn plan_directories(source_dir: &Path, dest_dir: &Path, mode: SyncMode) -> R
     plan_directories_with_exclusions(source_dir, dest_dir, mode, &[])
 }
 
-/// [`plan_directories`] with exclusion globs, matching the filtering
-/// [`sync_directories_with_control`] applies via
-/// [`SyncOptions::exclusions`]: excluded paths are invisible to
-/// planning on both sides (and in the checkpoint), so a mirror plan
-/// never proposes deleting an excluded destination file. This is the
-/// plan a caller must show for mirror confirmation when the sync that
-/// follows will run with the same exclusions.
+/// [`plan_directories`] with globs that are ignored on both sides.
+/// Use the same ones for the sync that follows.
 pub fn plan_directories_with_exclusions(
     source_dir: &Path,
     dest_dir: &Path,
@@ -348,22 +309,13 @@ pub struct SyncOptions {
     /// Transfer chunk size in bytes (fsync + sidecar checkpoint per
     /// chunk). Must be greater than zero.
     pub chunk_size: usize,
-    /// Destination lease time-to-live; see [`crate::lease`]. The holder
-    /// heartbeats every TTL/4, and a crashed holder's destination can
-    /// be taken over once this expires.
+    /// How long the destination stays locked after a crash.
     pub lease_ttl: Duration,
-    /// Identity recorded in the destination lease file and shown in
-    /// contention errors. Pass a stable device/app ID if available;
-    /// `None` mints a fresh UUID per run.
+    /// Name recorded in the lease; `None` uses a new UUID.
     pub lease_owner_id: Option<String>,
-    /// Exclusion globs (fnmatch, path or basename match): matching
-    /// paths are invisible to planning on both sides, so mirror mode
-    /// never deletes an excluded destination file (Python
-    /// `exclusions=` semantics).
+    /// Globs ignored on both sides, so mirror never deletes what they match.
     pub exclusions: Vec<String>,
-    /// When not empty, only these relative files or folders take part.
-    /// Everything else is invisible to planning on both sides, and keeps
-    /// its checkpoint entry.
+    /// If not empty, sync only these files or folders.
     pub selection: Vec<String>,
 }
 
@@ -395,9 +347,7 @@ impl SyncOptions {
     }
 }
 
-/// Execute a sync between two local directories with the default chunk
-/// size and return the result. The destination directory is created if it
-/// does not exist.
+/// Sync two local folders with the default settings, creating the destination if needed.
 pub fn sync_directories(source_dir: &Path, dest_dir: &Path, mode: SyncMode) -> Result<SyncResult> {
     sync_directories_with_control(
         source_dir,
@@ -409,8 +359,8 @@ pub fn sync_directories(source_dir: &Path, dest_dir: &Path, mode: SyncMode) -> R
     )
 }
 
-/// [`sync_directories`] with an explicit transfer chunk size (mainly for
-/// tests and future benchmarking, plan §16).
+/// [`sync_directories`] with an explicit transfer chunk size (for tests
+/// and benchmarks).
 pub fn sync_directories_with_chunk_size(
     source_dir: &Path,
     dest_dir: &Path,
@@ -431,13 +381,8 @@ pub fn sync_directories_with_chunk_size(
     )
 }
 
-/// Replay crash recovery for a destination without syncing: mark any
-/// `in_progress` journal from an interrupted run as `recovered`,
-/// validate staging sidecars for resume, and return a report. The
-/// checkpoint is never touched. Runs under the destination lease, so it
-/// is refused with [`Error::LeaseHeld`] while a sync is live; a
-/// destination with no metadata yet recovers nothing and creates
-/// nothing.
+/// Repair what an interrupted sync left behind, without syncing.
+/// Fails with [`Error::LeaseHeld`] while a sync is running.
 pub fn recover_destination(dest_dir: &Path) -> Result<RecoveryReport> {
     let dest = LocalEndpoint::new(dest_dir)?;
     let metadata = dest.metadata_root()?;
@@ -450,25 +395,9 @@ pub fn recover_destination(dest_dir: &Path) -> Result<RecoveryReport> {
     report
 }
 
-/// Execute a sync with progress reporting and cooperative cancellation.
-///
-/// `progress`, when supplied, receives a [`SyncProgress`] snapshot after
-/// planning, before each actionable file, after each transfer chunk,
-/// after each file, and once at the end (including for a cancelled
-/// run). Scanning/planning itself reports no progress and is not
-/// cancellable; cancellation takes effect between files and between
-/// transfer chunks. A cancelled run returns `Ok` with
-/// `result.cancelled == true`: journal and history record the
-/// cancellation, the checkpoint does not advance, already-verified
-/// files stay in place, and a stopped transfer's `.part` + sidecar
-/// remain in staging for resume — nothing is half-renamed.
-///
-/// The destination lease (see [`crate::lease`]) is held for the whole
-/// run and released on completion, cancellation and error; a concurrent
-/// sync to the same destination is refused with [`Error::LeaseHeld`]
-/// before it writes anything. Under the lease, any `in_progress`
-/// journal from a crashed previous run is recovered first (see
-/// [`crate::recovery`]) and reported in `result.recovery`.
+/// Run a sync with progress and cancellation.
+/// A cancelled run returns `Ok` with `cancelled == true`; its partial copies can be resumed.
+/// Fails with [`Error::LeaseHeld`] if another sync is using the destination.
 pub fn sync_directories_with_control(
     source_dir: &Path,
     dest_dir: &Path,
@@ -614,9 +543,7 @@ pub fn sync_directories_with_control(
             continue;
         }
         if action.kind != ActionKind::Unchanged {
-            // Cancellation and lease loss are checked between files;
-            // transfers also check between chunks. Pause blocks here
-            // (and between chunks) until resumed or cancelled.
+            // Checked between files here, and between chunks during a transfer.
             cancel.wait_while_paused();
             if cancel.is_cancelled() {
                 cancelled = true;
@@ -686,9 +613,7 @@ pub fn sync_directories_with_control(
                 abort_error = Some(err);
             }
             Err(err) => {
-                // execute_action converts per-file failures to results;
-                // anything else reaching here is treated the same way
-                // rather than aborting the run record.
+                // Treat unexpected errors as a failure of this file, so the run is still recorded.
                 if action.kind != ActionKind::Unchanged {
                     tracker.finish_file();
                 }
@@ -794,9 +719,7 @@ pub fn sync_directories_with_control(
     // follow-up sync) observes the result; drop would do it anyway.
     drop(lease);
     match abort_error {
-        // The run record above is complete and visible; the caller
-        // still gets the clear lease error rather than a result that
-        // looks like ordinary per-file failure.
+        // Report the lost lease itself, not a list of failed files.
         Some(err) => Err(err),
         None => Ok(result),
     }
@@ -880,9 +803,8 @@ impl<'a> ProgressTracker<'a> {
     }
 }
 
-/// The agreed state after a fully successful run, for the checkpoint.
-/// Destination-only files kept by backup mode and paths deleted on both
-/// sides have no direction and are not part of the agreed state.
+/// The state both sides agreed on, for the checkpoint.
+/// Files that only the destination has are left out.
 pub(crate) fn checkpoint_entries(plan: &SyncPlan) -> BTreeMap<String, FileEntry> {
     let mut entries: BTreeMap<String, FileEntry> = BTreeMap::new();
     for action in &plan.actions {
@@ -901,7 +823,7 @@ pub(crate) fn checkpoint_entries(plan: &SyncPlan) -> BTreeMap<String, FileEntry>
     entries
 }
 
-/// Journal/history shape of a plan action, matching the Python reference.
+/// Journal/history shape of a plan action.
 pub(crate) fn action_json(action: &PlanAction) -> Value {
     json!({
         "kind": action.kind.as_str(),
@@ -911,7 +833,7 @@ pub(crate) fn action_json(action: &PlanAction) -> Value {
     })
 }
 
-/// Journal/history shape of an action result, matching the Python reference.
+/// Journal/history shape of an action result.
 pub(crate) fn result_json(result: &ActionResult) -> Value {
     json!({
         "kind": result.action.kind.as_str(),
@@ -938,7 +860,7 @@ fn execute_action(
     tracker: &mut ProgressTracker,
     lease: &DestinationLease,
 ) -> Result<ActionResult> {
-    // Per-file failure must not abort the whole run (plan §3.4), but
+    // Per-file failure must not abort the whole run, but
     // cancellation and lease loss must: they propagate to the sync loop.
     match execute_action_inner(
         action, source, dest, metadata, stamp, chunk_size, cancel, tracker, lease,
@@ -1021,9 +943,7 @@ fn execute_transfer(
         cancel,
         &mut |bytes| tracker.chunk_bytes(bytes, lease),
     )?;
-    // Last chance to stop before the rename: a cancel that arrived
-    // during verification leaves the verified `.part` resumable and the
-    // receiver's previous copy exactly as it was.
+    // Last chance to stop before the rename.
     if cancel.is_cancelled() {
         return Err(Error::Cancelled(format!(
             "transfer of {} cancelled before rename; verified partial file \
@@ -1136,9 +1056,7 @@ fn execute_conflict(
     ))
 }
 
-/// `dir/name.ext` -> `dir/name.syncflow-conflict-<stamp>.ext`, following
-/// Python `PurePosixPath` stem/suffix rules (a leading-dot name such as
-/// `.hidden` has no suffix).
+/// `dir/name.ext` becomes `dir/name.syncflow-conflict-<stamp>.ext`.
 pub(crate) fn conflict_relative_path(relative_path: &str, stamp: &str) -> String {
     let (parent, name) = match relative_path.rfind('/') {
         Some(index) => (&relative_path[..index], &relative_path[index + 1..]),
@@ -1157,7 +1075,7 @@ pub(crate) fn conflict_relative_path(relative_path: &str, stamp: &str) -> String
 }
 
 /// Return history run records for a library/destination, newest first.
-/// Unreadable or corrupt records are skipped, as in the Python reference.
+/// Unreadable or corrupt records are skipped.
 pub fn load_history(directory: &Path) -> Result<Vec<Value>> {
     let endpoint = LocalEndpoint::new(directory)?;
     let history_dir = endpoint.metadata_root()?.join("history");

@@ -1,10 +1,4 @@
 //! Error type for the whole engine.
-//!
-//! The Python reference raises `OSError`, `ValueError`/`NotADirectoryError`
-//! and a dedicated `IntegrityError`. Those map to [`Error::Io`],
-//! [`Error::InvalidInput`] and [`Error::Integrity`] here; JSON problems in
-//! portable metadata (manifests, checkpoints, sidecars, `library.json`)
-//! map to [`Error::Json`].
 
 use std::fmt;
 
@@ -19,21 +13,14 @@ pub enum Error {
     /// Portable metadata could not be parsed or serialized as JSON.
     Json(serde_json::Error),
     /// Transferred or copied content did not match its expected hash.
-    /// The destination is left untouched when this is raised (plan §9).
+    /// The destination is left untouched when this is raised.
     Integrity(String),
     /// Caller supplied something invalid: unknown mode, nested roots,
     /// a path escaping its endpoint root, a non-directory scan root, ...
     InvalidInput(String),
-    /// The caller cancelled the run via a
-    /// [`crate::control::CancellationToken`]. Raised inside transfers to
-    /// unwind to the sync loop, which records the run as cancelled and
-    /// returns it as a (non-successful) result rather than an error; the
-    /// partial staging file is left resumable and the destination file
-    /// is untouched.
+    /// The caller cancelled the run; partial files stay resumable.
     Cancelled(String),
-    /// Another sync holds the destination lease (see [`crate::lease`]),
-    /// or this run's lease was taken over after expiry mid-run. The run
-    /// must not write to the destination in either case.
+    /// Another sync holds the destination lease, or this run lost it.
     LeaseHeld(String),
 }
 

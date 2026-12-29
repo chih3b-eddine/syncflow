@@ -1,8 +1,5 @@
-//! Expose the repo-root `VERSION` file (the single source of truth,
-//! see docs/releasing.md) to the crate as `SYNCFLOW_VERSION`, re-exported
-//! as `sync_engine::VERSION`. Falls back to the Cargo.toml version when
-//! the crate is built outside the repo (e.g. from a packaged tarball
-//! without the repo root); scripts/sync-version.py keeps the two equal.
+//! Exposes the repo's VERSION file as `SYNCFLOW_VERSION`, or the Cargo.toml version outside the
+//! repo.
 
 use std::path::Path;
 

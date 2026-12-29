@@ -14,14 +14,10 @@ dependencies = []
 syncflow = "syncflow_engine.cli:main"
 
 [tool.setuptools]
-# _bindings holds the staged UniFFI bindings (syncflow.py, placed by
-# scripts/build-python-cli.py); its checked-in __init__.py keeps the
-# package present before staging so --version-only installs build.
+# _bindings is filled in by scripts/build-python-cli.py.
 packages = ["syncflow_engine", "syncflow_engine._bindings"]
 
-# The staged native library ships as package data when present (see
-# scripts/build-python-cli.py); the globs simply match nothing in an
-# unstaged checkout, where engine commands report the missing library.
+# Built by scripts/build-python-cli.py; matches nothing before that.
 [tool.setuptools.package-data]
 syncflow_engine = [
     "native/libsync_engine.so",
@@ -29,7 +25,5 @@ syncflow_engine = [
     "native/sync_engine.dll",
 ]
 
-# Version comes from the repo-root VERSION file (single source of
-# truth, docs/releasing.md) via setuptools dynamic file version.
 [tool.setuptools.dynamic]
 version = {file = ["VERSION"]}

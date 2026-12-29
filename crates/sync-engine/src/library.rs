@@ -1,19 +1,4 @@
-//! The portable SyncFlow library (plan §6).
-//!
-//! A library is a directory — in the full product, the external SSD —
-//! carrying its own metadata under `SyncFlow/` so any device can recognize
-//! the same library by its stable ID rather than by volume name:
-//!
-//! ```text
-//! <root>/SyncFlow/
-//!   library.json        stable library_id, schema_version, name, created_at
-//!   data/{Photos,Videos,Documents,Music,Other}/
-//!   manifests/  history/  versions/  trash/  staging/  journal/
-//! ```
-//!
-//! Initializing an existing library recognizes it and preserves its
-//! identity; it never overwrites `library.json`. Mirrors `library.py` in
-//! the Python reference engine.
+//! A portable library: a folder with its own identity and metadata under `SyncFlow/`.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -31,10 +16,10 @@ pub const LIBRARY_SCHEMA_VERSION: u32 = 1;
 /// Metadata directory name inside a library root.
 pub const METADATA_DIR_NAME: &str = "SyncFlow";
 
-/// User-data categories created under `SyncFlow/data/` (plan §6.2).
+/// User-data categories created under `SyncFlow/data/`.
 pub const DATA_CATEGORIES: [&str; 5] = ["Photos", "Videos", "Documents", "Music", "Other"];
 
-/// Metadata subdirectories created under `SyncFlow/` (plan §6.2).
+/// Metadata subdirectories created under `SyncFlow/`.
 pub const METADATA_SUBDIRS: [&str; 6] = [
     "manifests",
     "history",
@@ -104,11 +89,8 @@ fn ensure_layout(metadata_root: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Return the library at `root` if one exists there, else `None`.
-///
-/// A present-but-corrupt `library.json` is an error, not `None`: silently
-/// treating a damaged library as a plain directory could overwrite its
-/// identity and history.
+/// The library at `root`, or `None`.
+/// A corrupt `library.json` is an error, so that its identity is never overwritten.
 pub fn recognize_library(root: &Path) -> Result<Option<LibraryInfo>> {
     let library_json = root.join(METADATA_DIR_NAME).join("library.json");
     if !library_json.is_file() {
@@ -126,11 +108,8 @@ pub fn recognize_library(root: &Path) -> Result<Option<LibraryInfo>> {
     }))
 }
 
-/// Initialize a library at `root`, or recognize the existing one.
-///
-/// Idempotent: re-initializing preserves the original `library_id`, `name`
-/// and `created_at` (a different `name` argument is ignored) and only
-/// repairs any missing layout directories.
+/// Create a library at `root`, or repair the folders of the existing one.
+/// An existing id, name and creation date are kept.
 pub fn init_library(root: &Path, name: Option<&str>) -> Result<LibraryInfo> {
     fs::create_dir_all(root)?;
     if let Some(existing) = recognize_library(root)? {
@@ -163,8 +142,7 @@ pub fn init_library(root: &Path, name: Option<&str>) -> Result<LibraryInfo> {
 }
 
 fn default_name_for_root(root: &Path) -> String {
-    // Resolve "." / ".." / symlinks so the name is the real folder name,
-    // like the Python reference's `root.resolve().name`.
+    // Resolve "." / ".." / symlinks so the name is the real folder name.
     let resolved = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
     match resolved.file_name() {
         Some(name) => {
@@ -190,7 +168,7 @@ pub struct LibraryStatus {
     pub data_categories: BTreeMap<String, usize>,
     pub data_files: usize,
     pub data_bytes: u64,
-    /// Files synced to the library root beside `SyncFlow/` (plan §6.2).
+    /// Files synced to the library root beside `SyncFlow/`.
     pub user_files: usize,
     pub user_bytes: u64,
     pub history_runs: usize,
@@ -239,7 +217,7 @@ pub fn library_status(root: &Path) -> Result<LibraryStatus> {
     }
 
     // User files synced to the library root live beside SyncFlow/ in a
-    // user-friendly structure (plan §6.2); scanning ignores the metadata dir.
+    // user-friendly structure; scanning ignores the metadata dir.
     let user_manifest = scan_directory(&info.root)?;
 
     Ok(LibraryStatus {

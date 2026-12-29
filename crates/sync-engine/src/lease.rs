@@ -1,44 +1,8 @@
-//! Destination lease: one sync at a time per destination (plan §6.5).
-//!
-//! Two devices (or two processes) syncing the same portable SSD at once
-//! would interleave staging files, journals and checkpoints. The lease
-//! serializes writers with two small JSON files in the destination's
-//! metadata root (`SyncFlow/` for a library, `.syncflow/` otherwise):
-//!
-//! - `lease.json` — created with `create_new` (O_EXCL) by the holder:
-//!   `{owner_id, pid, hostname, acquired_at, ttl_secs,
-//!   expires_at_epoch}`. Its atomic creation is the mutual-exclusion
-//!   primitive; it is never overwritten by the holder.
-//! - `lease.heartbeat.json` — rewritten atomically (tmp + rename) by a
-//!   heartbeat thread every `ttl/4`: `{owner_id, heartbeat_at,
-//!   expires_at_epoch}`. A heartbeat only counts when its `owner_id`
-//!   matches `lease.json`, so a previous holder that wakes up after a
-//!   takeover cannot extend (or clobber) the new holder's lease: it
-//!   notices the owner mismatch, marks its lease lost, and the sync
-//!   aborts at the next file/chunk boundary.
-//!
-//! A contender that finds an unexpired lease is refused with
-//! [`Error::LeaseHeld`]. A contender that finds an *expired* lease
-//! (holder crashed, was unplugged, or stopped heartbeating) claims it by
-//! atomically renaming `lease.json` aside — only one contender's rename
-//! can succeed — then creates its own. Release removes both files, but
-//! only while they still name this owner.
-//!
-//! Limits, honestly: this is a cooperative lease, not a lock. It relies
-//! on wall-clock expiry, so clock skew between devices can make a live
-//! lease look expired (or a dead one look alive); the TTL (default
-//! [`DEFAULT_LEASE_TTL`]) trades takeover latency after a crash against
-//! skew tolerance. A holder paused longer than the TTL (suspended
-//! laptop, stalled filesystem) can lose the lease and, in the window
-//! before its next heartbeat check, write concurrently with the new
-//! holder — the engine checks for lease loss between files and chunks
-//! to keep that window small, and staging/checkpoint design means the
-//! worst case is a re-planned file, not silent data loss. Filesystems
-//! without atomic rename or O_EXCL semantics (some network mounts)
-//! weaken the primitive further; exFAT supports both rename and
-//! exclusive create, but not hard links, which is why this protocol
-//! avoids them. See `docs/architecture.md` ("Lease and crash
-//! recovery").
+//! Destination lease: one sync at a time per folder.
+//! `lease.json` names the holder and `lease.heartbeat.json` keeps it alive; an expired lease can
+//! be taken over.
+//! It relies on wall clocks, so it is cooperative, not a real lock. exFAT has no hard links, so
+//! none are used.
 
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -58,14 +22,10 @@ pub const LEASE_FILE_NAME: &str = "lease.json";
 /// Heartbeat file name inside the destination metadata root.
 pub const LEASE_HEARTBEAT_FILE_NAME: &str = "lease.heartbeat.json";
 
-/// Default lease time-to-live. The holder heartbeats every TTL/4, so a
-/// live holder never expires; after a crash the destination stays
-/// refused for at most this long before a contender may take over.
+/// A crashed sync blocks the folder for at most this long.
 pub const DEFAULT_LEASE_TTL: Duration = Duration::from_secs(120);
 
-/// How long an unparseable `lease.json` is assumed to be a holder still
-/// writing it (the create-then-write window) rather than debris from a
-/// crash. Older unparseable leases are treated as expired.
+/// How long an unreadable lease may still be one that is being written.
 const CORRUPT_LEASE_GRACE: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -104,9 +64,7 @@ fn hostname_best_effort() -> String {
         .unwrap_or_default()
 }
 
-/// Effective expiry of the lease in `metadata_root`, or `None` when no
-/// (parseable) lease file exists. A heartbeat naming the same owner
-/// extends the expiry recorded at acquisition.
+/// When the lease expires, extended by its owner's heartbeat.
 fn effective_expiry(metadata_root: &Path, lease: &LeaseFile) -> f64 {
     if let Ok(text) = fs::read_to_string(heartbeat_path(metadata_root)) {
         if let Ok(heartbeat) = serde_json::from_str::<HeartbeatFile>(&text) {
@@ -123,9 +81,7 @@ fn read_lease(metadata_root: &Path) -> Option<LeaseFile> {
     serde_json::from_str(&text).ok()
 }
 
-/// A held destination lease. Dropping it stops the heartbeat thread and
-/// releases the lease files (only if they still name this owner), so
-/// completion, cancellation and error paths all release it.
+/// A held lease, released when dropped.
 #[derive(Debug)]
 pub struct DestinationLease {
     metadata_root: PathBuf,
@@ -140,9 +96,7 @@ impl DestinationLease {
         &self.owner_id
     }
 
-    /// True once a heartbeat discovered the lease now names another
-    /// owner (taken over after expiry) or vanished. The sync engine
-    /// checks this between files and chunks and aborts if set.
+    /// True once another owner has taken the lease; the sync must then stop.
     pub fn is_lost(&self) -> bool {
         self.lost.load(Ordering::SeqCst)
     }
@@ -184,11 +138,8 @@ impl Drop for DestinationLease {
     }
 }
 
-/// Acquire the lease for a destination metadata root, refusing with
-/// [`Error::LeaseHeld`] while another holder's lease is unexpired and
-/// taking over an expired (or long-corrupt) lease. `owner_id` identifies
-/// the holder in the lease file and in contention errors; pass a stable
-/// device/app identity if you have one, or `None` to mint a UUID.
+/// Acquire the lease, or fail with [`Error::LeaseHeld`] if another holder is alive.
+/// `owner_id` defaults to a new UUID.
 pub fn acquire_lease(
     metadata_root: &Path,
     owner_id: Option<&str>,
@@ -205,9 +156,7 @@ pub fn acquire_lease(
         .unwrap_or_else(util::generate_uuid_v4);
     let now = util::epoch_now_secs();
 
-    // Fast path + takeover loop: create_new is the atomic claim. If a
-    // lease already exists, decide whether it is live (refuse) or stale
-    // (claim it by renaming it aside, then retry the create).
+    // Creating the file is the claim. If it exists, refuse when live, or move it aside and retry.
     for _attempt in 0..4 {
         let lease = LeaseFile {
             owner_id: owner_id.clone(),
@@ -238,9 +187,7 @@ pub fn acquire_lease(
                         (expiry - util::epoch_now_secs()).max(0.0),
                     )));
                 }
-                // Expired: claim by renaming aside. Exactly one
-                // contender's rename succeeds; the loser's source is
-                // gone and it loops to re-read the winner's lease.
+                // Expired: only one contender's rename can succeed; the loser retries.
                 claim_stale_lease(metadata_root)?;
             }
             None => {
@@ -269,10 +216,7 @@ pub fn acquire_lease(
     )))
 }
 
-/// Atomically create `lease.json` with its full contents visible as
-/// soon as possible. (A hard-link of a pre-written temp file would make
-/// contents appear atomically too, but exFAT has no hard links; the
-/// corrupt-lease grace period covers the create-then-write window.)
+/// Create `lease.json`, failing if it exists.
 fn create_lease_file(metadata_root: &Path, lease: &LeaseFile) -> std::io::Result<()> {
     let mut text = serde_json::to_string_pretty(lease)
         .map_err(|err| std::io::Error::new(std::io::ErrorKind::InvalidData, err))?;
@@ -293,10 +237,7 @@ fn lease_file_age(metadata_root: &Path) -> Option<Duration> {
     modified.elapsed().ok()
 }
 
-/// Rename a stale `lease.json` aside (the atomic takeover claim) and
-/// remove the stale heartbeat if it named the same owner. The renamed
-/// file is deleted best-effort; a leftover `lease.json.stale-*` is
-/// harmless debris a human can inspect.
+/// Move a stale lease aside, which claims it, and remove its heartbeat.
 fn claim_stale_lease(metadata_root: &Path) -> Result<()> {
     let stale_owner = read_lease(metadata_root).map(|lease| lease.owner_id);
     let aside = metadata_root.join(format!("{LEASE_FILE_NAME}.stale-{}", util::unique_suffix()));
@@ -333,10 +274,7 @@ fn write_heartbeat(metadata_root: &Path, owner_id: &str, ttl: Duration) -> Resul
     util::write_json_atomic(&heartbeat_path(metadata_root), &heartbeat)
 }
 
-/// Write the first heartbeat immediately, then keep beating from a
-/// background thread so long scans/transfers never expire. The thread
-/// verifies ownership before each beat and flags the lease lost instead
-/// of writing if another owner has taken over.
+/// Write a heartbeat now and then regularly, checking ownership each time.
 fn start_heartbeat(metadata_root: &Path, owner_id: String, ttl: Duration) -> DestinationLease {
     let _ = write_heartbeat(metadata_root, &owner_id, ttl);
     let lost = Arc::new(AtomicBool::new(false));
@@ -364,9 +302,7 @@ fn start_heartbeat(metadata_root: &Path, owner_id: String, ttl: Duration) -> Des
             match read_lease(&thread_root) {
                 Some(current) if current.owner_id == thread_owner => {
                     if write_heartbeat(&thread_root, &thread_owner, ttl).is_err() {
-                        // A failed heartbeat (disk full, unplugged) will
-                        // expire the lease; flagging lost makes the sync
-                        // abort instead of writing unleased.
+                        // Without a heartbeat the lease expires, so stop the sync.
                         thread_lost.store(true, Ordering::SeqCst);
                         return;
                     }

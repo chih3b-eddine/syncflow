@@ -1,12 +1,6 @@
-"""Package version, derived from the repo-root ``VERSION`` file.
+"""Package version: the repo's ``VERSION`` file, or the constant below when
 
-``VERSION`` at the repository root is the single source of truth for the
-SyncFlow version (see ``docs/releasing.md``). In a source checkout this
-module reads that file directly. In an installed wheel or the release
-zipapp there is no repo root, so it falls back to the checked-in constant
-below, which ``scripts/sync-version.py`` regenerates from ``VERSION`` and
-``scripts/sync-version.py --check`` (run by packaging and the release
-workflow) verifies has not drifted.
+installed.
 """
 
 from pathlib import Path

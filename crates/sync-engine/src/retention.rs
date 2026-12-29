@@ -1,10 +1,4 @@
-//! Version/trash retention and pruning (plan §11). Port of
-//! `syncflow_engine/retention.py`.
-//!
-//! Preserved copies live under `versions/<stamp>/<relative path>` and
-//! `trash/<stamp>/<relative path>`. Pruning is explicit and supports
-//! dry-run; SyncFlow never prunes silently, and a report lists exactly
-//! what was removed.
+//! Prunes old copies in `versions/` and `trash/`, only when asked.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -142,10 +136,7 @@ fn prune_root(
     Ok(())
 }
 
-/// Prune `versions/` (and optionally `trash/`) for a destination.
-///
-/// At least one of `max_versions_per_file` / `max_age_days` is required,
-/// so an accidental bare prune cannot delete everything.
+/// Prune old copies. At least one limit is required.
 pub fn prune_preserved(
     directory: &Path,
     max_versions_per_file: Option<usize>,

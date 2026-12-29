@@ -1,19 +1,4 @@
-"""Peer sync over localhost: pairing, auth, transfer, discovery.
-
-The server side is started through the UniFFI bindings
-(``start_peer_server`` on an ephemeral port, pairing code from
-``generate_pairing_code``) — the same entry point the CLI's ``serve``
-command uses — and the client side goes through the CLI
-(``pair`` / ``peer-sync`` / ``discover``) so exit codes, credential
-storage, and output are covered end to end.
-
-Removed with no CLI equivalent: simulated discovery parsing (fake UDP
-socket against the deleted Python network module), resume from a
-pre-seeded server-side partial (Rust staging internal), transfer
-progress events, and TLS pair/sync success — TLS transport is not in
-the Rust engine yet, so the TLS flags' loud failure is covered in
-test_transfer_and_cli.py instead.
-"""
+"""Peer sync over localhost: pairing, auth, transfer, discovery."""
 
 import json
 import os

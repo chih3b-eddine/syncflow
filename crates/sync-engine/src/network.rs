@@ -1,57 +1,7 @@
-//! Network peer sync: discovery, pairing, authenticated transfer.
-//!
-//! Rust port of `syncflow_engine/network.py` (+ the device registry from
-//! `devices.py`), implementing plan Scenario D's local-Wi-Fi path (§2,
-//! §8): two SyncFlow endpoints discover each other by UDP broadcast, pair
-//! with a short code (exchanged out of band, like the QR flow in §8.3),
-//! then run the same backup/mirror/two-way semantics as local sync over a
-//! TCP protocol. Planning is shared with local sync ([`crate::plan`]);
-//! the server holds the checkpoint/journal/history for the relationship,
-//! exactly as in the Python reference:
-//!
-//! 1. `hello` / `hello_ack` — protocol version and server identity.
-//! 2. `auth` with a pairing token (verified against the salted hash in the
-//!    device registry) or `pair` with the short code, which registers the
-//!    device and returns a token exactly once.
-//! 3. `sync_request` with the client's manifest; the server scans its
-//!    root, diffs against the last verified checkpoint for that device,
-//!    and returns the plan. Files then flow in whichever direction the
-//!    plan requires, in chunks, resuming from staging `.part` offsets,
-//!    hash-verified before atomic rename — the same rules as
-//!    [`crate::sync`].
-//! 4. `sync_complete` with per-file results. The server advances the
-//!    checkpoint and writes journal/history only on a fully successful
-//!    run.
-//!
-//! Discovery is never authentication (§8.3): an unauthenticated peer can
-//! learn that a SyncFlow device exists, nothing more.
-//!
-//! # Wire compatibility with the Python reference
-//!
-//! Framing (4-byte big-endian length + JSON header, chunk payloads as raw
-//! bytes after their header) and every message shape are identical to
-//! `network.py`, so discovery, pairing and token authentication
-//! interoperate with a Python peer. File sync does **not** interoperate
-//! today, for the pre-existing reason documented in `crates/README.md`:
-//! the Python prototype hashes content with BLAKE2b-256 while this engine
-//! uses BLAKE3, and hashes are never compared across algorithms. A Rust
-//! server therefore rejects a `sync_request` whose manifest declares a
-//! different `hash_algorithm` with a clear protocol error (the Python
-//! server does not check, so a Rust client syncing to Python gets
-//! per-file integrity failures and an untouched destination instead —
-//! never silent corruption). The `hash_algorithm` field this module adds
-//! to `hello`/`hello_ack`/`announce` is ignored by Python peers and lets
-//! Rust peers fail fast, before a pairing code or token is sent.
-//!
-//! Token storage also differs deliberately: Python stores
-//! `SHA-256(salt:token)`; this module stores a BLAKE3 key-derivation
-//! hash (see [`hash_token`]). Tokens themselves are opaque on the wire,
-//! so pairing/auth inter operate, but a `devices.json` registry written
-//! by one implementation cannot verify tokens issued by the other.
-//!
-//! # TLS
-//!
-//! Optional, via rustls; see [`crate::tls`].
+//! Peer sync: discovery, pairing by short code, and authenticated transfer over TCP.
+//! The server plans, and keeps the checkpoint, journal and history.
+//! Frames are a 4-byte big-endian length and a JSON header; file chunks follow as raw bytes.
+//! TLS is optional; see [`crate::tls`].
 
 use crate::storage::ensure_free_space;
 use crate::tls::{self, Stream};
@@ -83,27 +33,21 @@ use crate::transfer::{
 };
 use crate::util;
 
-/// Wire protocol version, identical to the Python reference.
+/// Wire protocol version.
 pub const PROTOCOL_VERSION: u32 = 1;
 /// Default TCP port for peer sync.
 pub const DEFAULT_PEER_PORT: u16 = 49320;
 /// Default UDP port for discovery probes/announcements.
 pub const DEFAULT_DISCOVERY_PORT: u16 = 49321;
-/// Chunk payload size for file transfer, identical to the Python
-/// reference (256 KiB; local transfers use 1 MiB staging chunks).
+/// Chunk payload size for file transfer.
 pub const NETWORK_CHUNK_SIZE: usize = 256 * 1024;
 
 /// Upper bound on a JSON protocol header (a manifest can be large).
 const MAX_HEADER_BYTES: u32 = 64 * 1024 * 1024;
-/// Upper bound on one chunk payload. The reference sender uses
-/// [`NETWORK_CHUNK_SIZE`]; this cap only stops a peer from making us
-/// allocate unbounded memory for a single chunk.
+/// Limits how much memory a peer can make us allocate for one chunk.
 const MAX_CHUNK_BYTES: u64 = 8 * 1024 * 1024;
 
-/// Everything that can go wrong in peer sync. Mirrors the Python
-/// `PeerError` / `AuthenticationError` / `PairingError` split, plus the
-/// engine's own error kinds so callers can react differently to e.g.
-/// integrity failures.
+/// Everything that can go wrong in peer sync.
 #[derive(Debug)]
 pub enum PeerError {
     /// Filesystem failure (open/read/write/rename/...).
@@ -207,8 +151,7 @@ pub struct PeerTlsConfig {
     pub fingerprint: Option<String>,
 }
 
-/// A progress event, mirroring the Python progress dicts
-/// (`{"event": "sending", "path": ..., "sent": ..., "size": ...}` etc.).
+/// A progress event.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PeerEvent {
     /// `paired` | `plan` | `action` | `sending` | `receiving`.
@@ -240,19 +183,14 @@ fn emit(progress: &Option<ProgressCallback>, event: PeerEvent) {
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    // A poisoned lock means another thread panicked while holding it; the
-    // guarded state (registry handle, pairing code, sync serialization)
-    // is still usable, and wedging peer sync forever would be worse.
+    // The state is still usable after another thread panicked while holding the lock.
     mutex.lock().unwrap_or_else(|err| err.into_inner())
 }
 
-// ---------------------------------------------------------------------------
-// Randomness, pairing codes, token hashing
-// ---------------------------------------------------------------------------
+// --- Randomness, pairing codes, token hashing ---
 
-/// Bytes from the operating system's CSPRNG. Tokens, salts and pairing
-/// codes must come from here — never from `util::generate_uuid_v4`,
-/// which is an identifier generator, not a cryptographic source.
+/// Random bytes from the operating system.
+/// Tokens and codes must come from here, not from `util::generate_uuid_v4`.
 fn secure_random_bytes(count: usize) -> PeerResult<Vec<u8>> {
     #[cfg(unix)]
     {
@@ -277,8 +215,7 @@ fn hex_encode(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// A short human-typable pairing code, e.g. `483-920` (Python
-/// `generate_pairing_code`). Rejection sampling avoids modulo bias.
+/// A short human-typable pairing code, e.g. `483-920`. Rejection sampling avoids modulo bias.
 pub fn generate_pairing_code() -> PeerResult<String> {
     let threshold = (u32::MAX / 1_000_000) * 1_000_000;
     loop {
@@ -304,10 +241,7 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     diff == 0
 }
 
-/// Compare pairing codes ignoring formatting, in constant time (Python
-/// `pairing_codes_match`). An empty code never matches — a small
-/// hardening over the reference, where two empty codes would compare
-/// equal.
+/// Compare codes in constant time, ignoring formatting. Empty codes never match.
 pub fn pairing_codes_match(expected: &str, presented: &str) -> bool {
     let normalize =
         |code: &str| -> String { code.chars().filter(|ch| ch.is_ascii_digit()).collect() };
@@ -319,12 +253,7 @@ pub fn pairing_codes_match(expected: &str, presented: &str) -> bool {
     constant_time_eq(expected.as_bytes(), presented.as_bytes())
 }
 
-/// Salted token hash stored in the device registry; the plaintext token
-/// is never stored server-side. This is BLAKE3 in key-derivation mode
-/// with a SyncFlow-specific context string (domain separation), where
-/// the Python reference uses `SHA-256("{salt}:{token}")`. The two
-/// registries are therefore not interchangeable, even though tokens on
-/// the wire are opaque and pairing/auth interoperate.
+/// Salted hash of a token; the token itself is never stored.
 fn hash_token(salt: &str, token: &str) -> String {
     let material = format!("{salt}:{token}");
     hex_encode(&blake3::derive_key(
@@ -333,18 +262,14 @@ fn hash_token(salt: &str, token: &str) -> String {
     ))
 }
 
-// ---------------------------------------------------------------------------
-// Device registry (devices.py) and client-side peer credentials
-// ---------------------------------------------------------------------------
+// --- Device registry (devices.py) and client-side peer credentials ---
 
-/// Trust status of a known device (plan §3.1, §8.3, §14).
+/// Trust status of a known device.
 pub const TRUST_TRUSTED: &str = "trusted";
 pub const TRUST_PENDING: &str = "pending";
 pub const TRUST_REVOKED: &str = "revoked";
 
-/// A known peer device and its trust status. JSON shape matches the
-/// Python registry exactly; `token_salt`/`token_hash` hold only the
-/// salted hash, never the token.
+/// A known device. Only a salted hash of its token is kept.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Device {
     pub id: String,
@@ -371,10 +296,7 @@ fn default_trust() -> String {
     TRUST_PENDING.to_string()
 }
 
-/// Resolve the per-device state directory, creating it if needed:
-/// `override_dir`, else `$SYNCFLOW_HOME`, else `~/.syncflow` (Python
-/// `default_state_dir`). Device-local state lives here; secrets are
-/// never written into library metadata on the SSD (plan §6.4).
+/// The state directory: `override_dir`, else `$SYNCFLOW_HOME`, else `~/.syncflow`.
 pub fn default_state_dir(override_dir: Option<&Path>) -> PeerResult<PathBuf> {
     let path = if let Some(dir) = override_dir {
         expand_tilde(dir)?
@@ -391,9 +313,7 @@ pub fn default_state_dir(override_dir: Option<&Path>) -> PeerResult<PathBuf> {
     Ok(path)
 }
 
-/// Expand a leading `~` / `~/` against `$HOME`, like the Python
-/// reference's `Path.expanduser()` on the override and on
-/// `$SYNCFLOW_HOME`. `~user` forms are left untouched.
+/// Expand a leading `~/` to the home directory.
 fn expand_tilde(path: &Path) -> PeerResult<PathBuf> {
     let text = path.to_string_lossy();
     if text == "~" {
@@ -418,10 +338,8 @@ fn home_dir() -> PeerResult<PathBuf> {
         })
 }
 
-/// JSON-backed device registry in the state directory (`devices.json`).
-/// Like the Python registry it loads/saves the file on every operation,
-/// so a second handle (or process) revoking a device takes effect for a
-/// running server on the next authentication.
+/// Known devices, in `devices.json`.
+/// Read on every use, so revoking a device takes effect at once.
 #[derive(Debug, Clone)]
 pub struct DeviceRegistry {
     state_dir: PathBuf,
@@ -540,9 +458,7 @@ impl DeviceRegistry {
         Ok(device)
     }
 
-    /// Issue a fresh pairing token; only its salted hash is stored.
-    /// Returns the plaintext token exactly once, for delivery to the
-    /// paired device over the pairing channel.
+    /// Issue a new token and return it; only its salted hash is stored.
     pub fn issue_token(&self, device_id: &str) -> PeerResult<String> {
         let mut device = self.get(device_id)?;
         let token = hex_encode(&secure_random_bytes(32)?);
@@ -556,7 +472,7 @@ impl DeviceRegistry {
     }
 
     /// Constant-time check of a presented token for a trusted device.
-    /// Updates `last_seen_at` on success, like the Python registry.
+    /// Updates `last_seen_at` on success.
     pub fn verify_token(&self, device_id: &str, token: &str) -> PeerResult<bool> {
         let mut device = match self.get(device_id) {
             Ok(device) => device,
@@ -579,10 +495,7 @@ impl DeviceRegistry {
     }
 }
 
-/// Client-side credentials issued at pairing. In the native apps the
-/// token belongs in Android Keystore / macOS Keychain; headlessly it is
-/// kept in the state directory with `0600` permissions (Python
-/// `save_peer_credentials`).
+/// Credentials issued at pairing, stored with `0600` permissions.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PeerCredentials {
     pub host: String,
@@ -646,10 +559,7 @@ pub fn load_peer_credentials(
     Ok(peers.get(&format!("{host}:{port}")).cloned())
 }
 
-// ---------------------------------------------------------------------------
-// Framing: 4-byte big-endian length + JSON header; chunk payloads follow
-// their header as raw bytes. Identical to the Python `_FrameIO`.
-// ---------------------------------------------------------------------------
+// --- Framing ---
 
 pub(crate) struct FrameIo {
     stream: Box<dyn Stream>,
@@ -733,20 +643,17 @@ pub(crate) fn msg_u64(message: &Value, key: &str) -> Option<u64> {
     message.get(key).and_then(Value::as_u64)
 }
 
-// ---------------------------------------------------------------------------
-// Discovery (UDP broadcast; discovery is not authentication)
-// ---------------------------------------------------------------------------
+// --- Discovery (not authentication) ---
 
 /// A peer found by discovery. This is a hint that a SyncFlow device
-/// exists at `host:tcp_port` — it authenticates nothing (§8.3).
+/// exists at `host:tcp_port` — it authenticates nothing.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DiscoveredPeer {
     pub name: String,
     pub host: String,
     pub tcp_port: u16,
     pub protocol: Option<u32>,
-    /// Content hash algorithm the peer announced, when it announces one
-    /// (Rust peers do; the Python reference does not).
+    /// Content hash algorithm the peer announced, if any.
     pub hash_algorithm: Option<String>,
 }
 
@@ -791,10 +698,7 @@ fn collect_peers(found: Vec<DiscoveredPeer>) -> Vec<DiscoveredPeer> {
     peers
 }
 
-/// Broadcast a discovery probe and collect announcements for `timeout`.
-/// `target` can be a broadcast address (`255.255.255.255`), a specific
-/// host (loopback in tests, a Tailscale IP remotely), matching the
-/// Python `discover_peers`.
+/// Look for peers for `timeout`. `target` is a broadcast address or one host.
 pub fn discover_peers(
     timeout: Duration,
     port: u16,
@@ -984,9 +888,7 @@ impl Drop for DiscoveryResponder {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Exclusions (fnmatch globs, as in sync.py) and peer path safety
-// ---------------------------------------------------------------------------
+// --- Exclusions and path safety ---
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum GlobToken {
@@ -1014,9 +916,8 @@ fn parse_glob(pattern: &str) -> Vec<GlobToken> {
                 index += 1;
             }
             '[' => {
-                // fnmatch character class: [!...] negates, a ']' right
-                // after '[' or '[!' is a literal, 'a-z' is a range. An
-                // unterminated '[' is a literal '['.
+                // As in fnmatch: [!...] negates, a leading ']' is literal, and so is an unclosed
+                // '['.
                 let mut cursor = index + 1;
                 let negated = cursor < chars.len() && chars[cursor] == '!';
                 if negated {
@@ -1058,8 +959,8 @@ fn parse_glob(pattern: &str) -> Vec<GlobToken> {
     tokens
 }
 
-/// Whole-string glob match with `*`, `?` and `[...]` classes, matching
-/// Python `fnmatch.fnmatch` on POSIX (case-sensitive, `*` crosses `/`).
+/// Whole-string glob match with `*`, `?` and `[...]` classes, like
+/// fnmatch: case-sensitive, and `*` crosses `/`.
 pub(crate) fn glob_match(pattern: &str, value: &str) -> bool {
     let tokens = parse_glob(pattern);
     let chars: Vec<char> = value.chars().collect();
@@ -1128,12 +1029,7 @@ fn filtered_checkpoint(
     })
 }
 
-/// Validate a peer-supplied relative path. Beyond the lexical escape
-/// check shared with local sync, a peer may never address SyncFlow's own
-/// metadata directories (`SyncFlow/`, `.syncflow/`) at the root — scans
-/// never produce such paths, so they can only be an attack on the
-/// checkpoint/journal/staging state. (The Python reference relies on
-/// `resolve()` alone; this is a deliberate hardening.)
+/// Validate a path sent by a peer. Our own metadata folders are refused.
 fn validate_relative_path(relative_path: &str) -> PeerResult<()> {
     util::resolve_under(Path::new("/"), relative_path)?;
     let first_segment = relative_path.split('/').next().unwrap_or("");
@@ -1145,11 +1041,7 @@ fn validate_relative_path(relative_path: &str) -> PeerResult<()> {
     Ok(())
 }
 
-/// Resolve a peer-supplied path under `root`, refusing escapes, metadata
-/// paths, and traversal through an existing symlink below the root (the
-/// root itself may be a symlink, e.g. macOS `/tmp`). The Python endpoint
-/// gets the symlink property from `Path.resolve()`; local Rust sync is
-/// lexical only, which is not enough for remote input.
+/// Resolve a path sent by a peer, refusing escapes and symlinks below the root.
 pub(crate) fn resolve_peer_path(root: &Path, relative_path: &str) -> PeerResult<PathBuf> {
     validate_relative_path(relative_path)?;
     let resolved = util::resolve_under(root, relative_path)?;
@@ -1170,9 +1062,7 @@ pub(crate) fn resolve_peer_path(root: &Path, relative_path: &str) -> PeerResult<
     Ok(resolved)
 }
 
-/// Validate a manifest received from a peer before planning against it.
-/// The hash-algorithm check is what makes Python↔Rust file sync fail
-/// cleanly instead of comparing BLAKE2b hashes to BLAKE3 hashes.
+/// Validate a manifest sent by a peer, including its hash algorithm.
 pub(crate) fn validate_peer_manifest(manifest: &Manifest) -> PeerResult<()> {
     if manifest.schema_version != crate::model::MANIFEST_SCHEMA_VERSION {
         return Err(PeerError::Protocol(format!(
@@ -1183,11 +1073,7 @@ pub(crate) fn validate_peer_manifest(manifest: &Manifest) -> PeerResult<()> {
     }
     if manifest.hash_algorithm != HASH_ALGORITHM {
         return Err(PeerError::Protocol(format!(
-            "unsupported hash algorithm {:?}: this peer uses {HASH_ALGORITHM} \
-             and hashes are never compared across algorithms (the Python \
-             reference uses blake2b-256, so Python and Rust peers can pair \
-             and authenticate but cannot sync files until both use the \
-             same hash algorithm)",
+            "unsupported hash algorithm {:?}: this peer uses {HASH_ALGORITHM}",
             manifest.hash_algorithm
         )));
     }
@@ -1213,15 +1099,9 @@ pub(crate) fn validate_peer_manifest(manifest: &Manifest) -> PeerResult<()> {
     Ok(())
 }
 
-// ---------------------------------------------------------------------------
-// Server
-// ---------------------------------------------------------------------------
+// --- Server ---
 
-/// Configuration for [`PeerServer`]. `state_dir` holds the device
-/// registry (`devices.json`); it is device-local state, never library
-/// metadata. While `pairing_code` is set, new devices may pair by
-/// presenting it; clear it with [`PeerServer::set_pairing_code`] to stop
-/// accepting pairings.
+/// Settings for [`PeerServer`]. New devices can pair while `pairing_code` is set.
 #[derive(Clone)]
 pub struct PeerServerConfig {
     pub root: PathBuf,
@@ -1263,9 +1143,7 @@ impl fmt::Debug for PeerServerConfig {
     }
 }
 
-/// Best-effort device name when the caller does not supply one. `std`
-/// has no hostname API; native apps know their device name and should
-/// pass it explicitly (Python uses `socket.gethostname()`).
+/// Fallback device name when the caller gives none.
 fn default_device_name() -> String {
     for variable in ["HOSTNAME", "COMPUTERNAME"] {
         if let Ok(name) = std::env::var(variable) {
@@ -1284,13 +1162,11 @@ struct ServerState {
     name: String,
     pairing_code: Arc<Mutex<Option<String>>>,
     progress: Option<ProgressCallback>,
-    /// Serialized writes: one sync session at a time (plan §6.5).
+    /// Serialized writes: one sync session at a time.
     sync_lock: Mutex<()>,
 }
 
-/// Serves one root directory to paired peers over TCP. Dropping (or
-/// [`PeerServer::stop`]) stops accepting and joins the accept thread;
-/// in-flight connection threads are detached, as in the Python server.
+/// Serves one folder to paired peers over TCP until stopped or dropped.
 #[derive(Debug)]
 pub struct PeerServer {
     port: u16,
@@ -1363,9 +1239,7 @@ impl PeerServer {
         &self.name
     }
 
-    /// Offer or withdraw pairing. While a code is set, any device that
-    /// presents it (formatting-insensitive) is registered and issued a
-    /// token; show the code only out of band (screen/QR, plan §8.3).
+    /// Allow pairing with this code, or stop allowing it. Only show the code on screen.
     pub fn set_pairing_code(&self, pairing_code: Option<String>) {
         *lock(&self.pairing_code) = pairing_code;
     }
@@ -1407,8 +1281,7 @@ fn handle_connection(
         None => Box::new(stream),
     };
     let mut io = FrameIo::new(stream);
-    // Connection-level failures end the session quietly, like the Python
-    // handler; per-file failures are reported inside the sync itself.
+    // Connection-level failures end the session quietly; per-file failures are reported inside the sync itself.
     let _ = serve_connection(state, &mut io, address.ip());
 }
 
@@ -1457,12 +1330,8 @@ fn serve_connection(state: &ServerState, io: &mut FrameIo, host: IpAddr) -> Peer
             "sync_request" => {
                 let _guard = lock(&state.sync_lock);
                 if let Err(err) = serve_sync(state, io, &device, &message) {
-                    // A protocol/connection failure mid-sync aborts the
-                    // session: the journal stays `in_progress`, the
-                    // checkpoint does not advance, and already-verified
-                    // files re-plan as unchanged next run. (Python
-                    // records some of these as per-file failures and can
-                    // desynchronize the stream; aborting is safer.)
+                    // The stream can no longer be trusted, so abort.
+                    // The checkpoint stays, and verified files are not copied again.
                     let _ = io.send_msg(&json!({
                         "type": "error",
                         "reason": err.to_string(),
@@ -1766,9 +1635,7 @@ fn serve_sync(
     Ok(())
 }
 
-/// Apply detected renames as moves on whichever side they belong to,
-/// returning a result detail for every path handled. A move that is not
-/// safe is left out, so the normal transfer and trash path runs instead.
+/// Apply renames as moves. Unsafe ones are left to the normal copy and trash path.
 fn apply_peer_renames(
     io: &mut FrameIo,
     endpoint: &LocalEndpoint,
@@ -1809,9 +1676,7 @@ fn request_move(io: &mut FrameIo, from: &str, to: &str, hash: &str) -> PeerResul
     Ok(msg_type(&reply) == "file_result" && reply.get("ok").and_then(Value::as_bool) == Some(true))
 }
 
-/// Execute one planned action. Per-file failures become a `failed`
-/// result (plan §3.4); wire-protocol failures abort the session because
-/// the stream can no longer be trusted to be in sync.
+/// Carry out one action. File errors become a `failed` result; protocol errors abort.
 fn execute_action(
     state: &ServerState,
     io: &mut FrameIo,
@@ -1908,9 +1773,7 @@ fn execute_action_inner(
     }
 }
 
-/// Request a file from the client into staging, verify, rename. With
-/// `target_rel`, the bytes land at a different relative path (conflict
-/// copies) while the wire still names `action.path`.
+/// Receive a file, verify it and move it into place, at `target_rel` if given.
 fn receive_file(
     state: &ServerState,
     io: &mut FrameIo,
@@ -2172,9 +2035,7 @@ fn execute_conflict(
     ))
 }
 
-// ---------------------------------------------------------------------------
-// Client
-// ---------------------------------------------------------------------------
+// --- Client ---
 
 /// Configuration for [`PeerClient`].
 #[derive(Clone)]
@@ -2213,9 +2074,7 @@ impl fmt::Debug for PeerClientConfig {
     }
 }
 
-/// Result of a successful pairing. Store `token` in the platform key
-/// store (or [`save_peer_credentials`] headlessly); the server keeps
-/// only its salted hash and will not show it again.
+/// Result of pairing. Store `token`: the server cannot show it again.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PairingResult {
     pub device_id: String,
@@ -2223,8 +2082,7 @@ pub struct PairingResult {
     pub server_name: Option<String>,
 }
 
-/// One per-file outcome in a [`PeerSyncReport`], flattened exactly like
-/// the Python `ActionResult.to_dict()` wire shape.
+/// The outcome for one file in a [`PeerSyncReport`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PeerActionResult {
     pub kind: ActionKind,
@@ -2269,9 +2127,7 @@ impl PeerActionResult {
             "unchanged" => ActionStatus::Unchanged,
             "conflict" => ActionStatus::Conflict,
             "failed" => ActionStatus::Failed,
-            // The Python report can carry "cancelled" from a cancelled
-            // local run; peer sync has no cancellation, so treat it as
-            // a failure rather than inventing a status.
+            // Peer sync cannot be cancelled, so treat this as a failure.
             "cancelled" => ActionStatus::Failed,
             other => {
                 return Err(PeerError::Protocol(format!(
@@ -2299,9 +2155,7 @@ impl PeerActionResult {
     }
 }
 
-/// Completion report of a peer sync (the `sync_complete` message).
-/// `success` is the server's checkpoint gate: true only when nothing
-/// failed and no conflict is unresolved.
+/// Result of a peer sync. `success` means nothing failed or conflicted.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PeerSyncReport {
     pub success: bool,
@@ -2421,11 +2275,7 @@ impl PeerClient {
             .get("pairing_available")
             .and_then(Value::as_bool)
             .unwrap_or(false);
-        // Fail fast on a known-incompatible hash algorithm, before a
-        // pairing code or token crosses the wire. Peers that do not
-        // announce one (the Python reference) are allowed through:
-        // pairing/auth interoperate, and file sync then fails visibly
-        // per file instead of corrupting anything.
+        // Fail before sending a code or token if the hash algorithms differ.
         if let Some(algorithm) = ack.get("hash_algorithm").and_then(Value::as_str) {
             if algorithm != HASH_ALGORITHM {
                 return Err(PeerError::Protocol(format!(
@@ -2466,10 +2316,7 @@ impl PeerClient {
         })
     }
 
-    /// Sync `source_dir` with the peer in `mode`, authenticating with
-    /// the credentials issued at pairing. Returns the server's
-    /// completion report; a client-side history record is written
-    /// best-effort, as in the Python client.
+    /// Sync `source_dir` with the peer, and record it in the local history if possible.
     pub fn sync(
         &self,
         source_dir: &Path,
@@ -2805,8 +2652,7 @@ impl PeerClient {
         mode: SyncMode,
         report: &PeerSyncReport,
     ) {
-        // Best-effort on the client; the server record stands (Python
-        // `_record_history`).
+        // Best effort: the server keeps its own record.
         let history_dir = metadata.join("history");
         if fs::create_dir_all(&history_dir).is_err() {
             return;
@@ -2862,7 +2708,7 @@ mod tests {
         assert_eq!(code.len(), 7);
         assert_eq!(code.as_bytes()[3], b'-');
         assert!(code.chars().all(|ch| ch.is_ascii_digit() || ch == '-'));
-        // Formatting-insensitive, like the Python reference.
+        // Formatting is ignored.
         assert!(pairing_codes_match("123-456", "123456"));
         assert!(pairing_codes_match("123456", " 123 456 "));
         assert!(!pairing_codes_match("123-456", "123-457"));
@@ -2897,8 +2743,7 @@ mod tests {
 
     #[test]
     fn announce_parsing_dedupes_and_sorts() {
-        // Mirrors the Python simulated-discovery test: duplicate
-        // announcements collapse, results sort by (name, host).
+        // Duplicate announcements collapse, results sort by (name, host).
         let announce = br#"{"type":"announce","name":"Sim Mac","tcp_port":49320,"protocol":1}"#;
         let first = parse_announce(announce, "192.168.1.20").unwrap();
         let duplicate = parse_announce(announce, "192.168.1.20").unwrap();

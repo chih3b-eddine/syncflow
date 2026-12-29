@@ -1,32 +1,10 @@
-//! Progress reporting and cooperative cancellation for sync runs.
-//!
-//! A sync run is one blocking call; native callers run it off the UI
-//! thread and need two things from it while it runs: how far along it is
-//! (for a progress bar) and a way to stop it cleanly (a cancel button).
-//! [`SyncProgress`] snapshots are pushed to a caller-supplied callback
-//! (see [`crate::sync::sync_directories_with_control`]), and a
-//! [`CancellationToken`] the caller keeps a clone of is polled by the
-//! engine between files and between transfer chunks.
-//!
-//! Cancellation is cooperative and safe by construction: the engine
-//! stops before starting the next file/chunk, so a partially transferred
-//! file stays in staging (`.part` + sidecar, resumable next run), nothing
-//! is half-renamed into place, the checkpoint does not advance, and the
-//! journal/history record the run as cancelled.
+//! Progress reporting, pause and cancellation for a running sync.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-/// A point-in-time progress snapshot for a running sync.
-///
-/// `files_total` counts the plan actions that modify something
-/// (add/update/delete/conflict); unchanged paths are not work and are
-/// not counted. `bytes_total` is the sum of sender sizes for add/update
-/// actions (deletes and conflicts move no transfer bytes), and
-/// `bytes_done` includes bytes already present in staging when a
-/// transfer resumes, so it measures work remaining rather than bytes
-/// written by this run. `current_path` is the relative POSIX path being
-/// processed, or `None` in the initial/final snapshots.
+/// Progress of a running sync.
+/// Unchanged files are not counted; `bytes_done` includes bytes resumed from staging.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SyncProgress {
     pub files_done: u64,
@@ -36,14 +14,7 @@ pub struct SyncProgress {
     pub current_path: Option<String>,
 }
 
-/// Cloneable handle used to request cancellation of a running sync.
-///
-/// Create one, keep a clone, pass the other to
-/// [`crate::sync::sync_directories_with_control`], and call
-/// [`CancellationToken::cancel`] from any thread (e.g. a UI cancel
-/// button) to stop the run at the next file/chunk boundary. A token is
-/// one-shot: once cancelled it stays cancelled, so create a fresh token
-/// per run.
+/// Stops or pauses a sync at the next file or chunk. One-shot: use a new token per run.
 #[derive(Debug, Clone, Default)]
 pub struct CancellationToken {
     cancelled: Arc<AtomicBool>,
@@ -64,10 +35,7 @@ impl CancellationToken {
         self.cancelled.load(Ordering::SeqCst)
     }
 
-    /// Pause the run at the next file/chunk boundary (queue pause,
-    /// plan §3.3). The engine blocks in [`Self::wait_while_paused`]
-    /// until resumed or cancelled; the destination lease keeps
-    /// heartbeating while paused, so a long pause does not lose it.
+    /// Pause at the next file or chunk. The destination lease is kept while paused.
     pub fn pause(&self) {
         self.paused.store(true, Ordering::SeqCst);
     }

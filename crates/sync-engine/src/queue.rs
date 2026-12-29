@@ -1,13 +1,5 @@
-//! Transfer queue with pause/resume/cancel (plan §3.3, §3.4). Port of
-//! `syncflow_engine/queue.py`, including the `queue.json` shape.
-//!
-//! Jobs run one at a time (serialized writes, plan §6.5), either on the
-//! calling thread ([`TransferQueue::run_all`]) or a background worker
-//! ([`TransferQueue::start`]). Each running job carries a
-//! [`CancellationToken`], so pause blocks between files/chunks, resume
-//! continues, and cancel marks remaining files cancelled without
-//! tearing the file in flight. A job found `running`/`paused` after a
-//! restart is reset to `queued`: its sync is safely re-plannable.
+//! Transfer queue: one job at a time, with pause, resume and cancel.
+//! Jobs left running by a crash are queued again.
 
 use std::collections::HashMap;
 use std::fs;
@@ -296,10 +288,7 @@ impl TransferQueue {
         }
     }
 
-    /// Run the queue on a background thread. A second call while the
-    /// worker is alive is a no-op (the worker drains newly queued jobs
-    /// only if they arrive before it observes an empty queue; call
-    /// `start` again after `wait` for later jobs).
+    /// Run the queue in the background. Does nothing if it is already running.
     pub fn start(self: &Arc<Self>) {
         let mut worker = self.worker.lock().unwrap();
         if worker.as_ref().map(|h| !h.is_finished()).unwrap_or(false) {

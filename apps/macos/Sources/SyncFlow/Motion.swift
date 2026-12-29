@@ -129,9 +129,7 @@ struct InfinitySpinner: View {
     }
 }
 
-/// A highlight that behaves like a drop of liquid: the edge facing the way it
-/// goes runs ahead of the other, so it stretches and bounces into place. It
-/// swells while it is being dragged.
+/// A sliding highlight that stretches like a drop of liquid and swells while dragged.
 struct LiquidPill<Fill: View>: View {
     /// Where it should be, measured in choices.
     let position: CGFloat

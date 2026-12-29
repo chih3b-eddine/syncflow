@@ -1,13 +1,4 @@
-//! Small shared helpers: UTC timestamps, atomic JSON writes, identifier
-//! generation and safe relative-path resolution.
-//!
-//! Atomic replacement (write to a temp file in the same directory, fsync,
-//! then rename) is the portable-metadata write strategy from the product
-//! plan (§6.4): a crash or SSD unplug mid-write leaves either the old file
-//! or the new file, never a torn one. This mirrors `util.py` in the Python
-//! reference engine. Everything here is `std`-only: the engine's dependency
-//! surface stays at blake3 + serde + serde_json, so timestamps and UUIDs
-//! are produced by hand.
+//! Timestamps, atomic JSON writes, identifiers and safe path resolution.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
@@ -23,13 +14,7 @@ use crate::error::{Error, Result};
 /// UUIDs minted in the same nanosecond still differ.
 static ID_COUNTER: AtomicU64 = AtomicU64::new(0);
 
-/// Generate a UUIDv4-formatted identifier from std-only entropy:
-/// `SystemTime` nanoseconds + process id + an atomic counter, hashed with
-/// BLAKE3, with the version (4) and variant bits set.
-///
-/// This is an *identifier* generator (library IDs, transaction IDs), not a
-/// cryptographic random source; it must never be used for keys or tokens.
-/// Device secrets belong in the platform key store (plan §14).
+/// Generate an identifier. Not random enough for keys or tokens.
 pub fn generate_uuid_v4() -> String {
     let counter = ID_COUNTER.fetch_add(1, Ordering::SeqCst);
     let nanos = SystemTime::now()
@@ -130,8 +115,7 @@ pub fn epoch_now_secs() -> f64 {
     }
 }
 
-/// Current UTC time as an ISO-8601 string, e.g. `2026-12-22T04:30:00+00:00`
-/// (same shape as the Python reference's `utc_now_iso()`).
+/// Current UTC time as an ISO-8601 string, e.g. `2026-12-22T04:30:00+00:00`.
 pub fn utc_now_iso() -> String {
     let p = utc_now_parts();
     format!(
@@ -140,10 +124,7 @@ pub fn utc_now_iso() -> String {
     )
 }
 
-/// Filesystem-safe UTC timestamp slug with milliseconds, e.g.
-/// `20261222T043000.123Z`. Millisecond precision keeps stamp-named
-/// journal/history/version directories chronologically sortable even
-/// for runs within the same second.
+/// UTC timestamp for file names, such as `20261222T043000.123Z`; sorts by time.
 pub fn timestamp_slug() -> String {
     let p = utc_now_parts();
     format!(
@@ -195,10 +176,7 @@ pub fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     write_bytes_atomic(path, text.as_bytes())
 }
 
-/// Resolve a manifest-relative POSIX path under `root`, refusing anything
-/// that could escape the root (`..`, `.`, absolute paths, empty segments).
-/// Mirrors `LocalDirectoryEndpoint.resolve` in the Python reference, done
-/// lexically so it also works for paths that do not exist yet.
+/// Resolve a relative path under `root`, refusing anything that could escape it.
 pub fn resolve_under(root: &Path, relative_path: &str) -> Result<PathBuf> {
     if relative_path.is_empty() {
         return Err(Error::InvalidInput(
@@ -228,7 +206,7 @@ pub fn resolve_under(root: &Path, relative_path: &str) -> Result<PathBuf> {
 }
 
 /// Modification time of `metadata` as seconds since the Unix epoch
-/// (fractional), matching the Python manifest's `mtime` float.
+/// (fractional).
 pub fn mtime_seconds(metadata: &fs::Metadata) -> f64 {
     match metadata.modified() {
         Ok(modified) => match modified.duration_since(UNIX_EPOCH) {
@@ -239,10 +217,7 @@ pub fn mtime_seconds(metadata: &fs::Metadata) -> f64 {
     }
 }
 
-/// Best-effort: set `path`'s modification time to `mtime` (epoch seconds),
-/// as the Python reference does after a verified transfer. Failure to set
-/// a timestamp never fails an otherwise verified sync; content identity is
-/// the hash, not the clock.
+/// Set a file's modification time. Failing to is harmless: the hash identifies the content.
 pub fn set_mtime_best_effort(path: &Path, mtime: f64) {
     let when = if mtime >= 0.0 {
         UNIX_EPOCH + Duration::from_secs_f64(mtime)

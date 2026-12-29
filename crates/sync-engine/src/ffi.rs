@@ -1,33 +1,4 @@
-//! UniFFI surface for the native apps (plan §5.2).
-//!
-//! This module is the adapter layer between the engine's internal model
-//! types ([`crate::model`], [`crate::library`], [`crate::duplicates`]) and
-//! the types Swift (macOS), Kotlin (Android) and Python (the CLI)
-//! call. It replaces the
-//! earlier UDL contract (`uniffi/syncflow.udl`, retired when the bindings
-//! were wired up): UniFFI's proc-macro mode keeps the interface definition
-//! in the Rust source, so the contract cannot drift from the
-//! implementation. The exposed names and shapes are the ones the UDL
-//! defined.
-//!
-//! Mapping notes:
-//! - Paths cross as `String` and become [`PathBuf`] here. That suits
-//!   macOS and app-private Android storage; Android Storage Access
-//!   Framework URIs are not paths, so the Android client still needs an
-//!   endpoint adapter before it can drive this engine over SAF folders.
-//! - Manifest entries cross as a `HashMap` (UniFFI's map type); the
-//!   engine's sorted `BTreeMap` is restored on the way back in.
-//! - Counts that are `usize` internally cross as `u64` (UniFFI has no
-//!   `usize`).
-//! - [`SyncResult::success`] is derived in Rust so callers do not
-//!   reimplement the checkpoint gate.
-//!
-//! Each call is one blocking scan/plan/sync operation, so native callers
-//! should run it off the UI thread.
-//! [`SyncEngine::sync_directories_with_progress`] additionally takes a
-//! [`SyncProgressListener`] callback and a [`SyncCancelHandle`] so the
-//! UI can show progress and cancel cooperatively between files/chunks.
-//! Connection adapters remain future interface additions.
+//! UniFFI interface for the apps and the CLI. Calls block, so run them off the UI thread.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -41,9 +12,7 @@ use crate::library;
 use crate::model;
 use crate::recovery::{RecoveryReport as EngineRecoveryReport, StagingRecovery as EngineStaging};
 
-/// Error type crossing the FFI boundary. Mirrors [`crate::Error`] with the
-/// message preserved; the original error kinds stay distinguishable so
-/// native UIs can react differently to e.g. integrity failures.
+/// Engine error, as seen by the apps and the CLI.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Error)]
 pub enum SyncError {
     Io {
@@ -113,7 +82,7 @@ fn counts_map(counts: std::collections::BTreeMap<String, usize>) -> HashMap<Stri
         .collect()
 }
 
-/// Synchronization modes from plan §4.
+/// Synchronization modes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum SyncMode {
     Backup,
@@ -362,16 +331,12 @@ pub struct SyncResult {
     pub started_at: String,
     pub finished_at: String,
     pub results: Vec<ActionResult>,
-    /// Count of results per status name (`applied`/`unchanged`/
-    /// `conflict`/`failed`/`cancelled`); every status is present,
-    /// even at 0.
+    /// Number of results per status; every status is present.
     pub counts: HashMap<String, u64>,
     pub checkpoint_path: Option<String>,
     pub journal_path: Option<String>,
     pub history_path: Option<String>,
-    /// Derived in Rust: true only when nothing failed, no conflict is
-    /// unresolved and the run was not cancelled — the gate for
-    /// advancing the checkpoint.
+    /// True only if nothing failed, conflicted or was cancelled.
     pub success: bool,
     /// True when the caller cancelled the run via a [`SyncCancelHandle`].
     pub cancelled: bool,
@@ -403,12 +368,8 @@ impl From<model::SyncResult> for SyncResult {
     }
 }
 
-/// Progress snapshot pushed to a [`SyncProgressListener`] during
-/// [`SyncEngine::sync_directories_with_progress`]. `files_total` counts
-/// actionable plan entries (unchanged paths excluded); `bytes_total`
-/// sums sender sizes for add/update actions and `bytes_done` includes
-/// resumed staging bytes. `current_path` is `None` in the initial and
-/// final snapshots of a completed run.
+/// Progress of a running sync.
+/// Unchanged files are not counted; `bytes_done` includes resumed bytes.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct SyncProgress {
     pub files_done: u64,
@@ -430,22 +391,14 @@ impl From<EngineProgress> for SyncProgress {
     }
 }
 
-/// Foreign-implemented progress callback. Called on the thread running
-/// the sync, after planning, before each actionable file, after each
-/// transfer chunk, after each file, and once at the end. Implementations
-/// must be quick, must not throw/raise, and must not call back into the
-/// engine; hop to the UI thread to update views. Calling `cancel()` on the run's
-/// [`SyncCancelHandle`] from inside the callback is supported and is
-/// the usual way to stop after a progress threshold.
+/// Progress callback, called on the sync thread.
+/// It must be quick, must not throw, and may only call `cancel()`.
 #[uniffi::export(callback_interface)]
 pub trait SyncProgressListener: Send + Sync {
     fn on_progress(&self, progress: SyncProgress);
 }
 
-/// Cancellation handle for one sync run. Create it, pass it to
-/// [`SyncEngine::sync_directories_with_progress`], and call `cancel()`
-/// from any thread to stop the run at the next file/chunk boundary.
-/// One-shot: create a fresh handle per run.
+/// Cancels or pauses one sync run, from any thread. Use a new handle per run.
 #[derive(Debug, Default, uniffi::Object)]
 pub struct SyncCancelHandle {
     pub(crate) token: CancellationToken,
@@ -504,9 +457,7 @@ impl From<EngineStaging> for StagingRecovery {
     }
 }
 
-/// Outcome of crash-recovery replay for a destination: interrupted
-/// journals marked `recovered`, staging validated for resume, and the
-/// checkpoint explicitly untouched.
+/// What crash recovery found and repaired.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct RecoveryReport {
     pub recovered_journals: Vec<String>,
@@ -629,9 +580,7 @@ impl From<library::LibraryStatus> for LibraryStatus {
     }
 }
 
-/// The engine facade exposed to Swift/Kotlin/Python. Stateless: each call is one
-/// scan/plan/sync operation against local directories, mirroring the free
-/// functions in this crate.
+/// Stateless entry point to the engine: each call is one operation.
 #[derive(Debug, Default, uniffi::Object)]
 pub struct SyncEngine;
 
@@ -642,14 +591,8 @@ impl SyncEngine {
         Arc::new(SyncEngine)
     }
 
-    /// Dry-run classification; modifies nothing. `exclusions` are
-    /// fnmatch globs (path or basename match): matching paths are
-    /// invisible to planning on both sides, so a mirror plan never
-    /// proposes deleting an excluded destination file. Pass the same
-    /// exclusions the following sync will use (mirror confirmation).
-    ///
-    /// Breaking change: `exclusions` was added after `mode`; bindings
-    /// are regenerated and no app consumed the old signature yet.
+    /// Preview a sync without changing anything.
+    /// Pass the same `exclusions` to the sync that follows.
     pub fn plan_directories(
         &self,
         source_dir: String,
@@ -666,12 +609,7 @@ impl SyncEngine {
         Ok(plan.into())
     }
 
-    /// Execute a sync; the checkpoint advances only on a fully
-    /// successful run. `exclusions` behave as in
-    /// [`SyncEngine::plan_directories`].
-    ///
-    /// Breaking change: `exclusions` was added after `mode`; bindings
-    /// are regenerated and no app consumed the old signature yet.
+    /// Run a sync. `exclusions` are globs, ignored on both sides.
     pub fn sync_directories(
         &self,
         source_dir: String,
@@ -694,16 +632,8 @@ impl SyncEngine {
         Ok(result.into())
     }
 
-    /// Execute a sync with progress callbacks and cooperative
-    /// cancellation. Either argument may be `None`. A cancelled run
-    /// returns a result with `cancelled == true` (not an error): the
-    /// checkpoint does not advance and partial transfers stay resumable
-    /// in staging. Refused with `LeaseHeld` while another sync holds
-    /// the destination lease. `exclusions` behave as in
-    /// [`SyncEngine::plan_directories`].
-    ///
-    /// Breaking change: `exclusions` was added after `mode`; bindings
-    /// are regenerated and no app consumed the old signature yet.
+    /// Run a sync with progress and cancellation.
+    /// A cancelled run returns `cancelled == true`, not an error, and can be resumed.
     pub fn sync_directories_with_progress(
         &self,
         source_dir: String,
@@ -764,10 +694,7 @@ impl SyncEngine {
         Ok(result.into())
     }
 
-    /// Replay crash recovery for a destination without syncing: mark
-    /// interrupted (`in_progress`) journals recovered and validate
-    /// staging for resume. Refused with `LeaseHeld` while a sync is
-    /// running against the destination.
+    /// Repair what an interrupted sync left behind, without syncing.
     pub fn recover_destination(&self, dest_dir: String) -> FfiResult<RecoveryReport> {
         let report = crate::sync::recover_destination(&PathBuf::from(dest_dir))?;
         Ok(report.into())
@@ -820,30 +747,14 @@ impl SyncEngine {
     }
 }
 
-// ===========================================================================
-// BEGIN peer-sync FFI (network.rs) — appended section.
-//
-// Everything below this banner is the peer-sync surface; it is kept in
-// one delimited block so concurrent edits to the local-sync surface
-// above merge cleanly. It exposes the client operations (discover /
-// pair / sync) as free functions and the server/responder lifecycles as
-// UniFFI objects with an explicit, idempotent `stop()` (dropping the
-// handle also stops the underlying server). Calls block on network I/O,
-// so native callers must run them off the UI thread. Progress callbacks
-// are not exposed yet, matching the local-sync surface.
-//
-// TLS is opt-in per call; errors surface as `PeerSyncError::Tls`.
-// ===========================================================================
+// --- Peer sync (network.rs) ---
 
 use std::sync::Mutex;
 use std::time::Duration;
 
 use crate::network;
 
-/// Error type for peer operations, preserving the distinctions native
-/// UIs need (re-pair on `Authentication`, show the code again on
-/// `Pairing`, ...). Separate from [`SyncError`] so the local-sync
-/// contract above does not change.
+/// Peer sync error; the kinds let apps ask to pair again or re-enter the code.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Error)]
 pub enum PeerSyncError {
     Io { detail: String },
@@ -986,9 +897,7 @@ impl From<network::PeerActionResult> for PeerActionResult {
     }
 }
 
-/// Completion report of a peer sync. `success` is the server's
-/// checkpoint gate: true only when nothing failed and no conflict is
-/// unresolved.
+/// Result of a peer sync. `success` means nothing failed or conflicted.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct PeerSyncReport {
     pub success: bool,
@@ -1014,9 +923,7 @@ impl From<network::PeerSyncReport> for PeerSyncReport {
     }
 }
 
-/// Client-side credentials issued at pairing, as persisted in the
-/// state directory's `peers.json` (see [`save_peer_credentials`]).
-/// `server_name` is empty when the server did not report one.
+/// Credentials issued at pairing. `server_name` may be empty.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct PeerCredentials {
     pub host: String,
@@ -1040,11 +947,7 @@ impl From<network::PeerCredentials> for PeerCredentials {
     }
 }
 
-/// Persist credentials issued at pairing under `state_dir`
-/// (`peers.json`, mode `0600` on Unix, keyed by `host:port`; an
-/// existing entry for the same peer is replaced). Returns the file
-/// path. Native apps should prefer the platform key store; this is
-/// the headless/CLI store, mirroring Python `save_peer_credentials`.
+/// Save pairing credentials to `peers.json` in `state_dir`; returns its path.
 #[uniffi::export]
 pub fn save_peer_credentials(
     state_dir: String,
@@ -1065,9 +968,7 @@ pub fn save_peer_credentials(
     Ok(path.to_string_lossy().into_owned())
 }
 
-/// Load credentials previously saved for `host:port` under
-/// `state_dir`, or `None` when this peer was never paired (or its
-/// entry was removed). Mirrors Python `load_peer_credentials`.
+/// Load the credentials saved for `host:port`, or `None`.
 #[uniffi::export]
 pub fn load_peer_credentials(
     state_dir: String,
@@ -1146,9 +1047,7 @@ pub fn generate_pairing_code() -> PeerFfiResult<String> {
     Ok(network::generate_pairing_code()?)
 }
 
-/// Broadcast a discovery probe to `target` (`255.255.255.255` for the
-/// LAN, or a specific host) and collect announcements for
-/// `timeout_ms`. Blocks for the timeout.
+/// Look for peers for `timeout_ms`. `target` is a broadcast address or one host.
 #[uniffi::export]
 pub fn discover_peers(
     timeout_ms: u64,
@@ -1169,9 +1068,7 @@ pub fn pair_with_peer(
     Ok(connection.client().pair(&code)?.into())
 }
 
-/// Sync `source_dir` with a paired peer. The server holds the
-/// checkpoint/journal/history; files flow in whichever direction the
-/// plan requires, resumable and hash-verified.
+/// Sync `source_dir` with a paired peer.
 #[uniffi::export]
 pub fn sync_with_peer(
     connection: PeerConnectionConfig,
@@ -1235,9 +1132,7 @@ impl PeerServerHandle {
     }
 }
 
-/// Start serving `root` to paired peers. `state_dir` holds the device
-/// registry (device-local state, never library metadata). While
-/// `pairing_code` is set, new devices may pair by presenting it.
+/// Serve `root` to paired peers. New devices can pair while `pairing_code` is set.
 #[uniffi::export]
 pub fn start_peer_server(
     root: String,
@@ -1309,16 +1204,7 @@ pub fn start_discovery_responder(
     }))
 }
 
-// ===========================================================================
-// END peer-sync FFI (network.rs) — appended section.
-// ===========================================================================
-
-// ===========================================================================
-// Relationships / queue / conflicts / retention / search / storage FFI
-// (relationships.rs, queue.rs, conflicts.rs, retention.rs, search.rs,
-// storage.rs) — appended section. State-directory arguments are the
-// device-local state dir (`~/.syncflow` by default in the apps).
-// ===========================================================================
+// --- Relationships, queue, conflicts, retention, search, storage ---
 
 use crate::conflicts;
 use crate::queue::{self, TransferQueue};
@@ -1430,10 +1316,7 @@ pub struct StorageInfo {
     pub low_space: bool,
 }
 
-/// A known peer device and its trust status (see `network.rs` device
-/// registry). Token material is never exposed: the registry stores
-/// only a salted hash, and neither it nor the salt crosses the FFI.
-/// `trust` is `"trusted"` / `"pending"` / `"revoked"`.
+/// A known device. `trust` is `"trusted"`, `"pending"` or `"revoked"`.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Device {
     pub id: String,
@@ -1458,12 +1341,7 @@ impl From<network::Device> for Device {
     }
 }
 
-/// One recorded sync run from a destination's history (see
-/// `sync.rs::load_history`). `mode` is the CLI name (`backup` /
-/// `mirror` / `two-way`) as stored; `counts` keys are result status
-/// names (`applied`/`unchanged`/`conflict`/`failed`/`cancelled`).
-/// The per-action detail stored in the history file is not exposed;
-/// callers needing it read the file under the metadata root.
+/// One recorded sync run. `counts` is keyed by result status.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct HistoryRecord {
     pub transaction_id: String,
@@ -1530,11 +1408,7 @@ impl From<serde_json::Value> for HistoryRecord {
     }
 }
 
-/// Map a peer-registry/state error onto [`SyncError`] for the
-/// state-directory calls below, which share the local-sync error
-/// type. The peer-only kinds cannot arise from registry or
-/// state-directory operations; they fold into `InvalidInput` with
-/// the message preserved rather than being dropped.
+/// Convert a peer error to [`SyncError`], keeping the message.
 fn sync_error_from_peer(error: network::PeerError) -> SyncError {
     match error {
         network::PeerError::Io(err) => SyncError::Io {
@@ -1586,9 +1460,7 @@ impl SyncEngine {
             .collect())
     }
 
-    /// Look up one relationship by exact id, unique id prefix, or
-    /// name — e.g. to read mode/source/destination/exclusions for
-    /// mirror confirmation before `run_relationship`.
+    /// Find a relationship by id, unique id prefix or name.
     pub fn get_relationship(
         &self,
         state_dir: String,
@@ -1669,15 +1541,8 @@ impl SyncEngine {
         Ok(TransferQueue::new(state_dir)?.cancel(&job_id)?.into())
     }
 
-    /// Pause a queue job. Pause/resume are in-process controls: they
-    /// act only on a queue running in this same process (library
-    /// use), exactly like the Python `TransferQueue.pause`. This
-    /// stateless call therefore mirrors the Python CLI: it reports
-    /// the job's state unchanged (a queued job stays queued; a job
-    /// persisted as `running`/`paused` by a dead process is re-queued
-    /// on load) rather than pausing a sync owned by another process.
-    /// Use [`SyncCancelHandle::pause`] to pause a sync this process
-    /// is running via `sync_directories_with_progress`.
+    /// Reports the job unchanged: only a queue running in this process can be paused.
+    /// To pause a running sync, use [`SyncCancelHandle::pause`].
     pub fn pause_queue_job(&self, state_dir: String, job_id: String) -> FfiResult<QueueJob> {
         Ok(TransferQueue::new(state_dir)?.pause(&job_id)?.into())
     }
@@ -1699,9 +1564,8 @@ impl SyncEngine {
             .collect())
     }
 
-    /// Resolve one conflict copy (`keep-both` / `keep-source` /
-    /// `keep-destination`); returns the resulting relative path.
-    /// Nothing is hard-deleted; the decision is recorded in history.
+    /// Resolve a conflict copy: `keep-both`, `keep-source` or `keep-destination`.
+    /// Returns the resulting path.
     pub fn resolve_conflict(
         &self,
         directory: String,
@@ -1775,11 +1639,7 @@ impl SyncEngine {
         })
     }
 
-    /// The default device-local state directory: `$SYNCFLOW_HOME`
-    /// when set (a leading `~/` is expanded), else `~/.syncflow`.
-    /// Created if needed, like Python `state.default_state_dir`.
-    /// Callers with an explicit `--state-dir` override pass that
-    /// path to the other state-directory calls instead.
+    /// The state directory: `$SYNCFLOW_HOME`, else `~/.syncflow`. Created if needed.
     pub fn default_state_dir(&self) -> FfiResult<String> {
         let path = network::default_state_dir(None).map_err(sync_error_from_peer)?;
         Ok(path.to_string_lossy().into_owned())
@@ -1830,9 +1690,7 @@ impl SyncEngine {
         Ok(device.into())
     }
 
-    /// Recorded sync runs for a destination/library, newest first.
-    /// Empty when no history exists yet; unreadable or corrupt
-    /// records are skipped, as in the Python reference.
+    /// Recorded sync runs, newest first. Unreadable records are skipped.
     pub fn sync_history(&self, destination: String) -> FfiResult<Vec<HistoryRecord>> {
         let records = crate::sync::load_history(Path::new(&destination))?;
         Ok(records.into_iter().map(HistoryRecord::from).collect())

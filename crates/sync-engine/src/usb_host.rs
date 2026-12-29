@@ -1,8 +1,4 @@
-//! The computer's end of the cable.
-//!
-//! A phone plugged in (charging or file transfer) is asked to restart its USB
-//! connection in Android's accessory mode, which needs no developer options.
-//! It then offers to open SyncFlow, and the two talk over two bulk endpoints.
+//! The computer's end of the cable: switches a phone to Android's accessory mode.
 
 use std::collections::HashSet;
 use std::io::{self, Read, Write};

@@ -6,10 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import java.io.File
 
-/**
- * Browses directories by real path, which is what the engine needs, without
- * leaving [root]. New folders can be created.
- */
+/** Browses real paths (the engine needs them) within [root]; can create folders. */
 @Composable
 fun FolderPicker(start: String, root: String, onPick: (String) -> Unit) {
     val palette = LocalPalette.current

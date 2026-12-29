@@ -1,56 +1,7 @@
-"""Locate and load the Rust sync engine (UniFFI bindings + cdylib).
+"""Find and load the Rust engine and its Python bindings, on first use.
 
-The Rust engine in ``crates/sync-engine`` is the single source of truth
-for sync semantics; this package is a thin Python CLI over its generated
-UniFFI Python bindings (``syncflow.py``) and the compiled cdylib
-(``libsync_engine.so`` / ``.dylib``). This module is the only place that
-knows where those two artifacts live.
-
-Search order (bindings and cdylib are chosen as a *pair*, so a staged
-bindings file is never silently combined with a stale dev library of a
-different vintage, or vice versa):
-
-1. Environment overrides: ``$SYNCFLOW_BINDINGS`` (path to the generated
-   ``syncflow.py``, or to a directory containing it) and
-   ``$SYNCFLOW_NATIVE_LIB`` (path to the cdylib). Either may be set on
-   its own; the other half then comes from the locations below. An
-   override that is set but does not exist is an error, not a silent
-   fall-through -- an explicit override that is wrong should be loud.
-2. Bundled inside this package (what ``scripts/build-python-cli.py``
-   stages, and what a wheel ships):
-   ``syncflow_engine/_bindings/syncflow.py`` and
-   ``syncflow_engine/native/libsync_engine.{so,dylib}``.
-3. Dev-checkout fallback, relative to the repository root (the parent
-   of this package): ``crates/sync-engine/bindings/python/syncflow.py``
-   with ``crates/target/release/libsync_engine.*`` preferred over
-   ``crates/target/debug/libsync_engine.*``.
-
-If a complete pair exists but fails to load (e.g. a stale
-``crates/target/release`` library that predates the checked-in
-bindings, next to a fresh debug build), the next pair in the order is
-tried; pairs involving an explicit environment override are the only
-ones tried when an override is set, so an override never silently
-falls back to a different engine. If every candidate fails, the error
-reports each attempt.
-
-Loading is lazy: importing this module (or the CLI) does not touch the
-native library. Only :func:`load_bindings` loads it, so commands that
-do not need the engine -- ``--version``, ``--help``, ``check-update``,
-``update`` and ``encryption-status`` -- work with no native library
-present at all. Engine commands fail with
-:class:`NativeEngineUnavailable`, whose message names the fix:
-``python3 scripts/build-python-cli.py``.
-
-One wrinkle: the generated UniFFI module loads the cdylib from beside
-itself (``os.path.join(os.path.dirname(__file__), libname)``), which
-does not match the bundled/dev layouts above, where bindings and
-library live in different directories. So the bindings source is
-executed here with that one path expression rewritten in memory to the
-cdylib this loader actually found. The checked-in/staged bindings file
-is never modified on disk. If a future UniFFI version changes that
-expression, the loader falls back to executing the module with
-``__file__`` pointing beside the cdylib (which works when the library
-has its canonical name), and otherwise reports the mismatch.
+Order: ``$SYNCFLOW_BINDINGS`` / ``$SYNCFLOW_NATIVE_LIB``, then this package, then
+``crates/target``. The two files are always picked as a pair.
 """
 
 from __future__ import annotations
@@ -75,11 +26,7 @@ FIX_COMMAND = "python3 scripts/build-python-cli.py"
 _PACKAGE_DIR = Path(__file__).resolve().parent
 _REPO_ROOT = _PACKAGE_DIR.parent
 
-# The generated bindings module is registered under this name. It is not
-# ``syncflow_engine._bindings.syncflow`` because the loader executes the
-# file directly (see module docstring) rather than importing the staged
-# package, whose ``__file__`` would point the UniFFI loader at the
-# wrong directory.
+# Not the staged module's name: the file is executed directly, not imported.
 _MODULE_NAME = "syncflow_engine._native_bindings"
 
 _lock = threading.Lock()
@@ -114,12 +61,9 @@ def _resolve_bindings_override(path: Path) -> Path:
 
 
 def _candidate_pairs():
-    """Complete (bindings, cdylib, label, uses_override) pairs, in order.
+    """List (bindings, library, label, uses_override) in search order.
 
-    Also returns the searched-locations list for error messages and
-    whether any environment override is set. Raises
-    :class:`NativeEngineUnavailable` when an override is set but
-    points at nothing.
+    Also returns the places searched and whether an override is set.
     """
     searched: list[str] = []
 
@@ -217,14 +161,7 @@ def _not_found(searched: list[str]) -> NativeEngineUnavailable:
 
 
 def find_native() -> tuple[Path, Path]:
-    """Return the first ``(bindings_path, cdylib_path)`` pair found.
-
-    Raises :class:`NativeEngineUnavailable` listing every location
-    searched when no complete pair exists, or when an environment
-    override is set but points at nothing. Note this only checks
-    existence; :func:`load_bindings` additionally falls through to
-    later pairs if the first pair fails to load.
-    """
+    """Return the first (bindings, library) pair that exists."""
     pairs, searched, override_set = _candidate_pairs()
     if override_set:
         pairs = [pair for pair in pairs if pair[3]]
@@ -293,15 +230,7 @@ def _exec_bindings(bindings_path: Path, lib_path: Path) -> types.ModuleType:
 
 
 def load_bindings() -> types.ModuleType:
-    """Load (once) and return the generated UniFFI bindings module.
-
-    Candidate pairs are tried in search order; a pair that fails to
-    load (stale library vs. newer bindings, wrong architecture, ...)
-    falls through to the next, except that an explicit environment
-    override restricts attempts to pairs using that override. Raises
-    :class:`NativeEngineUnavailable` with the fix command when no
-    pair can be loaded.
-    """
+    """Load the bindings once, trying each pair in order."""
     global _cached_module
     with _lock:
         if _cached_module is not None:

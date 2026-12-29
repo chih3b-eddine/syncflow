@@ -1,13 +1,6 @@
-//! Sync over a USB cable: a tunnel that carries TCP connections across one
-//! byte stream, so the peer protocol runs over a cable unchanged.
-//!
-//! Each end listens on a loopback port. A connection made there is opened
-//! again at the other end, to that device's own server. Nothing here trusts
-//! the cable: the usual TLS pinning and tokens apply to what passes through.
-//!
-//! Frames are `"SF"`, a kind, a stream number and a length, then the bytes.
-//! A stream may have [`WINDOW`] bytes on their way before the other end has
-//! to say it used some, so one slow stream cannot hold up the rest.
+//! Carries TCP connections over one USB byte stream, so the peer protocol works unchanged.
+//! Frames are `"SF"`, a kind, a stream number, a length, then the bytes.
+//! A stream waits for an ACK after [`WINDOW`] bytes, so a slow one cannot block the others.
 
 use std::collections::{HashMap, HashSet};
 use std::io::{self, BufReader, Read, Write};

@@ -1,10 +1,5 @@
-//! Conflict listing and resolution actions (plan §10). Port of
-//! `syncflow_engine/conflicts.py`.
-//!
-//! A sync conflict keeps the destination version at the original path
-//! and saves the incoming (source) version beside it as
-//! `<stem>.syncflow-conflict-<stamp><suffix>`. Resolution is an explicit
-//! user action, recorded in history; nothing is hard-deleted.
+//! Lists and resolves conflict copies (`<name>.syncflow-conflict-<time>.<ext>`). Nothing is
+//! hard-deleted.
 
 use std::fs;
 use std::path::Path;
@@ -33,9 +28,7 @@ pub struct Conflict {
     pub stamp: String,
 }
 
-/// Parse a conflict-copy relative path, or return None.
-/// Mirrors the Python regex `^(.+)\.syncflow-conflict-([^./]+)(\.[^./]+)?$`
-/// on the basename.
+/// Parse a conflict-copy path, or return None.
 pub fn parse_conflict_name(relative_path: &str) -> Option<Conflict> {
     let (parent, name) = match relative_path.rfind('/') {
         Some(index) => (&relative_path[..index], &relative_path[index + 1..]),
@@ -80,9 +73,7 @@ pub fn list_conflicts(directory: &Path) -> Result<Vec<Conflict>> {
     Ok(conflicts)
 }
 
-/// Apply a resolution to one conflict copy and record it in history.
-/// Returns the history record (with `history_path` added), mirroring
-/// the Python return shape.
+/// Resolve one conflict copy and return its history record.
 pub fn resolve_conflict(directory: &Path, conflict_copy: &str, resolution: &str) -> Result<Value> {
     if !RESOLUTIONS.contains(&resolution) {
         return Err(Error::InvalidInput(format!(

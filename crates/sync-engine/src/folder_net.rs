@@ -1,8 +1,4 @@
-//! Folder sync over the network: two-way pairing, the requests a paired
-//! device can make of this one, and the client side of those requests.
-//!
-//! Pairing gives each side credentials for the other, so whichever device
-//! the user is holding can start a sync.
+//! Folder sync over the network. Pairing gives each side credentials, so either can start.
 
 use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
@@ -236,9 +232,7 @@ pub(crate) fn set_address(state_dir: &Path, id: &str, host: &str, port: u16) -> 
     save_partner(state_dir, partner)
 }
 
-// ---------------------------------------------------------------------------
-// Client side
-// ---------------------------------------------------------------------------
+// --- Client side ---
 
 /// The sync folder of a paired device.
 pub struct RemoteFolder {
@@ -504,9 +498,7 @@ fn receive_chunks(io: &mut FrameIo, entry: &FileEntry, part: &Path, offset: u64)
     Ok(())
 }
 
-// ---------------------------------------------------------------------------
-// Server side
-// ---------------------------------------------------------------------------
+// --- Server side ---
 
 /// Serve one folder session, from `folder_open` to `folder_close`.
 pub(crate) fn serve_folder(

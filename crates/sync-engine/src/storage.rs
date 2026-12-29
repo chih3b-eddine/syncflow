@@ -1,9 +1,4 @@
-//! Storage capacity / free-space reporting (plan §3.1, §3.4, §11).
-//! Port of `syncflow_engine/storage.py`.
-//!
-//! Std has no `statvfs`, so on Unix this parses `df -k -P` output
-//! (POSIX format, present on macOS and Linux); other platforms return
-//! a clear error rather than fabricated numbers. No new dependency.
+//! Free space of a volume, read from `df` because std has no API for it.
 
 use std::path::{Path, PathBuf};
 
@@ -79,9 +74,8 @@ pub fn storage_info(path: &Path) -> Result<StorageInfo> {
 /// Free bytes left untouched by any sync, for metadata and journals.
 const SPACE_RESERVE: u64 = 16 * 1024 * 1024;
 
-/// Refuse to start writing `needed` bytes that cannot fit on the volume
-/// holding `path`. Best effort: where free space cannot be read, the
-/// write proceeds and fails safely in staging if the disk fills up.
+/// Refuse to write `needed` bytes that do not fit.
+/// If free space is unknown, the write goes ahead and fails safely in staging.
 pub fn ensure_free_space(path: &Path, needed: u64) -> Result<()> {
     if needed == 0 {
         return Ok(());
@@ -101,20 +95,14 @@ fn check_space(free: u64, needed: u64) -> Result<()> {
     )))
 }
 
-/// Parse POSIX `df -k -P` output: header line, then
-/// `filesystem 1024-blocks used available capacity mountpoint`.
-/// Returns (total, used, free) in KiB. The filesystem field may contain
-/// spaces, so numeric fields are taken from the right of the capacity
-/// column positionally from the end.
+/// Parse `df -k -P` output into (total, used, free) KiB. The filesystem name may contain spaces.
 fn parse_df_output(text: &str) -> Option<(u64, u64, u64)> {
     let line = text.lines().nth(1)?;
     let fields: Vec<&str> = line.split_whitespace().collect();
     if fields.len() < 6 {
         return None;
     }
-    // fields[-1] mountpoint (may itself contain spaces — then this
-    // positional parse still works only if mountpoint has no spaces;
-    // capacity is the field ending in '%').
+    // The capacity column is the one ending in '%'.
     let capacity_index = fields.iter().position(|f| f.ends_with('%'))?;
     if capacity_index < 3 {
         return None;

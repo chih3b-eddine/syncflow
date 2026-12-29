@@ -1,7 +1,4 @@
-//! Peer sync over localhost: discovery, pairing, auth, transfer, resume,
-//! two-way conflicts — mirroring `tests/test_network.py` in the Python
-//! reference engine, plus the Rust-specific TLS and
-//! hash-algorithm rejection behavior.
+//! Peer sync over localhost: discovery, pairing, transfer, resume, conflicts and TLS.
 
 use std::fs;
 use std::io::{Read, Write};
@@ -107,7 +104,7 @@ fn discovery_loopback() {
     let mut responder = match responder {
         Ok(responder) => responder,
         Err(PeerError::Io(err)) if err.kind() == std::io::ErrorKind::PermissionDenied => {
-            // Mirrors the Python skip: UDP not permitted in this sandbox.
+            // UDP is not permitted in this sandbox.
             eprintln!("skipping discovery loopback: UDP not permitted ({err})");
             return;
         }
@@ -435,10 +432,7 @@ fn mirror_deletion_moves_to_server_trash_and_exclusions_apply() {
     assert!(found, "stale.txt not preserved in trash");
 }
 
-/// A peer whose manifest uses a different hash algorithm (the Python
-/// reference's BLAKE2b-256) is rejected with a clear protocol error
-/// before any state is written — hashes are never compared across
-/// algorithms. Speaks the raw wire protocol, as a Python client would.
+/// A peer with another hash algorithm is refused before anything is written.
 #[test]
 fn foreign_hash_algorithm_manifest_is_rejected() {
     let fixture = Fixture::new("hash-algorithm");

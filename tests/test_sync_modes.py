@@ -1,10 +1,4 @@
-"""Backup / mirror / two-way semantics via the CLI.
-
-Covers plan classification, deletion propagation (or not), trash and
-versions preservation, two-way conflicts, exclusions, and the mirror
-confirmation gate. Exit codes: 0 success, 1 conflicts/failures,
-2 usage error / aborted confirmation.
-"""
+"""Backup, mirror and two-way sync, through the CLI."""
 
 import os
 import sys
@@ -86,9 +80,7 @@ class SyncModeTests(CliTestCase):
         self.assertIn("--yes", err)
         self.assertTrue((self.dest / "a.txt").exists())
 
-        # Answering "n" at the prompt also aborts. (stdin is piped in
-        # tests, so simulate the interactive path via --yes below;
-        # the prompt branch needs a tty.)
+        # The prompt needs a terminal, so only --yes is tested.
         code, _out, _err = self.sync(
             self.source, self.dest, "--mode", "mirror", "--yes")
         self.assertEqual(code, 0)

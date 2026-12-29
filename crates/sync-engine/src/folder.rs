@@ -1,13 +1,5 @@
-//! One-sync-folder-per-device synchronisation.
-//!
-//! Every device (phone, computer, SSD) has a single sync folder. Two
-//! folders are kept identical by [`sync_folders`]: whoever starts the
-//! sync compares both sides against the *link base* (what both held after
-//! their last sync), copies what is new or changed in either direction,
-//! and asks before anything is deleted.
-//!
-//! Nothing is ever lost: overwritten files go to `versions/`, deleted
-//! files to `trash/`, and a file changed on both sides is kept twice.
+//! Two-way sync of one folder per device, compared with what both held after their last sync.
+//! Deletions need approval; replaced and deleted files are kept in `versions/` and `trash/`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;

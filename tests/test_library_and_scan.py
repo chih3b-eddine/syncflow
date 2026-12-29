@@ -1,15 +1,4 @@
-"""Library init/status, scanning, duplicates — via the CLI.
-
-Replaces the old tests that imported the deleted pure-Python engine
-(``init_library``, ``scan_directory``, ``Manifest``, endpoints). The
-Rust engine is the source of truth now; these assert on CLI exit
-codes/output and the on-disk layout it creates.
-
-Removed with no CLI equivalent: ``LocalDirectoryEndpoint.resolve``
-path-escape refusal and ``Manifest`` save/load round-trip (internal
-APIs of the deleted engine; manifest JSON shape is covered through
-``scan --json`` / ``scan --output`` instead).
-"""
+"""Libraries, scanning and duplicates, through the CLI."""
 
 import json
 import os

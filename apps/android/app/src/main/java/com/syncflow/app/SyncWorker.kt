@@ -80,10 +80,7 @@ data class SyncRequest(
 fun connectionTo(host: String, port: Int, deviceName: String) =
     PeerConnectionConfig(host, port.toUShort(), deviceName, "android", null)
 
-/**
- * Runs syncs as a foreground service, so Android does not stop a long copy
- * when the app is left. With no request it is the daily drive sync.
- */
+/** Runs syncs as a foreground service; with no request it is the daily drive sync. */
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     private val notifications = context.getSystemService(NotificationManager::class.java)
     private val preferences = Preferences(context)

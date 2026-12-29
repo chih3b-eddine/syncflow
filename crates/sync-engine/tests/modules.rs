@@ -1,8 +1,4 @@
-//! Integration tests for the ported Python modules (relationships,
-//! queue, retention, conflicts, search, storage), mirroring
-//! `tests/test_relationships_devices_queue.py` and
-//! `tests/test_retention_conflicts_search.py`. Device registry tests
-//! live with the network port (`tests/network.rs`).
+//! Tests for relationships, queue, retention, conflicts, search and storage.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -82,7 +78,7 @@ fn relationship_create_list_run_delete_with_exclusions_and_schedule() {
             None
         )
         .is_err());
-    // Persisted JSON uses the Python shape (cli mode name).
+    // The mode is stored under its CLI name.
     let raw = fs::read_to_string(state.path.join("relationships.json")).unwrap();
     assert!(raw.contains("\"mode\": \"mirror\""), "{raw}");
     assert!(raw.contains("daily 23:00"));

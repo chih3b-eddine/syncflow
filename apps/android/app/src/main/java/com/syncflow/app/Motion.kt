@@ -45,10 +45,7 @@ object Motion {
     fun <T> spring(): FiniteAnimationSpec<T> = androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 380f)
 }
 
-/**
- * The glow and shrink of something being touched. It appears at once and fades
- * slowly, so that even the quickest tap is seen.
- */
+/** Press glow and shrink; fades slowly so that a quick tap is still seen. */
 class Press {
     val glow = Animatable(0f)
     val scale = Animatable(1f)
@@ -69,11 +66,7 @@ class Press {
 /** Where a sliding highlight is, measured in choices. */
 class Pill(val left: Float, val width: Float, val squash: Float, val lift: Float)
 
-/**
- * A highlight that behaves like a drop of liquid: the edge facing the way it
- * goes runs ahead of the other, so it stretches, thins and bounces into place.
- * It swells while a finger holds it.
- */
+/** A sliding highlight that stretches like a drop of liquid and swells while held. */
 @Composable
 fun liquidPill(target: Float, dragging: Boolean): Pill {
     // The last target, and whether it lay to the right of the one before.
@@ -97,8 +90,8 @@ fun liquidPill(target: Float, dragging: Boolean): Pill {
 }
 
 /**
- * Lets a highlight be dragged along a row of [count] equal choices. [onDrag]
- * gets where it is, in choices, and null once the finger is lifted.
+ * Drags a highlight along [count] equal choices; [onDrag] gets its position, or null on
+ * release.
  */
 @Composable
 fun Modifier.dragToChoose(count: Int, onDrag: (Float?) -> Unit, onPick: (Int) -> Unit): Modifier {

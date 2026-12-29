@@ -1,11 +1,4 @@
-//! Content hashing for integrity verification and duplicate detection
-//! (plan §9, §18).
-//!
-//! The Rust engine uses BLAKE3, as named in the plan. The Python reference
-//! prototype uses BLAKE2b-256 because BLAKE3 is not in the Python standard
-//! library; the algorithm name is recorded in every manifest
-//! (`hash_algorithm`) so the two are never silently compared. See the
-//! migration note in `crates/README.md`.
+//! BLAKE3 content hashing.
 
 use std::fs::File;
 use std::io::Read;

@@ -1,48 +1,5 @@
 #!/usr/bin/env python3
-"""Build SyncFlow release artifacts into ``dist/`` (docs/releasing.md).
-
-Runnable locally for the current platform and from
-``.github/workflows/release.yml`` per job:
-
-    python3 scripts/package-release.py                 # python CLI (host)
-    python3 scripts/package-release.py --only python
-    python3 scripts/package-release.py --only macos-app --macos-arch arm64
-    python3 scripts/package-release.py --checksums-only  # (re)write SHA256SUMS
-
-Artifacts (version from the repo-root VERSION file, the single source
-of truth; the script refuses to package if checked-in version copies
-have drifted — run scripts/sync-version.py):
-
-- ``syncflow-v<ver>-python-<platform>.tar.gz``
-    The Python CLI, which is a thin wrapper over the Rust engine
-    (docs/adr/0003-rust-source-of-truth.md), bundled with the native
-    library it wraps — so the artifact is per-platform (``macos-arm64``,
-    ``linux-x86_64``, ...; naming shared with
-    ``syncflow_engine/update.py``). Layout inside the tarball::
-
-        syncflow-<ver>-python-<platform>/
-          syncflow                       executable launcher
-          syncflow_engine/               CLI package, including
-            _bindings/syncflow.py        generated UniFFI bindings
-            native/libsync_engine.*      compiled Rust cdylib
-          VERSION
-          README.md                      project README
-          README.txt                     install/run instructions
-
-    Extract anywhere and run ``./syncflow`` from the extracted
-    directory (or symlink it onto PATH); it needs ``python3`` >= 3.11.
-    The cdylib is built fresh here (``cargo build --release`` for the
-    host) and staged into a temporary tree — packaging never relies on
-    whatever ``scripts/build-python-cli.py`` last staged in the
-    checkout, and never modifies the checkout's staged files.
-- ``syncflow-v<ver>-macos-<arch>-unsigned.tar.gz``
-    SwiftPM-built app binary, UNSIGNED (no signing/notarization yet —
-    see docs/releasing.md); the name and an in-tarball README say so.
-- ``SHA256SUMS`` over every artifact in the output directory.
-
-``dist/`` is gitignored. Standard library only; ``cargo`` (or ``$CARGO``)
-must be on PATH for the Python artifact.
-"""
+"""Build release files into ``dist/``: the CLI, the macOS app and SHA256SUMS."""
 
 from __future__ import annotations
 
@@ -130,16 +87,10 @@ def _add_bytes(tar: tarfile.TarFile, data: bytes, arcname: str,
     tar.addfile(info, io.BytesIO(data))
 
 
-# --------------------------------------------------------------------------
-# Python CLI tarball (CLI package + UniFFI bindings + native cdylib)
-# --------------------------------------------------------------------------
+# --- Python CLI tarball (CLI package + UniFFI bindings + native cdylib) ---
 
 def host_platform() -> str:
-    """Release platform label for this host, e.g. ``macos-arm64``.
-
-    Must agree with ``syncflow_engine.update.current_platform`` — that
-    is how ``syncflow update`` picks the asset for the running machine.
-    """
+    """Platform label, e.g. ``macos-arm64``. Must match ``update.current_platform``."""
     machine = platform.machine().lower()
     arch = {"x86_64": "x86_64", "amd64": "x86_64",
             "arm64": "arm64", "aarch64": "arm64"}.get(machine, machine)
@@ -197,9 +148,7 @@ def build_cdylib() -> Path:
 
 _LAUNCHER = """\
 #!/bin/sh
-# SyncFlow CLI launcher: run the bundled Python package (a thin wrapper
-# over the Rust engine in syncflow_engine/native/) from this directory,
-# wherever it was extracted. Symlinking this file onto PATH works.
+# Runs the bundled CLI from wherever it was extracted; symlinks work too.
 set -eu
 self=$0
 while [ -L "$self" ]; do
@@ -240,8 +189,7 @@ def _readme_txt(ver: str, plat: str) -> bytes:
         "Keep the extracted directory together: the launcher finds the\n"
         "package (and native library) relative to itself. Verify the\n"
         "tarball against the release SHA256SUMS before extracting.\n"
-        "See README.md in this tarball and docs/releasing.md in the\n"
-        "repository for details.\n"
+        "See README.md for details.\n"
     ).encode()
 
 
@@ -252,10 +200,7 @@ def package_python(out: Path, ver: str) -> list[Path]:
     tarball = out / f"syncflow-v{ver}-python-{plat}.tar.gz"
     prefix = f"syncflow-{ver}-python-{plat}"
 
-    # Stage into a temp tree: copy the package without any previously
-    # staged native library/bindings (possibly stale or for another
-    # platform), then place the freshly built cdylib and the checked-in
-    # bindings. The checkout itself is not modified.
+    # Work in a temporary copy so the checkout is not modified.
     with tempfile.TemporaryDirectory() as tmp:
         staging = Path(tmp)
         package = staging / "syncflow_engine"
@@ -291,20 +236,14 @@ def package_python(out: Path, ver: str) -> list[Path]:
     return [tarball]
 
 
-# --------------------------------------------------------------------------
-# macOS app (unsigned)
-# --------------------------------------------------------------------------
+# --- macOS app (unsigned) ---
 
 def package_macos_app(out: Path, ver: str, arch: str) -> list[Path]:
     if platform.system() != "Darwin":
         raise SystemExit("--only macos-app requires a macOS host")
-    # The app links the Rust engine through a SwiftPM binaryTarget
-    # XCFramework; assemble it first (static library, so the shipped
-    # executable is self-contained — no separate engine file).
+    # The engine is linked statically, so the app is a single file.
     run(["sh", str(ROOT / "scripts" / "build-macos-engine.sh")])
-    # SwiftPM release build for the requested architecture. This is an
-    # UNSIGNED bare executable: no .app bundle, code signing, or
-    # notarization yet (needs Apple Developer certs — docs/releasing.md).
+    # A bare executable: no .app bundle, signature or notarization yet.
     run(["swift", "build", "-c", "release", "--arch", arch],
         cwd=ROOT / "apps" / "macos")
     binary = (ROOT / "apps" / "macos" / ".build" / f"{arch}-apple-macosx"
@@ -330,16 +269,14 @@ def package_macos_app(out: Path, ver: str, arch: str) -> list[Path]:
             "or notarized, so Gatekeeper will refuse to open it by default\n"
             "(right-click > Open, or `xattr -d com.apple.quarantine`, at\n"
             "your own risk). Signing + notarization are TODO pending Apple\n"
-            "Developer certificates; see docs/releasing.md.\n"
+            "Developer certificates.\n"
         ).encode(), f"{prefix}/UNSIGNED-README.txt")
     finally:
         _close_tar(tar)
     return [tarball]
 
 
-# --------------------------------------------------------------------------
-# Checksums
-# --------------------------------------------------------------------------
+# --- Checksums ---
 
 def write_checksums(out: Path) -> Path:
     lines = []

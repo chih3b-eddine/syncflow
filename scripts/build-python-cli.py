@@ -1,30 +1,5 @@
 #!/usr/bin/env python3
-"""Build the Rust sync engine and stage it for the Python CLI.
-
-The Python CLI (``syncflow_engine``) is a thin wrapper over the Rust
-engine's UniFFI bindings; it needs two native artifacts staged inside
-the package before engine commands will run:
-
-- ``syncflow_engine/native/libsync_engine.{so,dylib}`` -- the cdylib
-- ``syncflow_engine/_bindings/syncflow.py`` -- the generated bindings,
-  copied from the checked-in ``crates/sync-engine/bindings/python/``
-
-Both staged files are gitignored build artifacts. Usage, from the
-repository root:
-
-    python3 scripts/build-python-cli.py            # release build
-    python3 scripts/build-python-cli.py --debug    # faster to compile
-
-Then run the CLI from the repository root, e.g.:
-
-    python3 -m syncflow_engine --version
-    python3 -m syncflow_engine sync <source> <destination>
-
-``cargo`` must be on ``PATH`` (or named by ``$CARGO``). A dev checkout
-also works without staging -- the loader falls back to
-``crates/target/{release,debug}/`` -- but staging is what a packaged
-install ships, and it pins the bindings/library pair together.
-"""
+"""Build the Rust engine and copy it into the Python CLI package."""
 
 from __future__ import annotations
 

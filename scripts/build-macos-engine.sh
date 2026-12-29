@@ -1,23 +1,6 @@
 #!/usr/bin/env sh
-# Build the Rust sync engine as an XCFramework for the macOS app.
-#
-# The macOS app (apps/macos) is a SwiftPM package whose SyncFlowEngine
-# target wraps the checked-in UniFFI Swift bindings and links the Rust
-# static library through a binaryTarget:
-#
-#   apps/macos/Frameworks/SyncFlowEngineFFI.xcframework   (gitignored)
-#
-# SwiftPM requires that XCFramework to exist before `swift build`, so run
-# this script first on a fresh checkout, and again after changing the
-# Rust engine. CI and the release workflow run it before building.
-#
-# arm64 only: the target hardware is Apple Silicon (MacBook Air M4).
-# Requires macOS with Xcode command-line tools (xcodebuild) and Rust
-# with the aarch64-apple-darwin target:
-#
-#   rustup target add aarch64-apple-darwin
-#   sh scripts/build-macos-engine.sh
-#   cd apps/macos && swift build && swift test
+# Builds the Rust engine as an XCFramework for the macOS app (arm64, needs Xcode).
+# Run before `swift build`, and again after changing the engine.
 set -eu
 
 if [ "$(uname -s)" != "Darwin" ]; then
@@ -58,9 +41,7 @@ if [ ! -f "$LIB" ]; then
   exit 1
 fi
 
-# Headers for the XCFramework: the UniFFI-generated C header + modulemap.
-# The modulemap declares module SyncFlowEngineFFI, matching the SwiftPM
-# binaryTarget name, which is what the generated Swift bindings import.
+# The module name must match what the generated Swift bindings import.
 HEADERS="$(mktemp -d)"
 trap 'rm -rf "$HEADERS"' EXIT
 cp "$ROOT/crates/sync-engine/bindings/swift/SyncFlowEngineFFI.h" "$HEADERS/"
