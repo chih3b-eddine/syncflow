@@ -111,6 +111,20 @@ jobs:
           name: syncflow-debug-apk
           path: apps/android/app/build/outputs/apk/debug/*.apk
 
+  macos-icon:
+    # Apple's icon compiler needs macOS 26. The app itself is built on the older one.
+    name: macOS icon
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: sh scripts/build-macos-icon.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: macos-icon
+          path: apps/macos/.build/icon/Assets.car
+          if-no-files-found: error
+          include-hidden-files: true
+
   macos:
     name: macOS swift build + test (Rust engine)
     runs-on: macos-15

@@ -59,7 +59,7 @@ jobs:
 
   macos-app:
     name: macOS app (unsigned)
-    needs: verify
+    needs: [verify, tests]  # the tests also build the icon
     runs-on: macos-15
     env:
       VERSION: ${{ needs.verify.outputs.version }}
@@ -76,6 +76,10 @@ jobs:
           workspaces: crates
       - name: Stamp the release version
         run: python3 scripts/sync-version.py --set "$VERSION"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: macos-icon
+          path: apps/macos/.build/icon
       # Unsigned executable; signing needs an Apple Developer certificate.
       - run: python3 scripts/package-release.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

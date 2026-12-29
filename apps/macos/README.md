@@ -11,5 +11,9 @@ Code is in `Sources/SyncFlow/`:
 | `Views/` | Screens and panels |
 | `Motion.swift`, `Theme.swift` | Animation, colours |
 
+`SyncFlow.icon` is the icon for macOS 26 and later, in its default, dark, clear
+and tinted styles. Edit it with Apple's Icon Composer;
+`scripts/build-macos-icon.sh` compiles it (macOS 26, Xcode 26).
+
 `Sources/SyncFlowEngine` is generated: do not edit it. `Info.plist` goes
 into the released `.app`; `SyncFlow.entitlements` is for a future signed app.

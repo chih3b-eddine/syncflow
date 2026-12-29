@@ -148,6 +148,11 @@ def make_app_bundle(binary: Path, ver: str, folder: Path) -> Path:
                  str(icons / f"icon_{size}x{size}{suffix}.png")])
     run(["iconutil", "-c", "icns", str(icons), "-o",
          str(contents / "Resources" / "SyncFlow.icns")])
+    # The CI job "macos-icon" builds it, because that needs macOS 26.
+    assets = ROOT / "apps" / "macos" / ".build" / "icon" / "Assets.car"
+    if not assets.is_file():
+        run(["sh", str(ROOT / "scripts" / "build-macos-icon.sh")])
+    shutil.copyfile(assets, contents / "Resources" / "Assets.car")
     run(["codesign", "--force", "--sign", "-", str(app)])
     return app
 
