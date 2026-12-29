@@ -2394,7 +2394,14 @@ public func FfiConverterTypeListing_lift(_ buf: RustBuffer) throws -> Listing {
  * The space deleted and replaced files take on this device.
  */
 public struct OldCopies: Equatable, Hashable {
-    public var used: UInt64
+    /**
+     * Bytes of deleted files.
+     */
+    public var deleted: UInt64
+    /**
+     * Bytes of replaced files.
+     */
+    public var replaced: UInt64
     /**
      * In bytes; none for no limit.
      */
@@ -2402,11 +2409,18 @@ public struct OldCopies: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(used: UInt64, 
+    public init(
+        /**
+         * Bytes of deleted files.
+         */deleted: UInt64, 
+        /**
+         * Bytes of replaced files.
+         */replaced: UInt64, 
         /**
          * In bytes; none for no limit.
          */limit: UInt64?) {
-        self.used = used
+        self.deleted = deleted
+        self.replaced = replaced
         self.limit = limit
     }
 
@@ -2426,13 +2440,15 @@ public struct FfiConverterTypeOldCopies: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OldCopies {
         return
             try OldCopies(
-                used: FfiConverterUInt64.read(from: &buf), 
+                deleted: FfiConverterUInt64.read(from: &buf), 
+                replaced: FfiConverterUInt64.read(from: &buf), 
                 limit: FfiConverterOptionUInt64.read(from: &buf)
         )
     }
 
     public static func write(_ value: OldCopies, into buf: inout [UInt8]) {
-        FfiConverterUInt64.write(value.used, into: &buf)
+        FfiConverterUInt64.write(value.deleted, into: &buf)
+        FfiConverterUInt64.write(value.replaced, into: &buf)
         FfiConverterOptionUInt64.write(value.limit, into: &buf)
     }
 }
@@ -4514,6 +4530,34 @@ public func addSyncDrive(stateDir: String, name: String, path: String)throws  ->
 })
 }
 /**
+ * Delete deleted files, replaced ones, or both, for good, on this device only.
+ * Returns the bytes freed.
+ */
+public func deleteOldCopies(root: String, stateDir: String, deleted: Bool, replaced: Bool)throws  -> UInt64  {
+    return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_delete_old_copies(
+        FfiConverterString.lower(root),
+        FfiConverterString.lower(stateDir),
+        FfiConverterBool.lower(deleted),
+        FfiConverterBool.lower(replaced),uniffiCallStatus
+    )
+})
+}
+/**
+ * Delete one deleted or replaced file for good.
+ */
+public func deleteOldCopy(root: String, stateDir: String, id: String, replaced: Bool)throws   {try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_delete_old_copy(
+        FfiConverterString.lower(root),
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(id),
+        FfiConverterBool.lower(replaced),uniffiCallStatus
+    )
+}
+}
+/**
  * Files, their sync state and every device. Works offline.
  * `ignored` is the setting, see [`FolderOptions`].
  */
@@ -4861,6 +4905,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.contractVersionMismatch
     }
     if (uniffi_sync_engine_checksum_func_add_sync_drive() != 11083) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_delete_old_copies() != 10043) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_delete_old_copy() != 52432) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_folder_overview() != 42041) {

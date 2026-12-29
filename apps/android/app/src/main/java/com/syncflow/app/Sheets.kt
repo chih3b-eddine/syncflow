@@ -74,6 +74,8 @@ private fun title(sheet: Sheet): String = when (sheet) {
 
     Sheet.Sort -> "Sort by"
 
+    Sheet.DeleteCopies -> "Delete old copies on this phone?"
+
     is Sheet.LimitCopies -> "Limit old copies to ${limitName(sheet.limit)}?"
 
     is Sheet.Checked -> "Updates"
@@ -190,6 +192,7 @@ fun Sheets(model: AppViewModel) {
                 is Sheet.DeletedPreview -> {
                     Preview(File(sheet.file.location))
                     PillButton("Restore", Modifier.fillMaxWidth()) { model.restore(sheet.file, sheet.list.replaced) }
+                    DeleteForGood(model, sheet)
                     PillButton("Back to the list", Modifier.fillMaxWidth(), primary = false) {
                         model.open(sheet.list)
                     }
@@ -266,10 +269,50 @@ fun Sheets(model: AppViewModel) {
                     ) { model.applyLimit(sheet.limit) }
                 }
 
+                Sheet.DeleteCopies -> DeleteCopiesSheet(model)
+
                 is Sheet.Checked -> CheckedSheet(model, sheet)
             }
         }
     }
+}
+
+/** Deletes the file in the preview for good, at the second tap. */
+@Composable
+private fun DeleteForGood(model: AppViewModel, sheet: Sheet.DeletedPreview) {
+    var sure by remember(sheet) { mutableStateOf(false) }
+    if (sure) Note("This deletes the copy on this phone. You can’t undo this.")
+    PillButton(
+        if (sure) "Yes, delete it for good" else "Delete for good",
+        Modifier.fillMaxWidth(),
+        primary = false,
+        color = LocalPalette.current.bad,
+    ) { if (sure) model.deleteForGood(sheet.file, sheet.list.replaced) else sure = true }
+}
+
+@Composable
+private fun DeleteCopiesSheet(model: AppViewModel) {
+    val copies = model.copies ?: return
+    var deleted by remember { mutableStateOf(true) }
+    var replaced by remember { mutableStateOf(true) }
+    val frees = (if (deleted) copies.deleted else 0uL) + (if (replaced) copies.replaced else 0uL)
+    Note(
+        "They can’t be restored after this. Your current files stay." +
+            if (model.hasDrives) " Copies on your drives stay too." else "",
+    )
+    if (copies.deleted > 0uL) {
+        Toggle("Deleted files", formatBytes(copies.deleted.toLong()), deleted) { deleted = it }
+    }
+    if (copies.replaced > 0uL) {
+        Toggle("Earlier versions", formatBytes(copies.replaced.toLong()), replaced) { replaced = it }
+    }
+    PillButton(
+        "Delete ${formatBytes(frees.toLong())} for good",
+        Modifier.fillMaxWidth(),
+        enabled = frees > 0uL,
+        primary = false,
+        color = LocalPalette.current.bad,
+    ) { model.deleteCopies(deleted, replaced) }
 }
 
 /** The drives plugged in, looked for again every second. */

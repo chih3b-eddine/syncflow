@@ -49,6 +49,7 @@ enum Sheet: Equatable {
     case sort
     /// Asks before a limit deletes `frees` bytes of old copies.
     case limitCopies(UInt64?, frees: UInt64)
+    case deleteCopies
     case checked(AvailableUpdate?, failed: Bool)
 }
 
@@ -746,6 +747,32 @@ final class AppModel: ObservableObject {
                 : try restoreDeleted(root: root, stateDir: state, id: file.id)
         } then: {
             self.showDeleted(replaced: replaced, restored: file.path)
+        }
+    }
+
+    func deleteForGood(_ file: TrashedFile, replaced: Bool) {
+        let (root, state) = (folder, stateDirectory)
+        perform {
+            try deleteOldCopy(root: root, stateDir: state, id: file.id, replaced: replaced)
+        } then: {
+            self.showDeleted(replaced: replaced)
+        }
+    }
+
+    func deleteCopies(deleted: Bool, replaced: Bool) {
+        close()
+        let (root, state) = (folder, stateDirectory)
+        Task {
+            do {
+                let freed = try await background {
+                    try deleteOldCopies(root: root, stateDir: state, deleted: deleted,
+                                        replaced: replaced)
+                }
+                tell("Old copies deleted", "\(formatBytes(freed)) freed on this Mac.")
+                refresh()
+            } catch {
+                tell(error)
+            }
         }
     }
 

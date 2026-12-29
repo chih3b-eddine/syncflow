@@ -45,8 +45,12 @@ struct OldCopy {
     size: u64,
 }
 
+/// Where replaced and deleted files are kept.
+pub(crate) const VERSIONS: &str = "versions";
+pub(crate) const TRASH: &str = "trash";
+
 fn areas(metadata: &Path) -> [PathBuf; 2] {
-    ["versions", "trash"].map(|area| metadata.join(area))
+    [VERSIONS, TRASH].map(|area| metadata.join(area))
 }
 
 /// Add every file below `directory`. What cannot be read is left alone.
@@ -96,9 +100,28 @@ fn doomed(metadata: &Path, limit: Option<u64>) -> Vec<OldCopy> {
         .collect()
 }
 
-/// Bytes the old copies take.
-pub(crate) fn used(metadata: &Path) -> u64 {
-    old_copies(metadata).iter().map(|copy| copy.size).sum()
+/// Bytes the copies in `area` take.
+pub(crate) fn used(metadata: &Path, area: &str) -> u64 {
+    let mut copies = Vec::new();
+    collect(&metadata.join(area), None, &mut copies);
+    copies.iter().map(|copy| copy.size).sum()
+}
+
+/// Remove every copy in `area` for good, and return the bytes freed. One that
+/// cannot be removed does not stop the others, but is reported.
+pub(crate) fn clear(metadata: &Path, area: &str) -> std::io::Result<u64> {
+    let mut copies = Vec::new();
+    collect(&metadata.join(area), None, &mut copies);
+    let mut freed = 0;
+    let mut failed = None;
+    for copy in copies {
+        match fs::remove_file(&copy.path) {
+            Ok(()) => freed += copy.size,
+            Err(err) => failed = Some(err),
+        }
+    }
+    remove_empty(metadata);
+    failed.map_or(Ok(freed), Err)
 }
 
 /// Bytes [`prune`] would free.
@@ -111,6 +134,11 @@ pub(crate) fn prune(metadata: &Path, limit: Option<u64>) {
     for copy in doomed(metadata, limit) {
         let _ = fs::remove_file(copy.path);
     }
+    remove_empty(metadata);
+}
+
+/// Remove the directories that hold no copy any more.
+pub(crate) fn remove_empty(metadata: &Path) {
     for area in areas(metadata) {
         for directory in fs::read_dir(area).into_iter().flatten().flatten() {
             let mut files = Vec::new();
@@ -153,7 +181,7 @@ mod tests {
     fn the_limit_drops_the_oldest_copies_first() {
         let kept = with_copies(&[THIRD, FIRST, SECOND]);
         let metadata = kept.path();
-        assert_eq!(used(metadata), 15);
+        assert_eq!((used(metadata, TRASH), used(metadata, VERSIONS)), (10, 5));
         assert_eq!(would_free(metadata, None), 0);
         assert_eq!(would_free(metadata, Some(15)), 0);
         assert_eq!(would_free(metadata, Some(14)), 5);
@@ -165,6 +193,17 @@ mod tests {
         assert!(!metadata.join("trash/29990101T000000Z-a").exists());
         // A copy larger than the limit cannot be kept at all.
         prune(metadata, Some(4));
+        assert!(left(&kept).is_empty());
+    }
+
+    #[test]
+    fn clearing_one_area_leaves_the_other() {
+        let kept = with_copies(&[THIRD, FIRST, SECOND]);
+        assert_eq!(clear(kept.path(), TRASH).unwrap(), 10);
+        assert_eq!(left(&kept), [SECOND]);
+        assert!(!kept.path().join("trash/29990101T000000Z-a").exists());
+        assert_eq!(clear(kept.path(), TRASH).unwrap(), 0);
+        assert_eq!(clear(kept.path(), VERSIONS).unwrap(), 5);
         assert!(left(&kept).is_empty());
     }
 

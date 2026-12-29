@@ -757,6 +757,10 @@ internal object IntegrityCheckingUniffiLib {
     internal fun ensureInitialized() = Unit
     external fun uniffi_sync_engine_checksum_func_add_sync_drive(
     ): Int
+    external fun uniffi_sync_engine_checksum_func_delete_old_copies(
+    ): Int
+    external fun uniffi_sync_engine_checksum_func_delete_old_copy(
+    ): Int
     external fun uniffi_sync_engine_checksum_func_folder_overview(
     ): Int
     external fun uniffi_sync_engine_checksum_func_forget_device(
@@ -909,6 +913,10 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_sync_engine_fn_func_add_sync_drive(`stateDir`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_func_delete_old_copies(`root`: RustBuffer.ByValue,`stateDir`: RustBuffer.ByValue,`deleted`: Byte,`replaced`: Byte,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_sync_engine_fn_func_delete_old_copy(`root`: RustBuffer.ByValue,`stateDir`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`replaced`: Byte,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_sync_engine_fn_func_folder_overview(`root`: RustBuffer.ByValue,`stateDir`: RustBuffer.ByValue,`ignored`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_func_forget_device(`stateDir`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1081,6 +1089,12 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sync_engine_checksum_func_add_sync_drive() and 0xFFFF) != 11083) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_func_delete_old_copies() and 0xFFFF) != 10043) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_func_delete_old_copy() and 0xFFFF) != 52432) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_func_folder_overview() and 0xFFFF) != 42041) {
@@ -3818,7 +3832,15 @@ public object FfiConverterTypeListing: FfiConverterRustBuffer<Listing> {
  * The space deleted and replaced files take on this device.
  */
 data class OldCopies (
-    var `used`: kotlin.ULong
+    /**
+     * Bytes of deleted files.
+     */
+    var `deleted`: kotlin.ULong
+    , 
+    /**
+     * Bytes of replaced files.
+     */
+    var `replaced`: kotlin.ULong
     , 
     /**
      * In bytes; none for no limit.
@@ -3841,17 +3863,20 @@ public object FfiConverterTypeOldCopies: FfiConverterRustBuffer<OldCopies> {
     override fun read(buf: ByteBuffer): OldCopies {
         return OldCopies(
             FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
             FfiConverterOptionalULong.read(buf),
         )
     }
 
     override fun allocationSize(value: OldCopies) = (
-            FfiConverterULong.allocationSize(value.`used`) +
+            FfiConverterULong.allocationSize(value.`deleted`) +
+            FfiConverterULong.allocationSize(value.`replaced`) +
             FfiConverterOptionalULong.allocationSize(value.`limit`)
     )
 
     override fun write(value: OldCopies, buf: ByteBuffer) {
-            FfiConverterULong.write(value.`used`, buf)
+            FfiConverterULong.write(value.`deleted`, buf)
+            FfiConverterULong.write(value.`replaced`, buf)
             FfiConverterOptionalULong.write(value.`limit`, buf)
     }
 }
@@ -5725,6 +5750,42 @@ public object FfiConverterMapStringTypeDecision: FfiConverterRustBuffer<Map<kotl
 }
     )
     }
+    
+
+        /**
+         * Delete deleted files, replaced ones, or both, for good, on this device only.
+         * Returns the bytes freed.
+         */
+    @Throws(PeerSyncException::class) fun `deleteOldCopies`(`root`: kotlin.String, `stateDir`: kotlin.String, `deleted`: kotlin.Boolean, `replaced`: kotlin.Boolean): kotlin.ULong {
+            return FfiConverterULong.lift(
+    uniffiRustCallWithError(PeerSyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_func_delete_old_copies(
+    
+        
+        FfiConverterString.lower(`root`),
+        FfiConverterString.lower(`stateDir`),
+        FfiConverterBoolean.lower(`deleted`),
+        FfiConverterBoolean.lower(`replaced`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Delete one deleted or replaced file for good.
+         */
+    @Throws(PeerSyncException::class) fun `deleteOldCopy`(`root`: kotlin.String, `stateDir`: kotlin.String, `id`: kotlin.String, `replaced`: kotlin.Boolean)
+        = 
+    uniffiRustCallWithError(PeerSyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_func_delete_old_copy(
+    
+        
+        FfiConverterString.lower(`root`),
+        FfiConverterString.lower(`stateDir`),
+        FfiConverterString.lower(`id`),
+        FfiConverterBoolean.lower(`replaced`),_status)
+}
+    
     
 
         /**

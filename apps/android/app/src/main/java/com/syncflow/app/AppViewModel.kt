@@ -82,6 +82,8 @@ sealed interface Sheet {
     /** Asks before a [limit] deletes [frees] bytes of old copies. */
     data class LimitCopies(val limit: ULong?, val frees: ULong) : Sheet
 
+    data object DeleteCopies : Sheet
+
     /** The answer to "check now": a newer [update], none, or a [failed] check. */
     data class Checked(val update: Update?, val failed: Boolean) : Sheet
 }
@@ -592,6 +594,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
         }) {
             if (replaced) showReplaced(path) else showDeleted(path)
+            refresh()
+        }
+    }
+
+    fun deleteForGood(file: TrashedFile, replaced: Boolean) =
+        work({ deleteOldCopy(folder, stateDir, file.id, replaced) }) {
+            if (replaced) showReplaced() else showDeleted()
+            refresh()
+        }
+
+    fun deleteCopies(deleted: Boolean, replaced: Boolean) {
+        close()
+        var freed = 0uL
+        work({ freed = deleteOldCopies(folder, stateDir, deleted, replaced) }) {
+            tell("Old copies deleted", "${formatBytes(freed.toLong())} freed on this phone.")
             refresh()
         }
     }

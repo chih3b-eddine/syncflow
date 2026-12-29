@@ -291,7 +291,10 @@ fn list_files(directory: &Path, prefix: &str, out: &mut Vec<(String, u64)>) -> P
 /// The space deleted and replaced files take on this device.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
 pub struct OldCopies {
-    pub used: u64,
+    /// Bytes of deleted files.
+    pub deleted: u64,
+    /// Bytes of replaced files.
+    pub replaced: u64,
     /// In bytes; none for no limit.
     pub limit: Option<u64>,
 }
@@ -310,7 +313,8 @@ pub(crate) fn old_copies_limit(state_dir: &Path) -> Option<u64> {
 pub fn old_copies(root: &Path, state_dir: &Path) -> PeerResult<OldCopies> {
     let local = LocalFolder::device(root, state_dir)?;
     Ok(OldCopies {
-        used: retention::used(local.metadata()),
+        deleted: retention::used(local.metadata(), retention::TRASH),
+        replaced: retention::used(local.metadata(), retention::VERSIONS),
         limit: old_copies_limit(state_dir),
     })
 }
@@ -340,6 +344,45 @@ pub fn limit_old_copies(root: &Path, state_dir: &Path, limit: Option<u64>) -> Pe
     if local.lock().is_ok() {
         retention::prune(local.metadata(), limit);
     }
+    Ok(())
+}
+
+/// Delete all deleted files, all replaced ones, or both, for good. Only on this
+/// device: drives keep theirs. Returns the bytes freed.
+pub fn delete_old_copies(
+    root: &Path,
+    state_dir: &Path,
+    deleted: bool,
+    replaced: bool,
+) -> PeerResult<u64> {
+    let mut local = LocalFolder::device(root, state_dir)?;
+    local.lock()?;
+    let mut freed = 0;
+    for (chosen, area) in [(deleted, retention::TRASH), (replaced, retention::VERSIONS)] {
+        if chosen {
+            freed += retention::clear(local.metadata(), area)?;
+        }
+    }
+    Ok(freed)
+}
+
+/// Delete one copy from [`list_trash`], or from [`list_replaced`] if `replaced`, for good.
+pub fn delete_old_copy(root: &Path, state_dir: &Path, id: &str, replaced: bool) -> PeerResult<()> {
+    let mut local = LocalFolder::device(root, state_dir)?;
+    local.lock()?;
+    let area = if replaced {
+        retention::VERSIONS
+    } else {
+        retention::TRASH
+    };
+    let copy = util::resolve_under(&local.metadata().join(area), id)?;
+    if !copy.is_file() {
+        return Err(PeerError::InvalidInput(
+            "that copy is no longer kept".to_string(),
+        ));
+    }
+    fs::remove_file(copy)?;
+    retention::remove_empty(local.metadata());
     Ok(())
 }
 
