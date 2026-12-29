@@ -10,8 +10,9 @@ Files move directly between your devices. There is no cloud.
 ## What works
 
 - **Two-way sync** between phone, Mac and SSD, over the local network, a USB cable or the drive itself
-- **Deletions are approved** by you; replaced and deleted files are kept
-- **Edited on both sides**: both versions are kept
+- **Automatic sync** soon after files change, if you turn it on; a sync can be paused and resumed
+- **Deletions are approved** by you; replaced and deleted files can be restored for 30 days
+- **Edited on both sides**: both versions are kept, and you choose one in the app
 - **Safe copies**: resumable, and checked before they replace anything
 - **Pairing** by QR code or typed code; connections are encrypted
 - **In the apps**: file previews, search and filters, duplicate cleaning, statistics, recently deleted files, daily SSD sync, update check
@@ -26,10 +27,6 @@ Files move directly between your devices. There is no cloud.
 - [ ] Choose a license
 
 **Features**
-- [ ] Sync automatically when files change (today: by hand, or daily for the SSD)
-- [ ] Restore replaced versions in the apps (today: only deleted files)
-- [ ] Resolve conflicts in the apps (today: delete the copy you do not want)
-- [ ] Pause a sync in the apps (today: only stop)
 - [ ] Sync outside the local network
 - [ ] Encrypt files on the SSD
 

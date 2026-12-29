@@ -30,22 +30,27 @@ Press **Sync** on a device's card.
 |---|---|
 | Added, edited or renamed on one side | The same change on the other |
 | Deleted on one side | You choose: delete or keep |
-| Edited on both sides | Both kept; the older one becomes `name.syncflow-conflict-<time>.ext` |
+| Edited on both sides | Both kept, until you choose one under **Devices**. The older one is called `name.syncflow-conflict-<time>.ext` |
 | Deleted on one side, edited on the other | The edited file is kept |
 
-The first sync only adds files. If a sync is interrupted, run it again: it
-continues where it stopped. If the folder is reported as in use after a crash,
+The first sync only adds files. **Pause** stops a sync and **Resume** continues
+where it stopped. So does **Sync** after an interruption. If the folder is reported as in use after a crash,
 wait two minutes.
 
 **Settings to know**
 
+- **Sync automatically** (off at first): sync soon after a file changes, once you
+  have synced a device by hand. Deletions still ask, and a paused device waits.
+  Turn it on on both devices: each one sends its own changes. On the phone this
+  takes about a minute while SyncFlow is open, and 15 minutes or more while hidden.
 - **Reachable while open**: paired devices can start a sync with this one.
 - **Reachable in the background** (phone): the same while the app is hidden, with
   a notification. Without it, only a sync already running is finished.
 - **Phones over USB** (Mac, off at first): sync over the cable. The Mac then
   switches *any* Android phone you plug in, which stops file transfer and `adb`.
 - **Daily SSD sync**: on the phone while charging, on the Mac while SyncFlow runs.
-- **Ignored files**: patterns separated by commas, such as `*.tmp, cache/*`.
+- **Ignored files**: patterns separated by commas, such as `*.tmp, cache/*`. Set
+  the same on every device: the one that starts a sync decides.
 
 Files are encrypted while they travel between the apps, not where they are stored.
 
@@ -53,11 +58,10 @@ Files are encrypted while they travel between the apps, not where they are store
 
 **Deleted**: Settings → **Recently deleted** → **Restore**.
 
-**Replaced**: copy it from the hidden `.syncflow` folder inside the sync folder
-(⌘⇧. shows hidden files in Finder):
-
-- `versions/<time>/`: files before they were replaced
-- `trash/<time>/`: deleted files
+**Replaced**: Settings → **Earlier versions** → **Restore**. The version it
+replaces is kept in turn. Look on the device where the file was replaced: that is
+where the copy is. On an SSD, copies are in the hidden `.syncflow` folder, under
+`versions/` and `trash/`.
 
 Copies older than 30 days, of both kinds, are removed after a sync.
 
