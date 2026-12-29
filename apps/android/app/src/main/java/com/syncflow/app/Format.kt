@@ -21,6 +21,12 @@ fun formatBytes(bytes: Long): String {
 
 fun count(number: Int, noun: String) = "%,d %s%s".format(number, noun, if (number == 1) "" else "s")
 
+/** What went wrong, as a sentence. The generated errors put "detail=" in front. */
+fun explain(error: Throwable): String {
+    val text = error.message.orEmpty().removePrefix("detail=").trim()
+    return if (text.isEmpty()) "Something went wrong." else text.replaceFirstChar { it.uppercase() }
+}
+
 /** "just now", "5 min ago", "today, 09:14" or a date, from an engine timestamp. */
 fun ago(timestamp: String, now: Instant = Instant.now()): String {
     if (timestamp.isEmpty()) return "never"

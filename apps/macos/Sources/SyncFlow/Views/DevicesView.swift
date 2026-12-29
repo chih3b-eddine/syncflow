@@ -31,6 +31,14 @@ struct DevicesView: View {
         ScreenScroll {
             LazyVGrid(columns: cardColumns, spacing: 16) {
                 thisDevice
+                if let conflicts = model.overview?.conflicts.count, conflicts > 0 {
+                    GlassCard {
+                        Heading(conflicts == 1 ? "1 file has two versions"
+                            : "\(count(conflicts, "file")) have two versions")
+                        Note("They were changed on two devices. Choose which version to keep.")
+                        PillButton(title: "Choose", wide: true) { model.sheet = .conflicts }
+                    }
+                }
                 ForEach(Array((model.overview?.devices ?? []).enumerated()), id: \.element.id) {
                     DeviceCard(device: $0.element, index: $0.offset + 1)
                 }
@@ -99,6 +107,7 @@ private struct DeviceCard: View {
 
     private var online: Bool { model.connected.contains(device.id) }
     private var isDrive: Bool { device.kind == .drive }
+    private var paused: Bool { model.paused.contains(device.id) }
     private var running: RunState? {
         model.running?.deviceId == device.id ? model.running : nil
     }
@@ -141,6 +150,7 @@ private struct DeviceCard: View {
             let text = running.progress == nil ? "Comparing folders" : "Copying files"
             return (text, palette.accentText)
         }
+        if paused { return ("Paused", palette.warn) }
         if device.syncedAt.isEmpty { return ("Never synced", palette.warn) }
         if device.waiting > 0 {
             return ("\(count(Int(device.waiting), "change")) to sync", palette.warn)
@@ -151,12 +161,13 @@ private struct DeviceCard: View {
     @ViewBuilder
     private var action: some View {
         if running != nil {
-            PillButton(title: "Stop", primary: false,
-                       symbol: "arrow.triangle.2.circlepath", spinning: true) { model.stopSync() }
+            PillButton(title: "Pause", primary: false,
+                       symbol: "arrow.triangle.2.circlepath", spinning: true) { model.pauseSync() }
         } else if isDrive && !online {
             Chip("Plug in to sync")
         } else {
-            PillButton(title: "Sync", symbol: "arrow.triangle.2.circlepath") { model.sync(device) }
+            PillButton(title: paused ? "Resume" : "Sync",
+                       symbol: "arrow.triangle.2.circlepath") { model.sync(device) }
                 .disabled(model.running != nil)
         }
     }

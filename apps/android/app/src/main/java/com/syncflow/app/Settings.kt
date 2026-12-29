@@ -35,6 +35,16 @@ class Preferences(context: Context) {
         get() = prefs.getBoolean("wifiOnly", true)
         set(value) = prefs.edit().putBoolean("wifiOnly", value).apply()
 
+    /** Sync soon after files change, without being asked. */
+    var autoSync: Boolean
+        get() = prefs.getBoolean("autoSync", false)
+        set(value) = prefs.edit().putBoolean("autoSync", value).apply()
+
+    /** Ids of devices whose sync was paused; they wait for "Resume". */
+    var paused: Set<String>
+        get() = prefs.getStringSet("paused", emptySet()).orEmpty().toSet()
+        set(value) = prefs.edit().putStringSet("paused", value).apply()
+
     var dailyDriveSync: Boolean
         get() = prefs.getBoolean("dailyDriveSync", false)
         set(value) = prefs.edit().putBoolean("dailyDriveSync", value).apply()

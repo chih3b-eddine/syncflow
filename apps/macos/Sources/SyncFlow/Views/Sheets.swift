@@ -35,7 +35,7 @@ struct SheetHost: View {
 
     private func isPreview(_ sheet: Sheet) -> Bool {
         switch sheet {
-        case .preview, .deletedPreview: return true
+        case .preview, .deletedPreview, .conflicts: return true
         default: return false
         }
     }
@@ -50,9 +50,11 @@ struct SheetHost: View {
         case .remove(let device): return "Remove \(device.name)?"
         case .approve(let approval):
             return "\(count(approval.pending.count, "deletion")) to approve"
-        case .deleted: return "Recently deleted"
+        case .deleted(_, let replaced): return replaced ? "Earlier versions" : "Recently deleted"
+        case .conflicts: return "Choose a version"
+        case .failed(let files): return "\(count(files.count, "file")) not synced"
         case .preview(let file, _): return (file.path as NSString).lastPathComponent
-        case .deletedPreview(let file, _): return (file.path as NSString).lastPathComponent
+        case .deletedPreview(let file, _, _): return (file.path as NSString).lastPathComponent
         case .filter: return "Filter"
         case .sort: return "Sort by"
         case .checked: return "Updates"
@@ -81,12 +83,27 @@ private struct SheetContent: View {
                     }
                 }
             }
-        case let .deletedPreview(file, files):
+        case let .deletedPreview(file, files, replaced):
             FilePreview(url: URL(fileURLWithPath: file.location))
                 .id(file.id)
-            PillButton(title: "Restore", wide: true) { model.restore(file) }
-            PillButton(title: "Back to Recently deleted", primary: false, wide: true) {
-                model.sheet = .deleted(files)
+            PillButton(title: "Restore", wide: true) { model.restore(file, replaced: replaced) }
+            PillButton(title: "Back to the list", primary: false, wide: true) {
+                model.sheet = .deleted(files, replaced: replaced)
+            }
+        case .conflicts:
+            ConflictsView()
+        case .failed(let files):
+            Note("The other files were synced. These are tried again at the next sync.")
+            scrolling(files.count) {
+                ForEach(files.prefix(200), id: \.path) { file in
+                    ItemRow {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(file.path).lineLimit(2)
+                            Note(file.error)
+                        }
+                        Spacer()
+                    }
+                }
             }
         case .filter:
             FilterSheet()
@@ -140,17 +157,22 @@ private struct SheetContent: View {
             }
         case .approve(let approval):
             ApproveView(approval: approval)
-        case .deleted(let files):
-            if files.isEmpty { Note("Nothing was deleted in the last 30 days.") }
+        case let .deleted(files, replaced):
+            let nothing = replaced ? "replaced" : "deleted"
+            if files.isEmpty { Note("Nothing was \(nothing) in the last 30 days.") }
             if !files.isEmpty { Note("Click a file to preview it.") }
             scrolling(files.count) {
                 ForEach(files.prefix(200)) { file in
                     ItemRow {
-                        RowOpener(action: { model.sheet = .deletedPreview(file, files) }) {
+                        RowOpener(action: {
+                            model.sheet = .deletedPreview(file, files, replaced: replaced)
+                        }) {
                             Text(file.path).lineLimit(2)
-                            Note(formatBytes(file.size))
+                            Note("\(formatBytes(file.size)) · \(nothing) \(day(file.since))")
                         }
-                        PillButton(title: "Restore", primary: false) { model.restore(file) }
+                        PillButton(title: "Restore", primary: false) {
+                            model.restore(file, replaced: replaced)
+                        }
                     }
                 }
             }
@@ -275,6 +297,50 @@ private struct ApproveView: View {
             model.confirm(approval, decisions: decisions)
         }
         PillButton(title: "Keep all for now", primary: false, wide: true) { model.close() }
+    }
+}
+
+/// Both versions of each file in conflict. The one not kept stays 30 days.
+private struct ConflictsView: View {
+    @EnvironmentObject private var model: AppModel
+    /// The version previewed under its file.
+    @State private var shown: String?
+
+    var body: some View {
+        let conflicts = model.overview?.conflicts ?? []
+        if conflicts.isEmpty { Note("Every file has one version.") }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(conflicts.prefix(20), id: \.copy.path) { versions in
+                    let newerIsFile = versions.file.mtime >= versions.copy.mtime
+                    Text(versions.file.path).lineLimit(2)
+                    row(versions, versions.file, newer: newerIsFile, keep: .file)
+                    row(versions, versions.copy, newer: !newerIsFile, keep: .copy)
+                    PillButton(title: "Keep both", primary: false, wide: true) {
+                        model.settle(versions, keep: .both)
+                    }
+                }
+                if conflicts.count > 20 {
+                    Note("The other \(conflicts.count - 20) are shown after these.")
+                }
+            }
+        }
+        .frame(height: conflicts.count > 1 || shown != nil ? 440 : 220)
+    }
+
+    @ViewBuilder
+    private func row(_ versions: TwoVersions, _ version: VersionFile, newer: Bool,
+                     keep: KeepVersion) -> some View {
+        ItemRow {
+            RowOpener(action: { shown = shown == version.path ? nil : version.path }) {
+                Text(newer ? "Newer version" : "Older version")
+                Note("\(day(version.mtime)) · \(formatBytes(version.size)) · click to preview")
+            }
+            PillButton(title: "Keep", primary: false) { model.settle(versions, keep: keep) }
+        }
+        if shown == version.path {
+            FilePreview(url: model.location(of: version.path)).id(version.path)
+        }
     }
 }
 

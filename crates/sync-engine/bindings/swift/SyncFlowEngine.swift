@@ -2365,9 +2365,17 @@ public struct DeviceSummary: Equatable, Hashable {
     public var sharedFiles: UInt64
     public var sharedBytes: UInt64
     /**
-     * Changes made here that it does not have yet.
+     * Changes made here that it does not have yet, ignored files aside.
      */
     public var waiting: UInt64
+    /**
+     * Identifies those changes, for [`crate::note_auto_sync`].
+     */
+    public var changeId: String
+    /**
+     * Whether an automatic sync should run now, if it can be reached.
+     */
+    public var syncDue: Bool
     /**
      * The files it held after the last sync.
      */
@@ -2386,8 +2394,14 @@ public struct DeviceSummary: Equatable, Hashable {
          * Files it held after the last sync.
          */sharedFiles: UInt64, sharedBytes: UInt64, 
         /**
-         * Changes made here that it does not have yet.
+         * Changes made here that it does not have yet, ignored files aside.
          */waiting: UInt64, 
+        /**
+         * Identifies those changes, for [`crate::note_auto_sync`].
+         */changeId: String, 
+        /**
+         * Whether an automatic sync should run now, if it can be reached.
+         */syncDue: Bool, 
         /**
          * The files it held after the last sync.
          */contents: [DeviceFile]) {
@@ -2400,6 +2414,8 @@ public struct DeviceSummary: Equatable, Hashable {
         self.sharedFiles = sharedFiles
         self.sharedBytes = sharedBytes
         self.waiting = waiting
+        self.changeId = changeId
+        self.syncDue = syncDue
         self.contents = contents
     }
 
@@ -2428,6 +2444,8 @@ public struct FfiConverterTypeDeviceSummary: FfiConverterRustBuffer {
                 sharedFiles: FfiConverterUInt64.read(from: &buf), 
                 sharedBytes: FfiConverterUInt64.read(from: &buf), 
                 waiting: FfiConverterUInt64.read(from: &buf), 
+                changeId: FfiConverterString.read(from: &buf), 
+                syncDue: FfiConverterBool.read(from: &buf), 
                 contents: FfiConverterSequenceTypeDeviceFile.read(from: &buf)
         )
     }
@@ -2442,6 +2460,8 @@ public struct FfiConverterTypeDeviceSummary: FfiConverterRustBuffer {
         FfiConverterUInt64.write(value.sharedFiles, into: &buf)
         FfiConverterUInt64.write(value.sharedBytes, into: &buf)
         FfiConverterUInt64.write(value.waiting, into: &buf)
+        FfiConverterString.write(value.changeId, into: &buf)
+        FfiConverterBool.write(value.syncDue, into: &buf)
         FfiConverterSequenceTypeDeviceFile.write(value.contents, into: &buf)
     }
 }
@@ -3363,14 +3383,22 @@ public struct Overview: Equatable, Hashable {
     public var folders: UInt64
     public var totalBytes: UInt64
     public var devices: [DeviceSummary]
+    /**
+     * Files with two versions, until the user picks one.
+     */
+    public var conflicts: [TwoVersions]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(files: [OverviewFile], folders: UInt64, totalBytes: UInt64, devices: [DeviceSummary]) {
+    public init(files: [OverviewFile], folders: UInt64, totalBytes: UInt64, devices: [DeviceSummary], 
+        /**
+         * Files with two versions, until the user picks one.
+         */conflicts: [TwoVersions]) {
         self.files = files
         self.folders = folders
         self.totalBytes = totalBytes
         self.devices = devices
+        self.conflicts = conflicts
     }
 
     
@@ -3392,7 +3420,8 @@ public struct FfiConverterTypeOverview: FfiConverterRustBuffer {
                 files: FfiConverterSequenceTypeOverviewFile.read(from: &buf), 
                 folders: FfiConverterUInt64.read(from: &buf), 
                 totalBytes: FfiConverterUInt64.read(from: &buf), 
-                devices: FfiConverterSequenceTypeDeviceSummary.read(from: &buf)
+                devices: FfiConverterSequenceTypeDeviceSummary.read(from: &buf), 
+                conflicts: FfiConverterSequenceTypeTwoVersions.read(from: &buf)
         )
     }
 
@@ -3401,6 +3430,7 @@ public struct FfiConverterTypeOverview: FfiConverterRustBuffer {
         FfiConverterUInt64.write(value.folders, into: &buf)
         FfiConverterUInt64.write(value.totalBytes, into: &buf)
         FfiConverterSequenceTypeDeviceSummary.write(value.devices, into: &buf)
+        FfiConverterSequenceTypeTwoVersions.write(value.conflicts, into: &buf)
     }
 }
 
@@ -4848,11 +4878,11 @@ public func FfiConverterTypeSyncResult_lift(_ buf: RustBuffer) throws -> SyncRes
 
 
 /**
- * A deleted file that can still be restored.
+ * A deleted or replaced file that can still be restored.
  */
 public struct TrashedFile: Equatable, Hashable {
     /**
-     * Identifies this copy for [`restore_trashed`].
+     * Identifies this copy for [`restore_trashed`] or [`restore_replaced`].
      */
     public var id: String
     public var path: String
@@ -4861,20 +4891,28 @@ public struct TrashedFile: Equatable, Hashable {
      * Where the copy sits on this device, so apps can preview it.
      */
     public var location: String
+    /**
+     * When it was deleted or replaced, in seconds since 1970.
+     */
+    public var since: Double
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
     public init(
         /**
-         * Identifies this copy for [`restore_trashed`].
+         * Identifies this copy for [`restore_trashed`] or [`restore_replaced`].
          */id: String, path: String, size: UInt64, 
         /**
          * Where the copy sits on this device, so apps can preview it.
-         */location: String) {
+         */location: String, 
+        /**
+         * When it was deleted or replaced, in seconds since 1970.
+         */since: Double) {
         self.id = id
         self.path = path
         self.size = size
         self.location = location
+        self.since = since
     }
 
     
@@ -4896,7 +4934,8 @@ public struct FfiConverterTypeTrashedFile: FfiConverterRustBuffer {
                 id: FfiConverterString.read(from: &buf), 
                 path: FfiConverterString.read(from: &buf), 
                 size: FfiConverterUInt64.read(from: &buf), 
-                location: FfiConverterString.read(from: &buf)
+                location: FfiConverterString.read(from: &buf), 
+                since: FfiConverterDouble.read(from: &buf)
         )
     }
 
@@ -4905,6 +4944,7 @@ public struct FfiConverterTypeTrashedFile: FfiConverterRustBuffer {
         FfiConverterString.write(value.path, into: &buf)
         FfiConverterUInt64.write(value.size, into: &buf)
         FfiConverterString.write(value.location, into: &buf)
+        FfiConverterDouble.write(value.since, into: &buf)
     }
 }
 
@@ -4921,6 +4961,121 @@ public func FfiConverterTypeTrashedFile_lift(_ buf: RustBuffer) throws -> Trashe
 #endif
 @Sendable public func FfiConverterTypeTrashedFile_lower(_ value: TrashedFile) -> RustBuffer {
     return FfiConverterTypeTrashedFile.lower(value)
+}
+
+
+/**
+ * A file that was changed on two devices, and the copy that kept the other version.
+ */
+public struct TwoVersions: Equatable, Hashable {
+    public var file: VersionFile
+    public var copy: VersionFile
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(file: VersionFile, copy: VersionFile) {
+        self.file = file
+        self.copy = copy
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension TwoVersions: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTwoVersions: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TwoVersions {
+        return
+            try TwoVersions(
+                file: FfiConverterTypeVersionFile.read(from: &buf), 
+                copy: FfiConverterTypeVersionFile.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: TwoVersions, into buf: inout [UInt8]) {
+        FfiConverterTypeVersionFile.write(value.file, into: &buf)
+        FfiConverterTypeVersionFile.write(value.copy, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTwoVersions_lift(_ buf: RustBuffer) throws -> TwoVersions {
+    return try FfiConverterTypeTwoVersions.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeTwoVersions_lower(_ value: TwoVersions) -> RustBuffer {
+    return FfiConverterTypeTwoVersions.lower(value)
+}
+
+
+public struct VersionFile: Equatable, Hashable {
+    public var path: String
+    public var size: UInt64
+    public var mtime: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(path: String, size: UInt64, mtime: Double) {
+        self.path = path
+        self.size = size
+        self.mtime = mtime
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension VersionFile: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeVersionFile: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> VersionFile {
+        return
+            try VersionFile(
+                path: FfiConverterString.read(from: &buf), 
+                size: FfiConverterUInt64.read(from: &buf), 
+                mtime: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: VersionFile, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.path, into: &buf)
+        FfiConverterUInt64.write(value.size, into: &buf)
+        FfiConverterDouble.write(value.mtime, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeVersionFile_lift(_ buf: RustBuffer) throws -> VersionFile {
+    return try FfiConverterTypeVersionFile.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeVersionFile_lower(_ value: VersionFile) -> RustBuffer {
+    return FfiConverterTypeVersionFile.lower(value)
 }
 
 
@@ -5329,6 +5484,91 @@ public func FfiConverterTypeDirection_lift(_ buf: RustBuffer) throws -> Directio
 
 
 /**
+ * What to do with a file that has two versions.
+ */
+
+public enum KeepVersion: Equatable, Hashable {
+    
+    /**
+     * Keep the file; the copy goes to the trash.
+     */
+    case file
+    /**
+     * Put the copy in the file's place; the file goes to the old versions.
+     */
+    case copy
+    /**
+     * Keep both; the copy gets an ordinary name.
+     */
+    case both
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension KeepVersion: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeKeepVersion: FfiConverterRustBuffer {
+    typealias SwiftType = KeepVersion
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> KeepVersion {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .file
+        
+        case 2: return .copy
+        
+        case 3: return .both
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: KeepVersion, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .file:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .copy:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .both:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeKeepVersion_lift(_ buf: RustBuffer) throws -> KeepVersion {
+    return try FfiConverterTypeKeepVersion.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeKeepVersion_lower(_ value: KeepVersion) -> RustBuffer {
+    return FfiConverterTypeKeepVersion.lower(value)
+}
+
+
+
+/**
  * Peer sync error; the kinds let apps ask to pair again or re-enter the code.
  */
 public 
@@ -5355,6 +5595,13 @@ enum PeerSyncError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError 
     case Cancelled(detail: String
     )
     case LeaseHeld(detail: String
+    )
+    /**
+     * It does not answer, or the connection was lost.
+     */
+    case Unreachable(detail: String
+    )
+    case NoSpace(detail: String
     )
 
     
@@ -5413,6 +5660,12 @@ public struct FfiConverterTypePeerSyncError: FfiConverterRustBuffer {
             detail: try FfiConverterString.read(from: &buf)
             )
         case 10: return .LeaseHeld(
+            detail: try FfiConverterString.read(from: &buf)
+            )
+        case 11: return .Unreachable(
+            detail: try FfiConverterString.read(from: &buf)
+            )
+        case 12: return .NoSpace(
             detail: try FfiConverterString.read(from: &buf)
             )
 
@@ -5474,6 +5727,16 @@ public struct FfiConverterTypePeerSyncError: FfiConverterRustBuffer {
         
         case let .LeaseHeld(detail):
             writeInt(&buf, Int32(10))
+            FfiConverterString.write(detail, into: &buf)
+            
+        
+        case let .Unreachable(detail):
+            writeInt(&buf, Int32(11))
+            FfiConverterString.write(detail, into: &buf)
+            
+        
+        case let .NoSpace(detail):
+            writeInt(&buf, Int32(12))
             FfiConverterString.write(detail, into: &buf)
             
         }
@@ -6829,6 +7092,31 @@ fileprivate struct FfiConverterSequenceTypeTrashedFile: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeTwoVersions: FfiConverterRustBuffer {
+    typealias SwiftType = [TwoVersions]
+
+    public static func write(_ value: [TwoVersions], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeTwoVersions.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [TwoVersions] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [TwoVersions]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeTwoVersions.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterDictionaryStringUInt64: FfiConverterRustBuffer {
     public static func write(_ value: [String: UInt64], into buf: inout [UInt8]) {
         let len = Int32(value.count)
@@ -7067,12 +7355,13 @@ public func deviceTlsFiles(stateDir: String)throws  -> PeerTlsFiles  {
 /**
  * Files, their sync state and every device. Works offline.
  */
-public func folderOverview(root: String, stateDir: String)throws  -> Overview  {
+public func folderOverview(root: String, stateDir: String, exclusions: [String])throws  -> Overview  {
     return try  FfiConverterTypeOverview_lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
         uniffiCallStatus in
     uniffi_sync_engine_fn_func_folder_overview(
         FfiConverterString.lower(root),
-        FfiConverterString.lower(stateDir),uniffiCallStatus
+        FfiConverterString.lower(stateDir),
+        FfiConverterSequenceString.lower(exclusions),uniffiCallStatus
     )
 })
 }
@@ -7121,6 +7410,19 @@ public func isUsbConnected() -> Bool  {
     uniffi_sync_engine_fn_func_is_usb_connected(uniffiCallStatus
     )
 })
+}
+/**
+ * Remember an automatic sync; see `DeviceSummary.sync_due`.
+ */
+public func noteAutoSync(stateDir: String, deviceId: String, changeId: String, finished: Bool)throws   {try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_note_auto_sync(
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(deviceId),
+        FfiConverterString.lower(changeId),
+        FfiConverterBool.lower(finished),uniffiCallStatus
+    )
+}
 }
 /**
  * Pair with a device showing `code`, and return its id. Either side can then sync.
@@ -7184,6 +7486,18 @@ public func removeDuplicateFiles(root: String, stateDir: String, paths: [String]
 })
 }
 /**
+ * Earlier versions of files that were replaced.
+ */
+public func replacedFiles(root: String, stateDir: String)throws  -> [TrashedFile]  {
+    return try  FfiConverterSequenceTypeTrashedFile.lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_replaced_files(
+        FfiConverterString.lower(root),
+        FfiConverterString.lower(stateDir),uniffiCallStatus
+    )
+})
+}
+/**
  * Restore a recently deleted file; returns where it went.
  */
 public func restoreDeleted(root: String, stateDir: String, id: String)throws  -> String  {
@@ -7193,6 +7507,33 @@ public func restoreDeleted(root: String, stateDir: String, id: String)throws  ->
         FfiConverterString.lower(root),
         FfiConverterString.lower(stateDir),
         FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+/**
+ * Bring back an earlier version; the current one is kept in its place.
+ */
+public func restoreVersion(root: String, stateDir: String, id: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_restore_version(
+        FfiConverterString.lower(root),
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+/**
+ * Settle a file with two versions; `copy` is the copy's path.
+ */
+public func settleVersions(root: String, stateDir: String, copy: String, keep: KeepVersion)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_settle_versions(
+        FfiConverterString.lower(root),
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(copy),
+        FfiConverterTypeKeepVersion_lower(keep),uniffiCallStatus
     )
 })
 }
@@ -7309,7 +7650,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sync_engine_checksum_func_device_tls_files() != 65482) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_func_folder_overview() != 54662) {
+    if (uniffi_sync_engine_checksum_func_folder_overview() != 56992) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_forget_device() != 10036) {
@@ -7322,6 +7663,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_is_usb_connected() != 47316) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_note_auto_sync() != 18997) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_pair_device() != 13884) {
@@ -7339,7 +7683,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sync_engine_checksum_func_remove_duplicate_files() != 59845) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sync_engine_checksum_func_replaced_files() != 19548) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sync_engine_checksum_func_restore_deleted() != 597) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_restore_version() != 48465) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_settle_versions() != 9379) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_start_device_server() != 16367) {

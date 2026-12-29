@@ -2,6 +2,7 @@ package com.syncflow.app
 
 import com.syncflow.engine.ConflictCopy
 import com.syncflow.engine.OverviewFile
+import com.syncflow.engine.PeerSyncException
 import com.syncflow.engine.Side
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -70,9 +71,16 @@ class LogicTest {
         val copy = ConflictCopy("docs/a.txt", Side.OTHER_DEVICE, "docs/a.syncflow-conflict-1.txt")
         assertEquals(
             "a.txt changed on both sides. It is now the version from Mac; the one from " +
-                "this phone is a.syncflow-conflict-1.txt.",
+                "this phone is kept too; choose one under Devices.",
             conflictMessage(listOf(copy), "this phone", "Mac"),
         )
         assertTrue(conflictMessage(listOf(copy, copy), "this phone", "Mac").startsWith("2 files"))
+    }
+
+    @Test
+    fun errorsReadAsSentences() {
+        val lost = PeerSyncException.Unreachable("the connection was lost")
+        assertEquals("The connection was lost", explain(lost))
+        assertEquals("Something went wrong.", explain(IllegalStateException()))
     }
 }

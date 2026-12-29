@@ -35,6 +35,9 @@ struct SettingsView: View {
             Heading("Syncing")
             SwitchRow(title: "Reachable while open", help: "Other devices can start a sync",
                       isOn: $model.reachable)
+            SwitchRow(title: "Sync automatically",
+                      help: "Soon after a file changes; deletions still ask",
+                      isOn: $model.autoSync)
             SwitchRow(title: "Phones over USB", help: "Switches any Android phone you plug in; stops file transfer to it",
                       isOn: $model.usbPhones)
             SwitchRow(title: "Daily SSD sync", help: "While SyncFlow runs, if plugged in",
@@ -50,8 +53,13 @@ struct SettingsView: View {
             Heading("Storage and app")
             Note("Ignored files, for example *.tmp, *.part")
             Field(placeholder: "Nothing is ignored", text: $model.ignored)
-            ItemRow(action: { model.showDeleted() }) {
+            ItemRow(action: { model.showDeleted(replaced: false) }) {
                 Text("Recently deleted")
+                Spacer()
+                Note("Kept 30 days", color: palette.accentText)
+            }
+            ItemRow(action: { model.showDeleted(replaced: true) }) {
+                Text("Earlier versions")
                 Spacer()
                 Note("Kept 30 days", color: palette.accentText)
             }

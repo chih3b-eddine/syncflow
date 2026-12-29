@@ -789,6 +789,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sync_engine_checksum_func_is_usb_connected(
     ): Int
+    external fun uniffi_sync_engine_checksum_func_note_auto_sync(
+    ): Int
     external fun uniffi_sync_engine_checksum_func_pair_device(
     ): Int
     external fun uniffi_sync_engine_checksum_func_pairing_fingerprint(
@@ -799,7 +801,13 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sync_engine_checksum_func_remove_duplicate_files(
     ): Int
+    external fun uniffi_sync_engine_checksum_func_replaced_files(
+    ): Int
     external fun uniffi_sync_engine_checksum_func_restore_deleted(
+    ): Int
+    external fun uniffi_sync_engine_checksum_func_restore_version(
+    ): Int
+    external fun uniffi_sync_engine_checksum_func_settle_versions(
     ): Int
     external fun uniffi_sync_engine_checksum_func_start_device_server(
     ): Int
@@ -1083,7 +1091,7 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_func_device_tls_files(`stateDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sync_engine_fn_func_folder_overview(`root`: RustBuffer.ByValue,`stateDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_sync_engine_fn_func_folder_overview(`root`: RustBuffer.ByValue,`stateDir`: RustBuffer.ByValue,`exclusions`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_func_forget_device(`stateDir`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
@@ -1093,6 +1101,8 @@ internal object UniffiLib {
     ): Byte
     external fun uniffi_sync_engine_fn_func_is_usb_connected(uniffi_out_err: Pointer, 
     ): Byte
+    external fun uniffi_sync_engine_fn_func_note_auto_sync(`stateDir`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`changeId`: RustBuffer.ByValue,`finished`: Byte,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_sync_engine_fn_func_pair_device(`connection`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,`listenPort`: Short,`stateDir`: RustBuffer.ByValue,`fingerprint`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_func_pairing_fingerprint(`stateDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1103,7 +1113,13 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_func_remove_duplicate_files(`root`: RustBuffer.ByValue,`stateDir`: RustBuffer.ByValue,`paths`: RustBuffer.ByValue,`alsoOn`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
+    external fun uniffi_sync_engine_fn_func_replaced_files(`root`: RustBuffer.ByValue,`stateDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_func_restore_deleted(`root`: RustBuffer.ByValue,`stateDir`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_func_restore_version(`root`: RustBuffer.ByValue,`stateDir`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_func_settle_versions(`root`: RustBuffer.ByValue,`stateDir`: RustBuffer.ByValue,`copy`: RustBuffer.ByValue,`keep`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_func_start_device_server(`root`: RustBuffer.ByValue,`stateDir`: RustBuffer.ByValue,`port`: Short,`name`: RustBuffer.ByValue,`pairingCode`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
@@ -1268,7 +1284,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sync_engine_checksum_func_device_tls_files() and 0xFFFF) != 65482) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_folder_overview() and 0xFFFF) != 54662) {
+    if ((lib.uniffi_sync_engine_checksum_func_folder_overview() and 0xFFFF) != 56992) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_func_forget_device() and 0xFFFF) != 10036) {
@@ -1281,6 +1297,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_func_is_usb_connected() and 0xFFFF) != 47316) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_func_note_auto_sync() and 0xFFFF) != 18997) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_func_pair_device() and 0xFFFF) != 13884) {
@@ -1298,7 +1317,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sync_engine_checksum_func_remove_duplicate_files() and 0xFFFF) != 59845) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sync_engine_checksum_func_replaced_files() and 0xFFFF) != 19548) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sync_engine_checksum_func_restore_deleted() and 0xFFFF) != 597) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_func_restore_version() and 0xFFFF) != 48465) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_func_settle_versions() and 0xFFFF) != 9379) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_func_start_device_server() and 0xFFFF) != 16367) {
@@ -4439,9 +4467,19 @@ data class DeviceSummary (
     var `sharedBytes`: kotlin.ULong
     , 
     /**
-     * Changes made here that it does not have yet.
+     * Changes made here that it does not have yet, ignored files aside.
      */
     var `waiting`: kotlin.ULong
+    , 
+    /**
+     * Identifies those changes, for [`crate::note_auto_sync`].
+     */
+    var `changeId`: kotlin.String
+    , 
+    /**
+     * Whether an automatic sync should run now, if it can be reached.
+     */
+    var `syncDue`: kotlin.Boolean
     , 
     /**
      * The files it held after the last sync.
@@ -4472,6 +4510,8 @@ public object FfiConverterTypeDeviceSummary: FfiConverterRustBuffer<DeviceSummar
             FfiConverterULong.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
             FfiConverterSequenceTypeDeviceFile.read(buf),
         )
     }
@@ -4486,6 +4526,8 @@ public object FfiConverterTypeDeviceSummary: FfiConverterRustBuffer<DeviceSummar
             FfiConverterULong.allocationSize(value.`sharedFiles`) +
             FfiConverterULong.allocationSize(value.`sharedBytes`) +
             FfiConverterULong.allocationSize(value.`waiting`) +
+            FfiConverterString.allocationSize(value.`changeId`) +
+            FfiConverterBoolean.allocationSize(value.`syncDue`) +
             FfiConverterSequenceTypeDeviceFile.allocationSize(value.`contents`)
     )
 
@@ -4499,6 +4541,8 @@ public object FfiConverterTypeDeviceSummary: FfiConverterRustBuffer<DeviceSummar
             FfiConverterULong.write(value.`sharedFiles`, buf)
             FfiConverterULong.write(value.`sharedBytes`, buf)
             FfiConverterULong.write(value.`waiting`, buf)
+            FfiConverterString.write(value.`changeId`, buf)
+            FfiConverterBoolean.write(value.`syncDue`, buf)
             FfiConverterSequenceTypeDeviceFile.write(value.`contents`, buf)
     }
 }
@@ -5238,6 +5282,11 @@ data class Overview (
     var `totalBytes`: kotlin.ULong
     , 
     var `devices`: List<DeviceSummary>
+    , 
+    /**
+     * Files with two versions, until the user picks one.
+     */
+    var `conflicts`: List<TwoVersions>
     
 ){
     
@@ -5258,6 +5307,7 @@ public object FfiConverterTypeOverview: FfiConverterRustBuffer<Overview> {
             FfiConverterULong.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterSequenceTypeDeviceSummary.read(buf),
+            FfiConverterSequenceTypeTwoVersions.read(buf),
         )
     }
 
@@ -5265,7 +5315,8 @@ public object FfiConverterTypeOverview: FfiConverterRustBuffer<Overview> {
             FfiConverterSequenceTypeOverviewFile.allocationSize(value.`files`) +
             FfiConverterULong.allocationSize(value.`folders`) +
             FfiConverterULong.allocationSize(value.`totalBytes`) +
-            FfiConverterSequenceTypeDeviceSummary.allocationSize(value.`devices`)
+            FfiConverterSequenceTypeDeviceSummary.allocationSize(value.`devices`) +
+            FfiConverterSequenceTypeTwoVersions.allocationSize(value.`conflicts`)
     )
 
     override fun write(value: Overview, buf: ByteBuffer) {
@@ -5273,6 +5324,7 @@ public object FfiConverterTypeOverview: FfiConverterRustBuffer<Overview> {
             FfiConverterULong.write(value.`folders`, buf)
             FfiConverterULong.write(value.`totalBytes`, buf)
             FfiConverterSequenceTypeDeviceSummary.write(value.`devices`, buf)
+            FfiConverterSequenceTypeTwoVersions.write(value.`conflicts`, buf)
     }
 }
 
@@ -6459,11 +6511,11 @@ public object FfiConverterTypeSyncResult: FfiConverterRustBuffer<SyncResult> {
 
 
 /**
- * A deleted file that can still be restored.
+ * A deleted or replaced file that can still be restored.
  */
 data class TrashedFile (
     /**
-     * Identifies this copy for [`restore_trashed`].
+     * Identifies this copy for [`restore_trashed`] or [`restore_replaced`].
      */
     var `id`: kotlin.String
     , 
@@ -6475,6 +6527,11 @@ data class TrashedFile (
      * Where the copy sits on this device, so apps can preview it.
      */
     var `location`: kotlin.String
+    , 
+    /**
+     * When it was deleted or replaced, in seconds since 1970.
+     */
+    var `since`: kotlin.Double
     
 ){
     
@@ -6495,6 +6552,7 @@ public object FfiConverterTypeTrashedFile: FfiConverterRustBuffer<TrashedFile> {
             FfiConverterString.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterString.read(buf),
+            FfiConverterDouble.read(buf),
         )
     }
 
@@ -6502,7 +6560,8 @@ public object FfiConverterTypeTrashedFile: FfiConverterRustBuffer<TrashedFile> {
             FfiConverterString.allocationSize(value.`id`) +
             FfiConverterString.allocationSize(value.`path`) +
             FfiConverterULong.allocationSize(value.`size`) +
-            FfiConverterString.allocationSize(value.`location`)
+            FfiConverterString.allocationSize(value.`location`) +
+            FfiConverterDouble.allocationSize(value.`since`)
     )
 
     override fun write(value: TrashedFile, buf: ByteBuffer) {
@@ -6510,6 +6569,91 @@ public object FfiConverterTypeTrashedFile: FfiConverterRustBuffer<TrashedFile> {
             FfiConverterString.write(value.`path`, buf)
             FfiConverterULong.write(value.`size`, buf)
             FfiConverterString.write(value.`location`, buf)
+            FfiConverterDouble.write(value.`since`, buf)
+    }
+}
+
+
+
+/**
+ * A file that was changed on two devices, and the copy that kept the other version.
+ */
+data class TwoVersions (
+    var `file`: VersionFile
+    , 
+    var `copy`: VersionFile
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTwoVersions: FfiConverterRustBuffer<TwoVersions> {
+    override fun read(buf: ByteBuffer): TwoVersions {
+        return TwoVersions(
+            FfiConverterTypeVersionFile.read(buf),
+            FfiConverterTypeVersionFile.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: TwoVersions) = (
+            FfiConverterTypeVersionFile.allocationSize(value.`file`) +
+            FfiConverterTypeVersionFile.allocationSize(value.`copy`)
+    )
+
+    override fun write(value: TwoVersions, buf: ByteBuffer) {
+            FfiConverterTypeVersionFile.write(value.`file`, buf)
+            FfiConverterTypeVersionFile.write(value.`copy`, buf)
+    }
+}
+
+
+
+data class VersionFile (
+    var `path`: kotlin.String
+    , 
+    var `size`: kotlin.ULong
+    , 
+    var `mtime`: kotlin.Double
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeVersionFile: FfiConverterRustBuffer<VersionFile> {
+    override fun read(buf: ByteBuffer): VersionFile {
+        return VersionFile(
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterDouble.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: VersionFile) = (
+            FfiConverterString.allocationSize(value.`path`) +
+            FfiConverterULong.allocationSize(value.`size`) +
+            FfiConverterDouble.allocationSize(value.`mtime`)
+    )
+
+    override fun write(value: VersionFile, buf: ByteBuffer) {
+            FfiConverterString.write(value.`path`, buf)
+            FfiConverterULong.write(value.`size`, buf)
+            FfiConverterDouble.write(value.`mtime`, buf)
     }
 }
 
@@ -6711,6 +6855,53 @@ public object FfiConverterTypeDirection: FfiConverterRustBuffer<Direction> {
 
 
 
+/**
+ * What to do with a file that has two versions.
+ */
+
+enum class KeepVersion {
+    
+    /**
+     * Keep the file; the copy goes to the trash.
+     */
+    FILE,
+    /**
+     * Put the copy in the file's place; the file goes to the old versions.
+     */
+    COPY,
+    /**
+     * Keep both; the copy gets an ordinary name.
+     */
+    BOTH;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeKeepVersion: FfiConverterRustBuffer<KeepVersion> {
+    override fun read(buf: ByteBuffer) = try {
+        KeepVersion.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: KeepVersion) = 4UL
+
+    override fun write(value: KeepVersion, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
 
 
 /**
@@ -6798,6 +6989,25 @@ sealed class PeerSyncException: kotlin.Exception() {
             get() = "detail=${ `detail` }"
     }
     
+    /**
+     * It does not answer, or the connection was lost.
+     */
+    class Unreachable(
+        
+        val `detail`: kotlin.String
+        ) : PeerSyncException() {
+        override val message
+            get() = "detail=${ `detail` }"
+    }
+    
+    class NoSpace(
+        
+        val `detail`: kotlin.String
+        ) : PeerSyncException() {
+        override val message
+            get() = "detail=${ `detail` }"
+    }
+    
 
     
 
@@ -6845,6 +7055,12 @@ public object FfiConverterTypePeerSyncError : FfiConverterRustBuffer<PeerSyncExc
                 FfiConverterString.read(buf),
                 )
             10 -> PeerSyncException.LeaseHeld(
+                FfiConverterString.read(buf),
+                )
+            11 -> PeerSyncException.Unreachable(
+                FfiConverterString.read(buf),
+                )
+            12 -> PeerSyncException.NoSpace(
                 FfiConverterString.read(buf),
                 )
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
@@ -6903,6 +7119,16 @@ public object FfiConverterTypePeerSyncError : FfiConverterRustBuffer<PeerSyncExc
                 4UL
                 + FfiConverterString.allocationSize(value.`detail`)
             )
+            is PeerSyncException.Unreachable -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`detail`)
+            )
+            is PeerSyncException.NoSpace -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`detail`)
+            )
         }
     }
 
@@ -6955,6 +7181,16 @@ public object FfiConverterTypePeerSyncError : FfiConverterRustBuffer<PeerSyncExc
             }
             is PeerSyncException.LeaseHeld -> {
                 buf.putInt(10)
+                FfiConverterString.write(value.`detail`, buf)
+                Unit
+            }
+            is PeerSyncException.Unreachable -> {
+                buf.putInt(11)
+                FfiConverterString.write(value.`detail`, buf)
+                Unit
+            }
+            is PeerSyncException.NoSpace -> {
+                buf.putInt(12)
                 FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
@@ -8324,6 +8560,34 @@ public object FfiConverterSequenceTypeTrashedFile: FfiConverterRustBuffer<List<T
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeTwoVersions: FfiConverterRustBuffer<List<TwoVersions>> {
+    override fun read(buf: ByteBuffer): List<TwoVersions> {
+        val len = buf.getInt()
+        return List<TwoVersions>(len) {
+            FfiConverterTypeTwoVersions.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<TwoVersions>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeTwoVersions.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<TwoVersions>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeTwoVersions.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterMapStringULong: FfiConverterRustBuffer<Map<kotlin.String, kotlin.ULong>> {
     override fun read(buf: ByteBuffer): Map<kotlin.String, kotlin.ULong> {
         val len = buf.getInt()
@@ -8646,14 +8910,15 @@ public object FfiConverterMapStringTypeDecision: FfiConverterRustBuffer<Map<kotl
         /**
          * Files, their sync state and every device. Works offline.
          */
-    @Throws(PeerSyncException::class) fun `folderOverview`(`root`: kotlin.String, `stateDir`: kotlin.String): Overview {
+    @Throws(PeerSyncException::class) fun `folderOverview`(`root`: kotlin.String, `stateDir`: kotlin.String, `exclusions`: List<kotlin.String>): Overview {
             return FfiConverterTypeOverview.lift(
     uniffiRustCallWithError(PeerSyncException) { _status ->
     UniffiLib.uniffi_sync_engine_fn_func_folder_overview(
     
         
         FfiConverterString.lower(`root`),
-        FfiConverterString.lower(`stateDir`),_status)
+        FfiConverterString.lower(`stateDir`),
+        FfiConverterSequenceString.lower(`exclusions`),_status)
 }
     )
     }
@@ -8716,6 +8981,23 @@ public object FfiConverterMapStringTypeDecision: FfiConverterRustBuffer<Map<kotl
 }
     )
     }
+    
+
+        /**
+         * Remember an automatic sync; see `DeviceSummary.sync_due`.
+         */
+    @Throws(PeerSyncException::class) fun `noteAutoSync`(`stateDir`: kotlin.String, `deviceId`: kotlin.String, `changeId`: kotlin.String, `finished`: kotlin.Boolean)
+        = 
+    uniffiRustCallWithError(PeerSyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_func_note_auto_sync(
+    
+        
+        FfiConverterString.lower(`stateDir`),
+        FfiConverterString.lower(`deviceId`),
+        FfiConverterString.lower(`changeId`),
+        FfiConverterBoolean.lower(`finished`),_status)
+}
+    
     
 
         /**
@@ -8799,6 +9081,22 @@ public object FfiConverterMapStringTypeDecision: FfiConverterRustBuffer<Map<kotl
     
 
         /**
+         * Earlier versions of files that were replaced.
+         */
+    @Throws(PeerSyncException::class) fun `replacedFiles`(`root`: kotlin.String, `stateDir`: kotlin.String): List<TrashedFile> {
+            return FfiConverterSequenceTypeTrashedFile.lift(
+    uniffiRustCallWithError(PeerSyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_func_replaced_files(
+    
+        
+        FfiConverterString.lower(`root`),
+        FfiConverterString.lower(`stateDir`),_status)
+}
+    )
+    }
+    
+
+        /**
          * Restore a recently deleted file; returns where it went.
          */
     @Throws(PeerSyncException::class) fun `restoreDeleted`(`root`: kotlin.String, `stateDir`: kotlin.String, `id`: kotlin.String): kotlin.String {
@@ -8810,6 +9108,41 @@ public object FfiConverterMapStringTypeDecision: FfiConverterRustBuffer<Map<kotl
         FfiConverterString.lower(`root`),
         FfiConverterString.lower(`stateDir`),
         FfiConverterString.lower(`id`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Bring back an earlier version; the current one is kept in its place.
+         */
+    @Throws(PeerSyncException::class) fun `restoreVersion`(`root`: kotlin.String, `stateDir`: kotlin.String, `id`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(PeerSyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_func_restore_version(
+    
+        
+        FfiConverterString.lower(`root`),
+        FfiConverterString.lower(`stateDir`),
+        FfiConverterString.lower(`id`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Settle a file with two versions; `copy` is the copy's path.
+         */
+    @Throws(PeerSyncException::class) fun `settleVersions`(`root`: kotlin.String, `stateDir`: kotlin.String, `copy`: kotlin.String, `keep`: KeepVersion): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(PeerSyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_func_settle_versions(
+    
+        
+        FfiConverterString.lower(`root`),
+        FfiConverterString.lower(`stateDir`),
+        FfiConverterString.lower(`copy`),
+        FfiConverterTypeKeepVersion.lower(`keep`),_status)
 }
     )
     }

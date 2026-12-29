@@ -95,9 +95,12 @@ fn check_space(free: u64, needed: u64) -> Result<()> {
     if needed.saturating_add(SPACE_RESERVE) <= free {
         return Ok(());
     }
-    Err(Error::InvalidInput(format!(
-        "not enough free space: {needed} bytes needed, {free} available"
-    )))
+    let message = format!(
+        "not enough free space: {} needed, {} available",
+        format_bytes(needed),
+        format_bytes(free)
+    );
+    Err(std::io::Error::new(std::io::ErrorKind::StorageFull, message).into())
 }
 
 /// Human-readable byte count, e.g. `1.5 GiB`.

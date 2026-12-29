@@ -56,6 +56,15 @@ fun DevicesScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
         }
     }
 
+    val conflicts = overview?.conflicts?.size ?: 0
+    if (conflicts > 0) {
+        GlassCard(1) {
+            Heading(if (conflicts == 1) "1 file has two versions" else "${count(conflicts, "file")} have two versions")
+            Note("They were changed on two devices. Choose which version to keep.")
+            PillButton("Choose", Modifier.fillMaxWidth()) { withAccess { model.open(Sheet.Conflicts) } }
+        }
+    }
+
     overview?.devices?.forEachIndexed { index, device ->
         DeviceCard(model, device, index + 1, withAccess)
     }
@@ -85,6 +94,7 @@ private fun DeviceCard(model: AppViewModel, device: DeviceSummary, index: Int, w
     val isDrive = device.kind == DeviceKind.DRIVE
     val running = model.running?.takeIf { it.deviceId == device.id }
     val waiting = device.waiting.toInt()
+    val paused = device.id in model.paused
 
     GlassCard(index, Modifier.animateContentSize()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -109,6 +119,7 @@ private fun DeviceCard(model: AppViewModel, device: DeviceSummary, index: Int, w
                 val (text, color) = when {
                     running != null && running.progress == null -> "Comparing folders" to palette.accentText
                     running != null -> "Copying files" to palette.accentText
+                    paused -> "Paused" to palette.warn
                     device.syncedAt.isEmpty() -> "Never synced" to palette.warn
                     waiting > 0 -> "${count(waiting, "change")} to sync" to palette.warn
                     else -> "Synced" to palette.ok
@@ -117,11 +128,11 @@ private fun DeviceCard(model: AppViewModel, device: DeviceSummary, index: Int, w
                 Note("Last sync: ${ago(device.syncedAt)}")
             }
             if (running != null) {
-                PillButton("Stop", primary = false, icon = Glyphs.sync, spinning = true) { SyncRunner.cancel() }
+                PillButton("Pause", primary = false, icon = Glyphs.sync, spinning = true) { model.pause(device) }
             } else if (isDrive && !online) {
                 Chip("Plug in to sync")
             } else {
-                PillButton("Sync", enabled = model.running == null, icon = Glyphs.sync) {
+                PillButton(if (paused) "Resume" else "Sync", enabled = model.running == null, icon = Glyphs.sync) {
                     withAccess { model.sync(device) }
                 }
             }

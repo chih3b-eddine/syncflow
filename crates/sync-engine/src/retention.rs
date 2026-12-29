@@ -21,7 +21,7 @@ pub struct PruneReport {
 
 /// Parse the leading UTC timestamp of a stamp directory name
 /// (`YYYYMMDDTHHMMSS[.ffffff]Z...`) into epoch seconds.
-fn stamp_epoch(stamp: &str) -> Option<f64> {
+pub(crate) fn stamp_epoch(stamp: &str) -> Option<f64> {
     let bytes = stamp.as_bytes();
     if bytes.len() < 16 || bytes[8] != b'T' {
         return None;

@@ -285,22 +285,34 @@ impl LocalFolder {
         self.resolve(relative_path)
     }
 
+    /// Refuse to go on while a sync uses this folder, and keep syncs away
+    /// until this value is dropped.
+    pub(crate) fn lock(&mut self) -> PeerResult<()> {
+        if self.lease.is_none() {
+            let lease = acquire_lease(&self.metadata, Some(&self.id), DEFAULT_LEASE_TTL)?;
+            self.lease = Some(lease);
+        }
+        Ok(())
+    }
+
+    /// Move `source` to `path`, keeping what was there in `versions/`.
+    pub(crate) fn replace(&self, path: &str, source: &Path) -> PeerResult<()> {
+        let target = self.resolve(path)?;
+        if target.is_file() {
+            let versions = self.metadata.join("versions").join(&self.stamp);
+            preserve_file(&target, &versions, path)?;
+        }
+        move_into_place(source, &target).map_err(|err| explain_name(path, err.into()))
+    }
+
     pub(crate) fn staging(&self, relative_path: &str) -> (PathBuf, PathBuf) {
         staging_paths(&self.metadata.join("staging"), relative_path)
     }
 
     /// Move a fully verified staged file into the folder.
     pub(crate) fn install(&self, entry: &FileEntry, staged: &Path) -> PeerResult<()> {
-        let target = self.resolve(&entry.path)?;
-        if target.is_file() {
-            preserve_file(
-                &target,
-                &self.metadata.join("versions").join(&self.stamp),
-                &entry.path,
-            )?;
-        }
-        move_into_place(staged, &target).map_err(|err| explain_name(&entry.path, err.into()))?;
-        util::set_mtime_best_effort(&target, entry.mtime);
+        self.replace(&entry.path, staged)?;
+        util::set_mtime_best_effort(&self.resolve(&entry.path)?, entry.mtime);
         Ok(())
     }
 }
@@ -326,10 +338,7 @@ impl Folder for LocalFolder {
     }
 
     fn open(&mut self, other_id: &str) -> PeerResult<(Manifest, StoredBase)> {
-        if self.lease.is_none() {
-            let lease = acquire_lease(&self.metadata, Some(&self.id), DEFAULT_LEASE_TTL)?;
-            self.lease = Some(lease);
-        }
+        self.lock()?;
         let base = load_base(&self.state_dir, other_id, &self.endpoint.root)?;
         Ok((self.scan()?, base))
     }
@@ -798,7 +807,7 @@ pub fn sync_folders(
             }
             Err(err) => report.failed.push(FailedFile {
                 path: step.path().to_string(),
-                error: err.to_string(),
+                error: err.detail(),
             }),
         }
         progress.files_done += 1;

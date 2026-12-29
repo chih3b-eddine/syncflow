@@ -23,8 +23,11 @@ import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import com.syncflow.engine.Decision
 import com.syncflow.engine.DeviceKind
+import com.syncflow.engine.KeepVersion
 import com.syncflow.engine.PendingDeletion
 import com.syncflow.engine.Side
+import com.syncflow.engine.TwoVersions
+import com.syncflow.engine.VersionFile
 import java.io.File
 
 private fun title(sheet: Sheet): String = when (sheet) {
@@ -39,7 +42,9 @@ private fun title(sheet: Sheet): String = when (sheet) {
         val pending = sheet.outcome.report?.pendingDeletions?.size ?: 0
         "${count(pending, "deletion")} to approve"
     }
-    is Sheet.Deleted -> "Recently deleted"
+    is Sheet.Deleted -> if (sheet.replaced) "Earlier versions" else "Recently deleted"
+    Sheet.Conflicts -> "Choose a version"
+    is Sheet.Failed -> "${count(sheet.files.size, "file")} not synced"
     is Sheet.Preview -> sheet.file.path.substringAfterLast('/')
     is Sheet.DeletedPreview -> sheet.file.path.substringAfterLast('/')
     Sheet.Filter -> "Filter"
@@ -113,15 +118,16 @@ fun Sheets(model: AppViewModel) {
                 }
                 is Sheet.Approve -> ApproveSheet(model, sheet.outcome)
                 is Sheet.Deleted -> {
-                    if (sheet.files.isEmpty()) Note("Nothing was deleted in the last 30 days.")
+                    val nothing = if (sheet.replaced) "replaced" else "deleted"
+                    if (sheet.files.isEmpty()) Note("Nothing was $nothing in the last 30 days.")
                     if (sheet.files.isNotEmpty()) Note("Tap a file to preview it.")
                     sheet.files.take(100).forEach { file ->
-                        ItemRow(onClick = { model.open(Sheet.DeletedPreview(file, sheet.files)) }) {
+                        ItemRow(onClick = { model.open(Sheet.DeletedPreview(file, sheet)) }) {
                             Column(Modifier.weight(1f)) {
                                 Label(file.path)
-                                Note(formatBytes(file.size.toLong()))
+                                Note("${formatBytes(file.size.toLong())} · $nothing ${day(file.since)}")
                             }
-                            PillButton("Restore", primary = false) { model.restore(file) }
+                            PillButton("Restore", primary = false) { model.restore(file, sheet.replaced) }
                         }
                     }
                 }
@@ -142,9 +148,21 @@ fun Sheets(model: AppViewModel) {
                 }
                 is Sheet.DeletedPreview -> {
                     Preview(File(sheet.file.location))
-                    PillButton("Restore", Modifier.fillMaxWidth()) { model.restore(sheet.file) }
-                    PillButton("Back to Recently deleted", Modifier.fillMaxWidth(), primary = false) {
-                        model.open(Sheet.Deleted(sheet.files))
+                    PillButton("Restore", Modifier.fillMaxWidth()) { model.restore(sheet.file, sheet.list.replaced) }
+                    PillButton("Back to the list", Modifier.fillMaxWidth(), primary = false) {
+                        model.open(sheet.list)
+                    }
+                }
+                Sheet.Conflicts -> ConflictSheet(model)
+                is Sheet.Failed -> {
+                    Note("The other files were synced. These are tried again at the next sync.")
+                    sheet.files.take(100).forEach { file ->
+                        ItemRow {
+                            Column(Modifier.weight(1f)) {
+                                Label(file.path)
+                                Note(file.error)
+                            }
+                        }
                     }
                 }
                 Sheet.Filter -> FilterSheet(model)
@@ -161,6 +179,37 @@ fun Sheets(model: AppViewModel) {
             }
         }
     }
+}
+
+@Composable
+private fun ConflictSheet(model: AppViewModel) {
+    val conflicts = model.overview?.conflicts.orEmpty()
+    if (conflicts.isEmpty()) Note("Every file has one version.")
+    conflicts.take(20).forEach { versions -> key(versions.copy.path) { ConflictRow(model, versions) } }
+    if (conflicts.size > 20) Note("The other ${conflicts.size - 20} are shown after these.")
+}
+
+/** Both versions of one file. The one not kept stays 30 days. */
+@Composable
+private fun ConflictRow(model: AppViewModel, versions: TwoVersions) {
+    // Shown under the file until one is chosen.
+    var shown by remember { mutableStateOf<VersionFile?>(null) }
+    val newerIsFile = versions.file.mtime >= versions.copy.mtime
+    Label(versions.file.path)
+    listOf(
+        Triple(versions.file, newerIsFile, KeepVersion.FILE),
+        Triple(versions.copy, !newerIsFile, KeepVersion.COPY),
+    ).forEach { (version, newer, keep) ->
+        ItemRow(onClick = { shown = if (shown == version) null else version }) {
+            Column(Modifier.weight(1f)) {
+                Label(if (newer) "Newer version" else "Older version")
+                Note("${day(version.mtime)} · ${formatBytes(version.size.toLong())} · tap to preview")
+            }
+            PillButton("Keep", primary = false) { model.settle(versions, keep) }
+        }
+        if (shown == version) Preview(File(model.folder, version.path))
+    }
+    PillButton("Keep both", Modifier.fillMaxWidth(), primary = false) { model.settle(versions, KeepVersion.BOTH) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

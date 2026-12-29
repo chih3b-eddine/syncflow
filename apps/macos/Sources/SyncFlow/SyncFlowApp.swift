@@ -36,7 +36,7 @@ struct MenuBarView: View {
     var body: some View {
         if let running = model.running {
             Text("Syncing… \(Int((running.progress ?? 0) * 100))%")
-            Button("Stop Sync") { model.stopSync() }
+            Button("Pause Sync") { model.pauseSync() }
         }
         ForEach(model.overview?.devices ?? []) { device in
             Button("Sync with \(device.name)") {

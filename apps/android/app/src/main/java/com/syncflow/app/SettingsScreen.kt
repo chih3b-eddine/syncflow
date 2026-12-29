@@ -33,6 +33,10 @@ fun SettingsScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
                 model.stayReachable, model::updateStayReachable,
             )
         }
+        Toggle(
+            "Sync automatically", "Soon after a file changes; deletions still ask",
+            model.autoSync, model::updateAutoSync,
+        )
         Toggle("Wi-Fi only", "Never use mobile data", model.wifiOnly, model::updateWifiOnly)
         Toggle("Daily SSD sync", "While charging, if plugged in", model.dailyDriveSync, model::updateDaily)
         Toggle("Check for updates", "Once a day", model.checkUpdates, model::updateCheckUpdates)
@@ -47,6 +51,10 @@ fun SettingsScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
         Field(model.ignored, "Nothing is ignored", model::updateIgnored)
         ItemRow(onClick = { withAccess { model.showDeleted() } }) {
             Label("Recently deleted", Modifier.weight(1f))
+            Note("Kept 30 days", color = palette.accentText)
+        }
+        ItemRow(onClick = { withAccess { model.showReplaced() } }) {
+            Label("Earlier versions", Modifier.weight(1f))
             Note("Kept 30 days", color = palette.accentText)
         }
         ItemRow(onClick = { model.lookForUpdate() }) {

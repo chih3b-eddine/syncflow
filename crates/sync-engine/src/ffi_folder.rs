@@ -10,7 +10,7 @@ use crate::ffi::{
 };
 use crate::folder::{self, Decision, Folder, FolderSyncOptions, FolderSyncReport, LocalFolder};
 use crate::folder_net::{self, Identity, RemoteFolder};
-use crate::home::{self, Drive, Overview, TrashedFile};
+use crate::home::{self, Drive, KeepVersion, Overview, TrashedFile};
 use crate::network::{PeerError, PeerServer, PeerServerConfig, PeerTlsConfig};
 use crate::tls::{device_fingerprint, device_identity};
 use crate::usb;
@@ -216,8 +216,32 @@ pub fn sync_folder_with_drive(
 
 /// Files, their sync state and every device. Works offline.
 #[uniffi::export]
-pub fn folder_overview(root: String, state_dir: String) -> FolderResult<Overview> {
-    Ok(home::overview(Path::new(&root), Path::new(&state_dir))?)
+pub fn folder_overview(
+    root: String,
+    state_dir: String,
+    exclusions: Vec<String>,
+) -> FolderResult<Overview> {
+    Ok(home::overview(
+        Path::new(&root),
+        Path::new(&state_dir),
+        &exclusions,
+    )?)
+}
+
+/// Remember an automatic sync; see `DeviceSummary.sync_due`.
+#[uniffi::export]
+pub fn note_auto_sync(
+    state_dir: String,
+    device_id: String,
+    change_id: String,
+    finished: bool,
+) -> FolderResult<()> {
+    Ok(crate::auto::note_auto_sync(
+        Path::new(&state_dir),
+        &device_id,
+        &change_id,
+        finished,
+    )?)
 }
 
 /// Trash duplicate copies here, and approve deleting them on `also_on`.
@@ -239,6 +263,41 @@ pub fn remove_duplicate_files(
 #[uniffi::export]
 pub fn recently_deleted(root: String, state_dir: String) -> FolderResult<Vec<TrashedFile>> {
     Ok(home::list_trash(Path::new(&root), Path::new(&state_dir))?)
+}
+
+/// Earlier versions of files that were replaced.
+#[uniffi::export]
+pub fn replaced_files(root: String, state_dir: String) -> FolderResult<Vec<TrashedFile>> {
+    Ok(home::list_replaced(
+        Path::new(&root),
+        Path::new(&state_dir),
+    )?)
+}
+
+/// Bring back an earlier version; the current one is kept in its place.
+#[uniffi::export]
+pub fn restore_version(root: String, state_dir: String, id: String) -> FolderResult<String> {
+    Ok(home::restore_replaced(
+        Path::new(&root),
+        Path::new(&state_dir),
+        &id,
+    )?)
+}
+
+/// Settle a file with two versions; `copy` is the copy's path.
+#[uniffi::export]
+pub fn settle_versions(
+    root: String,
+    state_dir: String,
+    copy: String,
+    keep: KeepVersion,
+) -> FolderResult<String> {
+    Ok(home::resolve_two_versions(
+        Path::new(&root),
+        Path::new(&state_dir),
+        &copy,
+        keep,
+    )?)
 }
 
 /// Restore a recently deleted file; returns where it went.

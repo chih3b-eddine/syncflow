@@ -69,7 +69,7 @@ final class FolderSyncTests: XCTestCase {
                                 copy: "docs/a.syncflow-conflict-1.txt")
         XCTAssertEqual(conflictMessage([copy], here: "this Mac", there: "Phone"),
                        "a.txt changed on both sides. It is now the version from this Mac; "
-                           + "the one from Phone is a.syncflow-conflict-1.txt.")
+                           + "the one from Phone is kept too; choose one under Devices.")
         XCTAssertTrue(conflictMessage([copy, copy], here: "a", there: "b").hasPrefix("2 files"))
     }
 
@@ -100,7 +100,7 @@ final class FolderSyncTests: XCTestCase {
         XCTAssertEqual(
             try String(contentsOf: drive.appendingPathComponent("note.txt"), encoding: .utf8),
             "hello")
-        let overview = try folderOverview(root: folder.path, stateDir: state)
+        let overview = try folderOverview(root: folder.path, stateDir: state, exclusions: [])
         XCTAssertEqual(overview.files.first?.syncedTo, [added.id])
     }
 }
