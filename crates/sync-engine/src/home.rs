@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
@@ -11,6 +12,7 @@ use crate::auto;
 use crate::conflicts::{conflict_relative_path, original_of};
 use crate::folder::{self, Folder, LocalFolder, StoredBase};
 use crate::folder_net::list_partners;
+use crate::listing::{usage, FileList, OverviewFile, Usage};
 use crate::model::{FileEntry, Manifest};
 use crate::network::{is_excluded, PeerError, PeerResult};
 use crate::util;
@@ -67,13 +69,13 @@ pub fn remove_drive(state_dir: &Path, id: &str) -> PeerResult<()> {
     folder::remove_base(state_dir, id)
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum DeviceKind {
     Device,
     Drive,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct DeviceSummary {
     pub id: String,
     pub name: String,
@@ -83,56 +85,34 @@ pub struct DeviceSummary {
     pub folder: String,
     /// Empty if never synced.
     pub synced_at: String,
-    /// Files it held after the last sync.
-    pub shared_files: u64,
-    pub shared_bytes: u64,
+    /// What it held after the last sync.
+    pub usage: Usage,
     /// Changes made here that it does not have yet, ignored files aside.
     pub waiting: u64,
     /// Identifies those changes, for [`crate::note_auto_sync`].
     pub change_id: String,
     /// Whether an automatic sync should run now, if it can be reached.
     pub sync_due: bool,
-    /// The files it held after the last sync.
-    pub contents: Vec<DeviceFile>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
-pub struct DeviceFile {
-    pub path: String,
-    pub size: u64,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, uniffi::Record)]
-pub struct OverviewFile {
-    pub path: String,
-    pub size: u64,
-    pub mtime: f64,
-    /// Content hash; equal hashes are duplicates.
-    pub hash: String,
-    /// Ids of the devices and drives that had this exact content at their
-    /// last sync.
-    pub synced_to: Vec<String>,
 }
 
 /// Everything the Home, Files, Duplicates and Dashboard screens show.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, uniffi::Record)]
+#[derive(Debug, Clone, Default, PartialEq, uniffi::Record)]
 pub struct Overview {
-    pub files: Vec<OverviewFile>,
-    pub folders: u64,
-    pub total_bytes: u64,
+    pub files: Arc<FileList>,
+    pub usage: Usage,
     pub devices: Vec<DeviceSummary>,
     /// Files with two versions, until the user picks one.
     pub conflicts: Vec<TwoVersions>,
 }
 
 /// A file that was changed on two devices, and the copy that kept the other version.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct TwoVersions {
     pub file: VersionFile,
     pub copy: VersionFile,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct VersionFile {
     pub path: String,
     pub size: u64,
@@ -163,12 +143,8 @@ fn two_versions(manifest: &Manifest) -> Vec<TwoVersions> {
         .collect()
 }
 
-fn folder_count(manifest: &Manifest) -> u64 {
-    let mut folders = BTreeSet::new();
-    for path in manifest.entries.keys() {
-        folders.extend(path.match_indices('/').map(|(end, _)| &path[..end]));
-    }
-    folders.len() as u64
+fn usage_of(entries: &BTreeMap<String, FileEntry>) -> Usage {
+    usage(entries.values().map(|e| (e.path.as_str(), e.size)))
 }
 
 /// Scan the sync folder and compare it with every device's last sync.
@@ -196,18 +172,9 @@ pub fn overview(root: &Path, state_dir: &Path, exclusions: &[String]) -> PeerRes
         device.change_id = auto::change_id(&status, &manifest);
         device.sync_due = auto::is_due(state_dir, &device.id, &device.change_id, &status);
         device.synced_at = status.synced_at;
-        device.shared_files = status.shared_files;
-        device.shared_bytes = status.shared_bytes;
         device.waiting = (status.waiting.len() + status.deleted.len()) as u64;
         if let StoredBase::Current(base) = base {
-            device.contents = base
-                .entries
-                .values()
-                .map(|entry| DeviceFile {
-                    path: entry.path.clone(),
-                    size: entry.size,
-                })
-                .collect();
+            device.usage = usage_of(&base.entries);
             for (path, entry) in &manifest.entries {
                 if base.entries.get(path).map(|b| &b.hash) == Some(&entry.hash) {
                     synced_to.entry(path).or_default().push(device.id.clone());
@@ -216,21 +183,21 @@ pub fn overview(root: &Path, state_dir: &Path, exclusions: &[String]) -> PeerRes
         }
     }
 
+    let files = manifest
+        .entries
+        .values()
+        .map(|entry| OverviewFile {
+            path: entry.path.clone(),
+            size: entry.size,
+            mtime: entry.mtime,
+            hash: entry.hash.clone(),
+            synced_to: synced_to.remove(entry.path.as_str()).unwrap_or_default(),
+        })
+        .collect();
     Ok(Overview {
         conflicts: two_versions(&manifest),
-        folders: folder_count(&manifest),
-        total_bytes: manifest.entries.values().map(|e| e.size).sum(),
-        files: manifest
-            .entries
-            .values()
-            .map(|entry| OverviewFile {
-                path: entry.path.clone(),
-                size: entry.size,
-                mtime: entry.mtime,
-                hash: entry.hash.clone(),
-                synced_to: synced_to.remove(entry.path.as_str()).unwrap_or_default(),
-            })
-            .collect(),
+        usage: usage_of(&manifest.entries),
+        files: Arc::new(FileList { files }),
         devices,
     })
 }
@@ -249,12 +216,10 @@ fn summary(
         platform,
         folder,
         synced_at: String::new(),
-        shared_files: 0,
-        shared_bytes: 0,
+        usage: Usage::default(),
         waiting: 0,
         change_id: String::new(),
         sync_due: false,
-        contents: Vec::new(),
     }
 }
 
@@ -295,7 +260,7 @@ pub fn remove_duplicates(
 }
 
 /// A deleted or replaced file that can still be restored.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct TrashedFile {
     /// Identifies this copy for [`restore_trashed`] or [`restore_replaced`].
     pub id: String,
@@ -396,7 +361,7 @@ pub fn restore_replaced(root: &Path, state_dir: &Path, id: &str) -> PeerResult<S
 }
 
 /// What to do with a file that has two versions.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum KeepVersion {
     /// Keep the file; the copy goes to the trash.
     File,

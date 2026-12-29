@@ -7,6 +7,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.syncflow.engine.DuplicateCopy
+import com.syncflow.engine.KeepRule
 
 /** A phone screen cannot usefully show thousands of groups at once. */
 private const val SHOWN_GROUPS = 50
@@ -16,24 +18,25 @@ private const val SHOWN_GROUPS = 50
 fun CleanScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
     val palette = LocalPalette.current
     NeedsAccess(withAccess, model)
-    val files = model.overview?.files.orEmpty()
-    val groups = remember(files) { duplicateGroups(files) }
+    val files = model.overview?.files
     var rule by remember { mutableStateOf<KeepRule>(KeepRule.Newest) }
     // What the user changed after applying the rule.
     var choices by remember(files, rule) { mutableStateOf(mapOf<String, Boolean>()) }
     var everywhere by remember { mutableStateOf(false) }
 
-    val suggested = remember(groups, rule) { removals(groups, rule) }
-    fun removing(path: String) = choices[path] ?: (path in suggested)
+    val duplicates = remember(files, rule) { files?.duplicates(rule) }
+    val groups = duplicates?.groups.orEmpty()
+    fun removing(copy: DuplicateCopy) = choices[copy.path] ?: copy.remove
 
-    val selected = groups.flatten().filter { removing(it.path) }
+    val selected = groups.flatMap { group -> group.copies.filter(::removing) }
+    val freed = groups.sumOf { group -> group.size.toLong() * group.copies.count(::removing) }
     val noun = if (selected.size == 1) "copy" else "copies"
 
     GlassCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Note("You can free up")
-                Label(formatBytes(selected.sumOf { it.size.toLong() }), size = 32.sp, weight = FontWeight.Bold)
+                Label(formatBytes(freed), size = 32.sp, weight = FontWeight.Bold)
             }
             ToolChip(
                 if (model.scanning) "Scanning" else "Scan again",
@@ -60,7 +63,7 @@ fun CleanScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
                 KeepRule.Newest to "Newest",
                 KeepRule.Shortest to "Shortest path",
                 KeepRule.Oldest to "Oldest",
-            ) + duplicateFolders(groups).map { KeepRule.Outside(it) to "Not in $it" } +
+            ) + duplicates?.folders.orEmpty().map { KeepRule.Outside(it) to "Not in $it" } +
                 (KeepRule.Everything to "Keep everything")
             rules.forEach { (choice, label) ->
                 ToolChip(label, selected = rule == choice) {
@@ -78,26 +81,26 @@ fun CleanScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
         GlassCard(index + 2) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Heading(group.first().path.substringAfterLast('/'))
-                    Note("${formatBytes(group.first().size.toLong())} each")
+                    Heading(group.copies.first().path.substringAfterLast('/'))
+                    Note("${formatBytes(group.size.toLong())} each")
                 }
-                ToolChip("Keep all") { choices = choices + group.associate { it.path to false } }
+                ToolChip("Keep all") { choices = choices + group.copies.associate { it.path to false } }
             }
-            group.forEach { file ->
-                val remove = removing(file.path)
+            group.copies.forEach { copy ->
+                val remove = removing(copy)
                 // One copy always stays.
-                val mayChange = remove || group.count { !removing(it.path) } > 1
-                val toggle = { choices = choices + (file.path to !remove) }
+                val mayChange = remove || group.copies.count { !removing(it) } > 1
+                val toggle = { choices = choices + (copy.path to !remove) }
                 ItemRow(
                     onClick = {
                         withAccess {
-                            model.open(Sheet.Preview(file, remove, toggle.takeIf { mayChange }))
+                            model.open(Sheet.Preview(copy.path, remove, toggle.takeIf { mayChange }))
                         }
                     },
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Note(file.path)
-                        Note("Modified ${day(file.mtime)}")
+                        Note(copy.path)
+                        Note("Modified ${day(copy.mtime)}")
                     }
                     ToolChip(
                         if (remove) "Remove" else "Keep",

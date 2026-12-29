@@ -971,9 +971,6 @@ fn apply(
 pub struct LinkStatus {
     /// Empty if never synced.
     pub synced_at: String,
-    /// Files the other side held after the last sync.
-    pub shared_files: u64,
-    pub shared_bytes: u64,
     /// New or edited here since then.
     pub waiting: Vec<String>,
     /// Deleted here since then.
@@ -988,8 +985,6 @@ pub fn link_status(current: &Manifest, base: &StoredBase) -> LinkStatus {
     };
     LinkStatus {
         synced_at: base.synced_at.clone(),
-        shared_files: base.entries.len() as u64,
-        shared_bytes: base.entries.values().map(|e| e.size).sum(),
         waiting: current
             .entries
             .iter()

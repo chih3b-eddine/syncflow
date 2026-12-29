@@ -101,7 +101,7 @@ data class SyncRequest(
 suspend fun deviceDue(context: Context, stateDir: String): DeviceSummary? = withContext(Dispatchers.IO) {
     val preferences = Preferences(context)
     fun due() = runCatching {
-        folderOverview(preferences.folder, stateDir, preferences.exclusions())
+        folderOverview(preferences.folder, stateDir, preferences.ignored)
     }.getOrNull()?.devices.orEmpty().filter { it.syncDue && it.id !in preferences.paused }
 
     val before = due().associate { it.id to it.changeId }
@@ -138,7 +138,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             }
         } else if (path == null) {
             // Unplugged drives are skipped quietly.
-            val overview = runCatching { folderOverview(preferences.folder, stateDir, emptyList()) }.getOrNull()
+            val overview = runCatching { folderOverview(preferences.folder, stateDir, "") }.getOrNull()
                 ?: return Result.success()
             overview.devices
                 .filter { it.kind == DeviceKind.DRIVE && File(it.folder).isDirectory && it.id !in preferences.paused }
@@ -199,7 +199,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             }
         }
         try {
-            val options = FolderOptions(request.decisions, preferences.exclusions(), false)
+            val options = FolderOptions(request.decisions, preferences.ignored, false)
             val listener = progressListener(request)
             if (request.isDrive) {
                 syncFolderWithDrive(

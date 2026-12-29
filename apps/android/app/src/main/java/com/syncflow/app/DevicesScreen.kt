@@ -50,8 +50,8 @@ fun DevicesScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
         FolderPath(model.folder) { withAccess { model.open(Sheet.Folder(model.folder)) } }
         if (overview != null) {
             Note(
-                "${count(overview.files.size, "file")} · ${count(overview.folders.toInt(), "folder")} · " +
-                    formatBytes(overview.totalBytes.toLong()),
+                "${count(overview.usage.files.toInt(), "file")} · ${count(overview.usage.folders.toInt(), "folder")} · " +
+                    formatBytes(overview.usage.bytes.toLong()),
             )
         }
     }

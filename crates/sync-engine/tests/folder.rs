@@ -230,7 +230,6 @@ fn a_dry_run_changes_nothing_and_status_tracks_the_last_sync() {
     let other = b.folder().id().to_string();
     let base = load_base(&a.state, &other, a.folder().root()).unwrap();
     let status = link_status(&a.folder().scan().unwrap(), &base);
-    assert_eq!(status.shared_files, 1);
     assert_eq!(status.waiting, ["two.txt"]);
     assert!(!status.synced_at.is_empty());
 }
@@ -350,17 +349,15 @@ fn overview_duplicates_and_trash() {
     sync(&a, &b);
 
     let seen = overview(&a.root, &a.state, &[]).unwrap();
-    assert_eq!((seen.files.len(), seen.folders), (2, 2));
+    assert_eq!((seen.usage.files, seen.usage.folders), (2, 2));
     assert_eq!(seen.devices.len(), 1);
-    assert_eq!(seen.devices[0].shared_files, 2);
-    assert_eq!(seen.files[0].synced_to, std::slice::from_ref(&added.id));
+    assert_eq!(
+        seen.files.files[0].synced_to,
+        std::slice::from_ref(&added.id)
+    );
     // What the drive held, for its dashboard card.
-    let held: Vec<_> = seen.devices[0]
-        .contents
-        .iter()
-        .map(|f| (f.path.as_str(), f.size))
-        .collect();
-    assert_eq!(held, [("copies/report.pdf", 10), ("docs/report.pdf", 10)]);
+    let held = &seen.devices[0].usage;
+    assert_eq!((held.files, held.folders, held.bytes), (2, 2, 20));
 
     let both = ["docs/report.pdf", "copies/report.pdf"].map(String::from);
     assert!(remove_duplicates(&a.root, &a.state, &both, &[]).is_err());

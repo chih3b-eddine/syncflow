@@ -53,7 +53,7 @@ struct SheetHost: View {
         case .deleted(_, let replaced): return replaced ? "Earlier versions" : "Recently deleted"
         case .conflicts: return "Choose a version"
         case .failed(let files): return "\(count(files.count, "file")) not synced"
-        case .preview(let file, _): return (file.path as NSString).lastPathComponent
+        case .preview(let path, _): return (path as NSString).lastPathComponent
         case .deletedPreview(let file, _, _): return (file.path as NSString).lastPathComponent
         case .filter: return "Filter"
         case .sort: return "Sort by"
@@ -69,16 +69,16 @@ private struct SheetContent: View {
 
     var body: some View {
         switch sheet {
-        case let .preview(file, duplicate):
-            FilePreview(url: model.location(of: file.path))
-                .id(file.path)
+        case let .preview(path, duplicate):
+            FilePreview(url: model.location(of: path))
+                .id(path)
             if let duplicate {
-                Note(file.path)
+                Note(path)
                 if duplicate.mayChange {
                     PillButton(title: duplicate.removing ? "Keep this copy" : "Remove this copy",
                                primary: false, wide: true,
                                color: duplicate.removing ? palette.ok : palette.bad) {
-                        model.duplicateChoices[file.path] = !duplicate.removing
+                        model.duplicateChoices[path] = !duplicate.removing
                         model.close()
                     }
                 }
@@ -108,7 +108,7 @@ private struct SheetContent: View {
         case .filter:
             FilterSheet()
         case .sort:
-            ForEach(SortBy.allCases, id: \.self) { sort in
+            ForEach(SortBy.all, id: \.self) { sort in
                 ItemRow(action: {
                     model.fileView.sort = sort
                     model.close()
@@ -348,18 +348,18 @@ private struct FilterSheet: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        let files = model.overview?.files ?? []
+        let files = model.overview?.files
         let devices = model.overview?.devices ?? []
-        let matching = entries(files, model.fileView).count
+        let matching = files?.list(view: model.fileView).entries.count ?? 0
 
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 Note("File type")
                 FlowLayout {
-                    ForEach(Array(extensions(files).prefix(30)), id: \.self) { name in
-                        let on = model.fileView.fileExtension == name
+                    ForEach(Array((files?.extensions() ?? []).prefix(30)), id: \.self) { name in
+                        let on = model.fileView.extension == name
                         ToolChip(title: ".\(name)", selected: on) {
-                            model.fileView.fileExtension = on ? "" : name
+                            model.fileView.extension = on ? "" : name
                         }
                     }
                 }
@@ -367,8 +367,8 @@ private struct FilterSheet: View {
                     Note("Synced devices")
                     FlowLayout {
                         ForEach(devices) { device in
-                            chip("On \(device.name)", .on(device.id))
-                            chip("Not on \(device.name)", .notOn(device.id))
+                            chip("On \(device.name)", .on(id: device.id))
+                            chip("Not on \(device.name)", .notOn(id: device.id))
                         }
                         chip("Only here", .onlyHere)
                     }

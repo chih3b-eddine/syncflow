@@ -345,6 +345,41 @@ uint64_t uniffi_sync_engine_fn_constructor_synccancelhandle_new(RustCallStatus *
 void uniffi_sync_engine_fn_method_synccancelhandle_cancel(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_CLONE_FILELIST
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_CLONE_FILELIST
+uint64_t uniffi_sync_engine_fn_clone_filelist(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FREE_FILELIST
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FREE_FILELIST
+void uniffi_sync_engine_fn_free_filelist(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_FILELIST_DUPLICATES
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_FILELIST_DUPLICATES
+RustBuffer uniffi_sync_engine_fn_method_filelist_duplicates(uint64_t ptr, RustBuffer rule, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_FILELIST_EXTENSIONS
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_FILELIST_EXTENSIONS
+RustBuffer uniffi_sync_engine_fn_method_filelist_extensions(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_FILELIST_LIST
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_FILELIST_LIST
+RustBuffer uniffi_sync_engine_fn_method_filelist_list(uint64_t ptr, RustBuffer view, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_FILELIST_UNIFFI_TRAIT_EQ_EQ
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_FILELIST_UNIFFI_TRAIT_EQ_EQ
+int8_t uniffi_sync_engine_fn_method_filelist_uniffi_trait_eq_eq(uint64_t ptr, uint64_t other, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_FILELIST_UNIFFI_TRAIT_EQ_NE
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_FILELIST_UNIFFI_TRAIT_EQ_NE
+int8_t uniffi_sync_engine_fn_method_filelist_uniffi_trait_eq_ne(uint64_t ptr, uint64_t other, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_INIT_CALLBACK_VTABLE_SYNCPROGRESSLISTENER
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_INIT_CALLBACK_VTABLE_SYNCPROGRESSLISTENER
 void uniffi_sync_engine_fn_init_callback_vtable_syncprogresslistener(const UniffiVTableCallbackInterfaceSyncProgressListener* _Nonnull vtable
@@ -357,7 +392,7 @@ RustBuffer uniffi_sync_engine_fn_func_add_sync_drive(RustBuffer state_dir, RustB
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_FOLDER_OVERVIEW
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_FOLDER_OVERVIEW
-RustBuffer uniffi_sync_engine_fn_func_folder_overview(RustBuffer root, RustBuffer state_dir, RustBuffer exclusions, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_sync_engine_fn_func_folder_overview(RustBuffer root, RustBuffer state_dir, RustBuffer ignored, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_FORGET_DEVICE
@@ -460,6 +495,16 @@ RustBuffer uniffi_sync_engine_fn_func_generate_pairing_code(RustCallStatus *_Non
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_START_DISCOVERY_RESPONDER
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_START_DISCOVERY_RESPONDER
 uint64_t uniffi_sync_engine_fn_func_start_discovery_responder(RustBuffer name, uint16_t tcp_port, RustBuffer host, uint16_t udp_port, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_KIND_OF
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_KIND_OF
+RustBuffer uniffi_sync_engine_fn_func_kind_of(RustBuffer path, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_IS_NEWER
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_IS_NEWER
+int8_t uniffi_sync_engine_fn_func_is_newer(RustBuffer candidate, RustBuffer installed, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_FFI_SYNC_ENGINE_RUSTBUFFER_ALLOC
@@ -854,6 +899,18 @@ uint16_t uniffi_sync_engine_checksum_func_start_discovery_responder(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_KIND_OF
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_KIND_OF
+uint16_t uniffi_sync_engine_checksum_func_kind_of(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_IS_NEWER
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_IS_NEWER
+uint16_t uniffi_sync_engine_checksum_func_is_newer(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_USBLINKHANDLE_IS_OPEN
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_USBLINKHANDLE_IS_OPEN
 uint16_t uniffi_sync_engine_checksum_method_usblinkhandle_is_open(void
@@ -899,6 +956,24 @@ uint16_t uniffi_sync_engine_checksum_method_peerserverhandle_stop(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_SYNCCANCELHANDLE_CANCEL
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_SYNCCANCELHANDLE_CANCEL
 uint16_t uniffi_sync_engine_checksum_method_synccancelhandle_cancel(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_FILELIST_DUPLICATES
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_FILELIST_DUPLICATES
+uint16_t uniffi_sync_engine_checksum_method_filelist_duplicates(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_FILELIST_EXTENSIONS
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_FILELIST_EXTENSIONS
+uint16_t uniffi_sync_engine_checksum_method_filelist_extensions(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_FILELIST_LIST
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_FILELIST_LIST
+uint16_t uniffi_sync_engine_checksum_method_filelist_list(void
     
 );
 #endif

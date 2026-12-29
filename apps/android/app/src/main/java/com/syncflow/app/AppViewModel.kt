@@ -46,7 +46,7 @@ sealed interface Sheet {
     data class Failed(val files: List<FailedFile>) : Sheet
     /** A file being previewed; from Duplicates it can also be marked for [removing]. */
     data class Preview(
-        val file: OverviewFile,
+        val path: String,
         val removing: Boolean = false,
         val toggle: (() -> Unit)? = null,
     ) : Sheet
@@ -67,7 +67,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     var screen by mutableStateOf(Screen.DEVICES)
         private set
-    var fileView by mutableStateOf(FileView())
+    var fileView by mutableStateOf(FileView(sort = SortBy.NAME))
     var scanning by mutableStateOf(false)
         private set
     /** When the folder was last read, for the Duplicates screen. */
@@ -206,7 +206,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun look() = folderOverview(folder, stateDir, preferences.exclusions())
+    private fun look() = folderOverview(folder, stateDir, preferences.ignored)
 
     private fun syncWhatIsDue(seen: Overview) {
         if (!autoSync || !visible || running != null || SyncRunner.autoQueued) return
@@ -434,7 +434,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         close()
         folder = path
         preferences.folder = path
-        fileView = FileView()
+        fileView = FileView(sort = fileView.sort)
         overview = null
         restartServer()
         refresh()

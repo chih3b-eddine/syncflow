@@ -14,7 +14,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.background
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.syncflow.engine.FileKind
 import com.syncflow.engine.DeviceSummary
+import com.syncflow.engine.Entry
 import java.io.File
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -27,7 +29,7 @@ fun FilesScreen(model: AppViewModel, withAccess: Access) {
     BackHandler(enabled = view.directory.isNotEmpty()) { goTo(view.directory.substringBeforeLast('/', "")) }
 
     val overview = model.overview
-    val listed = remember(overview, view) { entries(overview?.files.orEmpty(), view) }
+    val listing = remember(overview, view) { overview?.files?.list(view) }
     val filters = listOf(view.extension.isNotEmpty(), view.device != null).count { it }
     LazyColumn(
         Modifier.fillMaxSize().navigationBarsPadding(),
@@ -47,15 +49,15 @@ fun FilesScreen(model: AppViewModel, withAccess: Access) {
                 ToolChip("Sort: ${view.sort.label}", icon = Glyphs.sort) { model.open(Sheet.Sort) }
             }
         }
-        if (overview != null && listed.isEmpty()) {
-            item { Note(if (view.filtering) "Nothing matches." else "This folder is empty.") }
+        if (listing != null && listing.entries.isEmpty()) {
+            item { Note(if (listing.filtered) "Nothing matches." else "This folder is empty.") }
         }
-        items(listed, key = { it.path }) { entry ->
+        items(listing?.entries.orEmpty(), key = { it.path }) { entry ->
             EntryRow(entry, overview?.devices.orEmpty()) {
-                if (entry.folder) {
+                if (entry.isFolder) {
                     goTo(entry.path)
                 } else {
-                    withAccess { model.open(Sheet.Preview(entry.files.first())) }
+                    withAccess { model.open(Sheet.Preview(entry.path)) }
                 }
             }
         }
@@ -92,10 +94,10 @@ private fun PathBar(root: String, directory: String, goTo: (String) -> Unit) {
 }
 
 private fun icon(entry: Entry) = when {
-    entry.folder -> Glyphs.folder
-    else -> when (Category.of(entry.name)) {
-        Category.PHOTOS -> Glyphs.image
-        Category.MUSIC -> Glyphs.music
+    entry.isFolder -> Glyphs.folder
+    else -> when (entry.kind) {
+        FileKind.PHOTOS -> Glyphs.image
+        FileKind.MUSIC -> Glyphs.music
         else -> Glyphs.file
     }
 }
@@ -104,8 +106,8 @@ private fun icon(entry: Entry) = when {
 @Composable
 private fun EntryRow(entry: Entry, devices: List<DeviceSummary>, onOpen: () -> Unit) {
     val palette = LocalPalette.current
-    ItemRow(onOpen, folder = entry.folder, linger = entry.folder) {
-        if (entry.folder) {
+    ItemRow(onOpen, folder = entry.isFolder, linger = entry.isFolder) {
+        if (entry.isFolder) {
             Box(Modifier.size(46.dp).clip(RoundedCornerShape(16.dp)).background(ButtonBrush), Alignment.Center) {
                 Symbol(Glyphs.folder, color = Color.White)
             }
@@ -114,29 +116,29 @@ private fun EntryRow(entry: Entry, devices: List<DeviceSummary>, onOpen: () -> U
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Label(entry.name)
-            val size = formatBytes(entry.files.sumOf { it.size.toLong() })
-            val date = day(entry.files.maxOf { it.mtime })
-            Note(if (entry.folder) "${count(entry.files.size, "file")} · $size · $date" else "$size · $date")
+            val size = formatBytes(entry.size.toLong())
+            val date = day(entry.mtime)
+            Note(if (entry.isFolder) "${count(entry.files.toInt(), "file")} · $size · $date" else "$size · $date")
             if (devices.isEmpty()) return@Column
             FlowRow(
                 Modifier.padding(top = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                if (entry.files.all { it.syncedTo.isEmpty() }) {
+                if (entry.synced.isEmpty()) {
                     Chip("Only here")
                 } else {
                     devices.forEach { device ->
-                        val have = entry.files.count { device.id in it.syncedTo }
+                        val have = entry.synced[device.id] ?: 0uL
                         when {
-                            have == entry.files.size -> Chip("✓ ${device.name}", palette.ok)
-                            have > 0 -> Chip("$have of ${entry.files.size} on ${device.name}", palette.warn)
+                            have == entry.files -> Chip("✓ ${device.name}", palette.ok)
+                            have > 0uL -> Chip("$have of ${entry.files} on ${device.name}", palette.warn)
                             else -> Chip("Not on ${device.name}", palette.warn)
                         }
                     }
                 }
             }
         }
-        if (entry.folder) Label("›", color = palette.accentText, size = 18.sp)
+        if (entry.isFolder) Label("›", color = palette.accentText, size = 18.sp)
     }
 }

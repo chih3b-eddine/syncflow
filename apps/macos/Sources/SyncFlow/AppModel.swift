@@ -37,7 +37,7 @@ enum Sheet: Equatable {
     case conflicts
     case failed([FailedFile])
     /// A file of the sync folder; `duplicate` when opened from Duplicates.
-    case preview(OverviewFile, duplicate: Duplicate?)
+    case preview(path: String, duplicate: Duplicate?)
     /// A deleted or replaced file, and the list to go back to.
     case deletedPreview(TrashedFile, [TrashedFile], replaced: Bool)
     case filter
@@ -98,7 +98,7 @@ final class AppModel: ObservableObject {
     /// Ids of devices that answered, and drives that are plugged in.
     @Published private(set) var connected: Set<String> = []
     @Published private(set) var running: RunState?
-    @Published var fileView = FileView()
+    @Published var fileView = FileView(sort: .name)
     /// What the user changed on the Duplicates screen after the rule, by path.
     @Published var duplicateChoices: [String: Bool] = [:]
     @Published private(set) var scanning = false
@@ -286,11 +286,11 @@ final class AppModel: ObservableObject {
     }
 
     func refresh(probe: Bool = true) {
-        let (root, state, ignoring) = (folder, stateDirectory, preferences.exclusions)
+        let (root, state, ignoring) = (folder, stateDirectory, preferences.ignored)
         Task {
             do {
                 let seen = try await background {
-                    try folderOverview(root: root, stateDir: state, exclusions: ignoring)
+                    try folderOverview(root: root, stateDir: state, ignored: ignoring)
                 }
                 if seen != overview { overview = seen }
                 syncWhenQuiet()
@@ -397,7 +397,7 @@ final class AppModel: ObservableObject {
         let handle = SyncCancelHandle()
         cancel = handle
         let (root, state, config) = (folder, stateDirectory, connection)
-        let options = FolderOptions(decisions: decisions, exclusions: preferences.exclusions,
+        let options = FolderOptions(decisions: decisions, ignored: preferences.ignored,
                                     dryRun: false)
         let relay = ProgressRelay { [weak self] fraction in
             Task { @MainActor in
@@ -521,9 +521,9 @@ final class AppModel: ObservableObject {
         Task {
             while case .showCode = sheet {
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
-                let (root, state, ignoring) = (folder, stateDirectory, preferences.exclusions)
+                let (root, state, ignoring) = (folder, stateDirectory, preferences.ignored)
                 let seen = try? await background {
-                    try folderOverview(root: root, stateDir: state, exclusions: ignoring)
+                    try folderOverview(root: root, stateDir: state, ignored: ignoring)
                 }
                 if let seen, seen.devices.count > devicesBefore {
                     overview = seen
@@ -678,13 +678,13 @@ final class AppModel: ObservableObject {
 
     /// Settles a file with two versions; the other devices follow at the next sync.
     func settle(_ versions: TwoVersions, keep: KeepVersion) {
-        let (root, state, ignoring) = (folder, stateDirectory, preferences.exclusions)
+        let (root, state, ignoring) = (folder, stateDirectory, preferences.ignored)
         Task {
             do {
                 let seen = try await background {
                     _ = try settleVersions(root: root, stateDir: state,
                                            copy: versions.copy.path, keep: keep)
-                    return try folderOverview(root: root, stateDir: state, exclusions: ignoring)
+                    return try folderOverview(root: root, stateDir: state, ignored: ignoring)
                 }
                 overview = seen
                 if seen.conflicts.isEmpty { close() }

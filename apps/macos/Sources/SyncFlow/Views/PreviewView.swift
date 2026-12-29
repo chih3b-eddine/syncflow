@@ -27,12 +27,12 @@ struct FilePreview: View {
 
     @ViewBuilder
     private var content: some View {
-        if extensionOf(url.path) == "pdf" {
+        if url.pathExtension.lowercased() == "pdf" {
             PDFPages(url: url)
                 .frame(height: 360)
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         } else {
-            switch Category.of(url.path) {
+            switch kindOf(path: url.path) {
             case .music: SongPreview(url: url)
             case .photos: ImagePreview(url: url)
             default: NoPreview(url: url)
@@ -45,7 +45,7 @@ private struct NoPreview: View {
     let url: URL
 
     var body: some View {
-        let name = extensionOf(url.path).uppercased()
+        let name = url.pathExtension.uppercased()
         VStack(spacing: 12) {
             VStack(spacing: 10) {
                 Image(systemName: "doc.fill").font(.system(size: 54))

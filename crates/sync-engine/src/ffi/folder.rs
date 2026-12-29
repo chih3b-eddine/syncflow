@@ -10,6 +10,7 @@ use super::{
 use crate::folder::{self, Decision, Folder, FolderSyncOptions, FolderSyncReport, LocalFolder};
 use crate::folder_net::{self, Identity, RemoteFolder};
 use crate::home::{self, Drive, KeepVersion, Overview, TrashedFile};
+use crate::listing::ignored_patterns;
 use crate::network::{PeerError, PeerServer, PeerServerConfig};
 use crate::tls::{device_identity, ServerCheck};
 use crate::usb;
@@ -21,7 +22,8 @@ type FolderResult<T> = Result<T, PeerSyncError>;
 pub struct FolderOptions {
     /// Answers to earlier pending deletions, by path.
     pub decisions: HashMap<String, Decision>,
-    pub exclusions: Vec<String>,
+    /// The ignored files setting: patterns separated by commas.
+    pub ignored: String,
     /// Only report what would happen.
     pub dry_run: bool,
 }
@@ -134,7 +136,7 @@ fn run(
     };
     let options = FolderSyncOptions {
         decisions: options.decisions.into_iter().collect(),
-        exclusions: options.exclusions,
+        exclusions: ignored_patterns(&options.ignored),
         dry_run: options.dry_run,
         cancel: cancel.map(|c| c.token.clone()).unwrap_or_default(),
         progress: Some(&progress),
@@ -191,16 +193,13 @@ pub fn sync_folder_with_drive(
 }
 
 /// Files, their sync state and every device. Works offline.
+/// `ignored` is the setting, see [`FolderOptions`].
 #[uniffi::export]
-pub fn folder_overview(
-    root: String,
-    state_dir: String,
-    exclusions: Vec<String>,
-) -> FolderResult<Overview> {
+pub fn folder_overview(root: String, state_dir: String, ignored: String) -> FolderResult<Overview> {
     Ok(home::overview(
         Path::new(&root),
         Path::new(&state_dir),
-        &exclusions,
+        &ignored_patterns(&ignored),
     )?)
 }
 

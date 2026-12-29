@@ -80,10 +80,4 @@ struct Preferences {
         get { defaults.string(forKey: "exclusions") ?? "" }
         nonmutating set { defaults.set(newValue, forKey: "exclusions") }
     }
-
-    var exclusions: [String] {
-        ignored.split(separator: ",")
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-    }
 }

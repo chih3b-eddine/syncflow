@@ -114,7 +114,7 @@ impl Devices {
     }
 
     fn look(&self) -> Overview {
-        folder_overview(self.root(), self.state(), Vec::new()).unwrap()
+        folder_overview(self.root(), self.state(), String::new()).unwrap()
     }
 
     fn turn_off(&mut self) {
