@@ -44,6 +44,15 @@ pub const NETWORK_CHUNK_SIZE: usize = 256 * 1024;
 
 /// Upper bound on a JSON protocol header (a manifest can be large).
 const MAX_HEADER_BYTES: u32 = 64 * 1024 * 1024;
+/// Largest message read from a device that has not logged in yet.
+const MAX_UNPAIRED_HEADER_BYTES: u32 = 64 * 1024;
+/// How long a device may take to log in.
+const LOGIN_TIMEOUT: Duration = Duration::from_secs(15);
+const SESSION_TIMEOUT: Duration = Duration::from_secs(120);
+/// Connections served at once; more are refused.
+const MAX_CONNECTIONS: usize = 32;
+/// Wrong codes accepted before the pairing code is withdrawn.
+const MAX_PAIRING_ATTEMPTS: u32 = 5;
 /// Limits how much memory a peer can make us allocate for one chunk.
 const MAX_CHUNK_BYTES: u64 = 8 * 1024 * 1024;
 
@@ -563,11 +572,15 @@ pub fn load_peer_credentials(
 
 pub(crate) struct FrameIo {
     stream: Box<dyn Stream>,
+    max_header: u32,
 }
 
 impl FrameIo {
     fn new(stream: Box<dyn Stream>) -> Self {
-        FrameIo { stream }
+        FrameIo {
+            stream,
+            max_header: MAX_HEADER_BYTES,
+        }
     }
 
     pub(crate) fn send_msg(&mut self, message: &Value) -> PeerResult<()> {
@@ -605,7 +618,7 @@ impl FrameIo {
     pub(crate) fn recv_msg(&mut self) -> PeerResult<Value> {
         let header = self.recv_exact(4)?;
         let length = u32::from_be_bytes([header[0], header[1], header[2], header[3]]);
-        if length > MAX_HEADER_BYTES {
+        if length > self.max_header {
             return Err(PeerError::Protocol(format!(
                 "oversized protocol header: {length} bytes"
             )));
@@ -1155,12 +1168,19 @@ fn default_device_name() -> String {
     "SyncFlow device".to_string()
 }
 
+/// The pairing code on offer, and the wrong guesses made against it.
+#[derive(Debug, Default)]
+struct PairingOffer {
+    code: Option<String>,
+    failures: u32,
+}
+
 struct ServerState {
     root: PathBuf,
     state_dir: PathBuf,
     registry: Mutex<DeviceRegistry>,
     name: String,
-    pairing_code: Arc<Mutex<Option<String>>>,
+    pairing_code: Arc<Mutex<PairingOffer>>,
     progress: Option<ProgressCallback>,
     /// Serialized writes: one sync session at a time.
     sync_lock: Mutex<()>,
@@ -1171,7 +1191,7 @@ struct ServerState {
 pub struct PeerServer {
     port: u16,
     name: String,
-    pairing_code: Arc<Mutex<Option<String>>>,
+    pairing_code: Arc<Mutex<PairingOffer>>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
@@ -1183,7 +1203,10 @@ impl PeerServer {
         let listener = TcpListener::bind(format!("{}:{}", config.host, config.port))?;
         listener.set_nonblocking(true)?;
         let port = listener.local_addr()?.port();
-        let pairing_code = Arc::new(Mutex::new(config.pairing_code.clone()));
+        let pairing_code = Arc::new(Mutex::new(PairingOffer {
+            code: config.pairing_code.clone(),
+            failures: 0,
+        }));
         let state = Arc::new(ServerState {
             root: config.root.clone(),
             state_dir: config.state_dir.clone(),
@@ -1195,19 +1218,28 @@ impl PeerServer {
         });
         let stop = Arc::new(AtomicBool::new(false));
         let thread_stop = Arc::clone(&stop);
+        let open = Arc::new(());
         let thread = thread::Builder::new()
             .name("syncflow-peer-server".to_string())
             .spawn(move || {
                 while !thread_stop.load(Ordering::SeqCst) {
                     match listener.accept() {
                         Ok((stream, _addr)) => {
+                            // Each connection holds a clone; the listener holds one.
+                            if Arc::strong_count(&open) > MAX_CONNECTIONS {
+                                continue;
+                            }
+                            let slot = Arc::clone(&open);
                             let state = Arc::clone(&state);
                             let tls = tls.clone();
                             // Accepted sockets inherit non-blocking mode on macOS.
                             let _ = stream.set_nonblocking(false);
                             let _ = thread::Builder::new()
                                 .name("syncflow-peer-connection".to_string())
-                                .spawn(move || handle_connection(&state, stream, tls));
+                                .spawn(move || {
+                                    handle_connection(&state, stream, tls);
+                                    drop(slot);
+                                });
                         }
                         Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
                             thread::sleep(Duration::from_millis(25));
@@ -1241,11 +1273,14 @@ impl PeerServer {
 
     /// Allow pairing with this code, or stop allowing it. Only show the code on screen.
     pub fn set_pairing_code(&self, pairing_code: Option<String>) {
-        *lock(&self.pairing_code) = pairing_code;
+        *lock(&self.pairing_code) = PairingOffer {
+            code: pairing_code,
+            failures: 0,
+        };
     }
 
     pub fn pairing_code(&self) -> Option<String> {
-        lock(&self.pairing_code).clone()
+        lock(&self.pairing_code).code.clone()
     }
 
     pub fn stop(&mut self) {
@@ -1267,12 +1302,14 @@ fn handle_connection(
     stream: TcpStream,
     tls: Option<Arc<rustls::ServerConfig>>,
 ) {
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(120)));
-    let _ = stream.set_write_timeout(Some(Duration::from_secs(120)));
+    let _ = stream.set_read_timeout(Some(LOGIN_TIMEOUT));
+    let _ = stream.set_write_timeout(Some(SESSION_TIMEOUT));
     let _ = stream.set_nodelay(true);
     let Ok(address) = stream.peer_addr() else {
         return;
     };
+    // Kept to lengthen the timeout once the device has logged in.
+    let socket = stream.try_clone().ok();
     let stream: Box<dyn Stream> = match tls {
         Some(config) => match tls::accept(stream, config) {
             Ok(stream) => stream,
@@ -1281,11 +1318,17 @@ fn handle_connection(
         None => Box::new(stream),
     };
     let mut io = FrameIo::new(stream);
+    io.max_header = MAX_UNPAIRED_HEADER_BYTES;
     // Connection-level failures end the session quietly; per-file failures are reported inside the sync itself.
-    let _ = serve_connection(state, &mut io, address.ip());
+    let _ = serve_connection(state, &mut io, address.ip(), socket.as_ref());
 }
 
-fn serve_connection(state: &ServerState, io: &mut FrameIo, host: IpAddr) -> PeerResult<()> {
+fn serve_connection(
+    state: &ServerState,
+    io: &mut FrameIo,
+    host: IpAddr,
+    socket: Option<&TcpStream>,
+) -> PeerResult<()> {
     let hello = io.recv_msg()?;
     if msg_type(&hello) != "hello"
         || hello.get("protocol").and_then(Value::as_u64) != Some(u64::from(PROTOCOL_VERSION))
@@ -1300,7 +1343,7 @@ fn serve_connection(state: &ServerState, io: &mut FrameIo, host: IpAddr) -> Peer
         "type": "hello_ack",
         "server_name": state.name,
         "protocol": PROTOCOL_VERSION,
-        "pairing_available": lock(&state.pairing_code).is_some(),
+        "pairing_available": lock(&state.pairing_code).code.is_some(),
         "hash_algorithm": HASH_ALGORITHM,
         "node_id": folder::node_id(&state.state_dir).ok(),
     }))?;
@@ -1308,6 +1351,10 @@ fn serve_connection(state: &ServerState, io: &mut FrameIo, host: IpAddr) -> Peer
         Some(device) => device,
         None => return Ok(()), // rejection already sent
     };
+    io.max_header = MAX_HEADER_BYTES;
+    if let Some(socket) = socket {
+        let _ = socket.set_read_timeout(Some(SESSION_TIMEOUT));
+    }
     loop {
         let message = io.recv_msg()?;
         match msg_type(&message) {
@@ -1354,22 +1401,25 @@ fn authenticate(state: &ServerState, io: &mut FrameIo, host: IpAddr) -> PeerResu
     let message = io.recv_msg()?;
     match msg_type(&message) {
         "pair" => {
-            let expected = lock(&state.pairing_code).clone();
-            let expected = match expected {
-                Some(code) => code,
-                None => {
-                    io.send_msg(&json!({
-                        "type": "rejected",
-                        "reason": "pairing not offered",
-                    }))?;
-                    return Ok(None);
+            // Checked under the lock, so parallel guesses are counted too.
+            let refusal = {
+                let mut offer = lock(&state.pairing_code);
+                match offer.code.clone() {
+                    None => Some("pairing not offered"),
+                    Some(code) if pairing_codes_match(&code, msg_str(&message, "code")) => None,
+                    Some(_) => {
+                        offer.failures += 1;
+                        if offer.failures >= MAX_PAIRING_ATTEMPTS {
+                            offer.code = None;
+                            Some("wrong pairing code; too many tries, show a new code")
+                        } else {
+                            Some("wrong pairing code")
+                        }
+                    }
                 }
             };
-            if !pairing_codes_match(&expected, msg_str(&message, "code")) {
-                io.send_msg(&json!({
-                    "type": "rejected",
-                    "reason": "wrong pairing code",
-                }))?;
+            if let Some(reason) = refusal {
+                io.send_msg(&json!({"type": "rejected", "reason": reason}))?;
                 return Ok(None);
             }
             let device_name = {

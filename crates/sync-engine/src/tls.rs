@@ -81,7 +81,7 @@ pub(crate) fn server_config(tls: &PeerTlsConfig) -> PeerResult<Arc<ServerConfig>
     };
     let key = PrivateKeyDer::from_pem_file(key).map_err(tls_error)?;
     let config = ServerConfig::builder_with_provider(provider())
-        .with_safe_default_protocol_versions()
+        .with_protocol_versions(&[&rustls::version::TLS13])
         .map_err(tls_error)?
         .with_no_client_auth()
         .with_single_cert(certificates(cert)?, key)
@@ -205,7 +205,7 @@ pub(crate) fn connect(
         provider: provider(),
     };
     let config = ClientConfig::builder_with_provider(provider())
-        .with_safe_default_protocol_versions()
+        .with_protocol_versions(&[&rustls::version::TLS13])
         .map_err(tls_error)?
         .dangerous()
         .with_custom_certificate_verifier(Arc::new(verifier))
