@@ -78,13 +78,15 @@ The tag is the version. `VERSION` stays at `0.0.0` in the repository.
 - **From GitHub**: Actions → Release → Run workflow, enter the version and untick
   `dry_run`
 
-Leave `dry_run` ticked to build everything without publishing. Release notes are
-the commits since the previous tag.
+Leave `dry_run` ticked to build everything without publishing. A release runs
+the same checks as a pull request first. Release notes are the commits since the
+previous tag.
 
-The Android app is signed when these repository secrets exist, and debug-signed
-otherwise: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
-`ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Create the keystore once and back it
-up; without it, users must uninstall before updating:
+Publishing needs these repository secrets to sign the Android app:
+`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`,
+`ANDROID_KEY_PASSWORD`. Without them only a dry run works, with a debug-signed
+app. Create the keystore once and back it up; without it, users must uninstall
+before updating:
 
 ```sh
 keytool -genkeypair -keystore release.keystore -alias syncflow \
