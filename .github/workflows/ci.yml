@@ -1,8 +1,15 @@
 name: CI
 
+# Pull requests, plus main after a merge, so a PR's commits run once.
 on:
   push:
+    branches: [main]
   pull_request:
+
+# A new commit cancels the run of the previous one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   python-cli:
