@@ -7,10 +7,12 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::auto;
+use crate::conflicts::parse_conflict_name;
 use crate::folder::{self, Folder, LocalFolder, StoredBase};
 use crate::folder_net::list_partners;
 use crate::model::{FileEntry, Manifest};
-use crate::network::{PeerError, PeerResult};
+use crate::network::{is_excluded, PeerError, PeerResult};
 use crate::util;
 
 const DRIVES_FILE: &str = "drives.json";
@@ -84,8 +86,12 @@ pub struct DeviceSummary {
     /// Files it held after the last sync.
     pub shared_files: u64,
     pub shared_bytes: u64,
-    /// Changes made here that it does not have yet.
+    /// Changes made here that it does not have yet, ignored files aside.
     pub waiting: u64,
+    /// Identifies those changes, for [`crate::note_auto_sync`].
+    pub change_id: String,
+    /// Whether an automatic sync should run now, if it can be reached.
+    pub sync_due: bool,
     /// The files it held after the last sync.
     pub contents: Vec<DeviceFile>,
 }
@@ -115,6 +121,46 @@ pub struct Overview {
     pub folders: u64,
     pub total_bytes: u64,
     pub devices: Vec<DeviceSummary>,
+    /// Files with two versions, until the user picks one.
+    pub conflicts: Vec<TwoVersions>,
+}
+
+/// A file that was changed on two devices, and the copy that kept the other version.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, uniffi::Record)]
+pub struct TwoVersions {
+    pub file: VersionFile,
+    pub copy: VersionFile,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, uniffi::Record)]
+pub struct VersionFile {
+    pub path: String,
+    pub size: u64,
+    pub mtime: f64,
+}
+
+impl From<&FileEntry> for VersionFile {
+    fn from(entry: &FileEntry) -> Self {
+        VersionFile {
+            path: entry.path.clone(),
+            size: entry.size,
+            mtime: entry.mtime,
+        }
+    }
+}
+
+fn two_versions(manifest: &Manifest) -> Vec<TwoVersions> {
+    manifest
+        .entries
+        .values()
+        .filter_map(|copy| {
+            let original = parse_conflict_name(&copy.path)?.original_path;
+            Some(TwoVersions {
+                file: manifest.entries.get(&original)?.into(),
+                copy: copy.into(),
+            })
+        })
+        .collect()
 }
 
 fn folder_count(manifest: &Manifest) -> u64 {
@@ -127,7 +173,7 @@ fn folder_count(manifest: &Manifest) -> u64 {
 
 /// Scan the sync folder and compare it with every device's last sync.
 /// Works offline.
-pub fn overview(root: &Path, state_dir: &Path) -> PeerResult<Overview> {
+pub fn overview(root: &Path, state_dir: &Path, exclusions: &[String]) -> PeerResult<Overview> {
     let local = LocalFolder::device(root, state_dir)?;
     let manifest = local.scan()?;
 
@@ -144,7 +190,11 @@ pub fn overview(root: &Path, state_dir: &Path) -> PeerResult<Overview> {
     let mut synced_to: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     for device in &mut devices {
         let base = folder::load_base(state_dir, &device.id, local.root())?;
-        let status = folder::link_status(&manifest, &base);
+        let mut status = folder::link_status(&manifest, &base);
+        status.waiting.retain(|path| !is_excluded(path, exclusions));
+        status.deleted.retain(|path| !is_excluded(path, exclusions));
+        device.change_id = auto::change_id(&status, &manifest);
+        device.sync_due = auto::is_due(state_dir, &device.id, &device.change_id, &status);
         device.synced_at = status.synced_at;
         device.shared_files = status.shared_files;
         device.shared_bytes = status.shared_bytes;
@@ -167,6 +217,7 @@ pub fn overview(root: &Path, state_dir: &Path) -> PeerResult<Overview> {
     }
 
     Ok(Overview {
+        conflicts: two_versions(&manifest),
         folders: folder_count(&manifest),
         total_bytes: manifest.entries.values().map(|e| e.size).sum(),
         files: manifest
@@ -201,6 +252,8 @@ fn summary(
         shared_files: 0,
         shared_bytes: 0,
         waiting: 0,
+        change_id: String::new(),
+        sync_due: false,
         contents: Vec::new(),
     }
 }
@@ -241,21 +294,17 @@ pub fn remove_duplicates(
     Ok(doomed.len() as u64)
 }
 
-/// A deleted file that can still be restored.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+/// A deleted or replaced file that can still be restored.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, uniffi::Record)]
 pub struct TrashedFile {
-    /// Identifies this copy for [`restore_trashed`].
+    /// Identifies this copy for [`restore_trashed`] or [`restore_replaced`].
     pub id: String,
     pub path: String,
     pub size: u64,
     /// Where the copy sits on this device, so apps can preview it.
     pub location: String,
-}
-
-fn trash_dir(root: &Path, state_dir: &Path) -> PeerResult<PathBuf> {
-    Ok(LocalFolder::device(root, state_dir)?
-        .metadata()
-        .join("trash"))
+    /// When it was deleted or replaced, in seconds since 1970.
+    pub since: f64,
 }
 
 fn list_files(directory: &Path, prefix: &str, out: &mut Vec<(String, u64)>) -> PeerResult<()> {
@@ -281,27 +330,39 @@ pub(crate) fn prune_old_copies(root: &Path) -> PeerResult<()> {
 /// Recently deleted files, newest first. Copies older than 30 days are
 /// removed for good here.
 pub fn list_trash(root: &Path, state_dir: &Path) -> PeerResult<Vec<TrashedFile>> {
+    list_kept(root, state_dir, "trash")
+}
+
+/// Earlier versions of files that a sync or a restore replaced, newest first.
+pub fn list_replaced(root: &Path, state_dir: &Path) -> PeerResult<Vec<TrashedFile>> {
+    list_kept(root, state_dir, "versions")
+}
+
+fn list_kept(root: &Path, state_dir: &Path, area: &str) -> PeerResult<Vec<TrashedFile>> {
     prune_old_copies(root)?;
-    let trash = trash_dir(root, state_dir)?;
+    let directory: PathBuf = LocalFolder::device(root, state_dir)?.metadata().join(area);
     let mut files = Vec::new();
-    if trash.is_dir() {
-        list_files(&trash, "", &mut files)?;
+    if directory.is_dir() {
+        list_files(&directory, "", &mut files)?;
     }
-    let mut trashed: Vec<TrashedFile> = files
+    let mut kept: Vec<TrashedFile> = files
         .into_iter()
         .filter_map(|(id, size)| {
-            let path = id.split_once('/')?.1.to_string();
-            let location = trash.join(&id).to_string_lossy().into_owned();
+            let (stamp, path) = id.split_once('/')?;
+            let since = crate::retention::stamp_epoch(stamp).unwrap_or(0.0);
+            let path = path.to_string();
+            let location = directory.join(&id).to_string_lossy().into_owned();
             Some(TrashedFile {
                 id,
                 path,
                 size,
                 location,
+                since,
             })
         })
         .collect();
-    trashed.sort_by(|a, b| b.id.cmp(&a.id));
-    Ok(trashed)
+    kept.sort_by(|a, b| b.id.cmp(&a.id));
+    Ok(kept)
 }
 
 /// Put a deleted file back. If something else now has its name, it is
@@ -319,4 +380,83 @@ pub fn restore_trashed(root: &Path, state_dir: &Path, id: &str) -> PeerResult<St
     }
     crate::transfer::move_into_place(&source, &local.path_of(&restored)?)?;
     Ok(restored)
+}
+
+/// Bring back an earlier version. The version it replaces is kept in turn.
+pub fn restore_replaced(root: &Path, state_dir: &Path, id: &str) -> PeerResult<String> {
+    let mut local = LocalFolder::device(root, state_dir)?;
+    local.lock()?;
+    let source = util::resolve_under(&local.metadata().join("versions"), id)?;
+    let (_, path) = id
+        .split_once('/')
+        .filter(|_| source.is_file())
+        .ok_or_else(|| PeerError::InvalidInput("that version is no longer kept".to_string()))?;
+    local.replace(path, &source)?;
+    Ok(path.to_string())
+}
+
+/// What to do with a file that has two versions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
+pub enum KeepVersion {
+    /// Keep the file; the copy goes to the trash.
+    File,
+    /// Put the copy in the file's place; the file goes to the old versions.
+    Copy,
+    /// Keep both; the copy gets an ordinary name.
+    Both,
+}
+
+/// Settle a file with two versions; every device follows at its next sync,
+/// without asking about the deletion again. Returns the path that was kept.
+pub fn resolve_two_versions(
+    root: &Path,
+    state_dir: &Path,
+    copy: &str,
+    keep: KeepVersion,
+) -> PeerResult<String> {
+    let mut local = LocalFolder::device(root, state_dir)?;
+    local.lock()?;
+    let manifest = local.scan()?;
+    let gone = || PeerError::InvalidInput(format!("{copy} is no longer there"));
+    let entry = manifest.entries.get(copy).ok_or_else(gone)?;
+    let original = parse_conflict_name(copy).ok_or_else(gone)?.original_path;
+    if keep == KeepVersion::Both {
+        let free = free_name(&local, &original)?;
+        local.rename(copy, &free, &entry.hash)?;
+        return Ok(free);
+    }
+    if keep == KeepVersion::File && !manifest.entries.contains_key(&original) {
+        return Err(PeerError::InvalidInput(format!(
+            "{original} is no longer there, so its copy was kept"
+        )));
+    }
+    let mut others: Vec<String> = list_partners(state_dir)?
+        .into_iter()
+        .map(|p| p.id)
+        .collect();
+    others.extend(list_drives(state_dir)?.into_iter().map(|d| d.id));
+    folder::approve_deletions(state_dir, &others, std::slice::from_ref(entry))?;
+    if keep == KeepVersion::File {
+        local.remove(entry)?;
+    } else {
+        let source = local.path_of(copy)?;
+        local.replace(&original, &source)?;
+    }
+    Ok(original)
+}
+
+/// `name 2.ext`, or the next number that is free.
+fn free_name(local: &LocalFolder, path: &str) -> PeerResult<String> {
+    let name_start = path.rfind('/').map_or(0, |slash| slash + 1);
+    let dot = match path[name_start..].rfind('.') {
+        Some(index) if index > 0 => name_start + index,
+        _ => path.len(),
+    };
+    for number in 2..10_000 {
+        let candidate = format!("{} {number}{}", &path[..dot], &path[dot..]);
+        if local.path_of(&candidate)?.symlink_metadata().is_err() {
+            return Ok(candidate);
+        }
+    }
+    Err(PeerError::InvalidInput(format!("no free name for {path}")))
 }

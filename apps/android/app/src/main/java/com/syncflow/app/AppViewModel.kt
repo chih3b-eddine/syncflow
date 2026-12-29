@@ -39,15 +39,19 @@ sealed interface Sheet {
     /** [start] is the folder shown first; [drive] names the volume being added. */
     data class Folder(val start: String, val drive: String? = null) : Sheet
     data class Approve(val outcome: Outcome) : Sheet
-    data class Deleted(val files: List<TrashedFile>) : Sheet
+    /** Deleted files, or with [replaced] earlier versions of files. */
+    data class Deleted(val files: List<TrashedFile>, val replaced: Boolean = false) : Sheet
+    /** Files with two versions; read from the overview, so it follows each choice. */
+    data object Conflicts : Sheet
+    data class Failed(val files: List<FailedFile>) : Sheet
     /** A file being previewed; from Duplicates it can also be marked for [removing]. */
     data class Preview(
         val file: OverviewFile,
         val removing: Boolean = false,
         val toggle: (() -> Unit)? = null,
     ) : Sheet
-    /** A deleted file; [files] is the list to go back to. */
-    data class DeletedPreview(val file: TrashedFile, val files: List<TrashedFile>) : Sheet
+    /** A deleted or replaced file; [list] is the one to go back to. */
+    data class DeletedPreview(val file: TrashedFile, val list: Deleted) : Sheet
     data object Filter : Sheet
     data object Sort : Sheet
     /** The answer to "check now": a newer [update], none, or a [failed] check. */
@@ -97,6 +101,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var stayReachable by mutableStateOf(preferences.stayReachable)
         private set
     var wifiOnly by mutableStateOf(preferences.wifiOnly)
+        private set
+    var autoSync by mutableStateOf(preferences.autoSync)
+        private set
+    var paused by mutableStateOf(preferences.paused)
         private set
     var dailyDriveSync by mutableStateOf(preferences.dailyDriveSync)
         private set
@@ -174,7 +182,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         server.stop()
         if (!visible || !reachable) return
         runCatching { server.start(folder, stateDir, deviceName) }
-            .onFailure { message = "Other devices cannot reach this phone: ${it.message}" }
+            .onFailure { message = "Other devices cannot reach this phone. ${explain(it)}" }
     }
 
     /** Runs a blocking engine call off the main thread. */
@@ -182,18 +190,45 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching { withContext(Dispatchers.IO) { block() } }
                 .onSuccess { then() }
-                .onFailure { message = it.message ?: "Something went wrong." }
+                .onFailure { message = explain(it) }
         }
     }
 
     fun refresh() {
         viewModelScope.launch {
             val seen = runCatching {
-                withContext(Dispatchers.IO) { folderOverview(folder, stateDir) }
-            }.onFailure { message = it.message.orEmpty() }.getOrNull() ?: return@launch
+                withContext(Dispatchers.IO) { look() }
+            }.onFailure { message = explain(it) }.getOrNull() ?: return@launch
             overview = seen
             scannedAt = System.currentTimeMillis()
             checkConnections(seen.devices)
+            syncWhatIsDue(seen)
+        }
+    }
+
+    private fun look() = folderOverview(folder, stateDir, preferences.exclusions())
+
+    private fun syncWhatIsDue(seen: Overview) {
+        if (!autoSync || !visible || running != null || SyncRunner.autoQueued) return
+        if (seen.devices.none { it.syncDue }) return
+        SyncRunner.autoQueued = true
+        viewModelScope.launch {
+            var queued = false
+            try {
+                val device = deviceDue(getApplication(), stateDir)
+                // The user may have started a sync, or turned this off, meanwhile.
+                if (device != null && autoSync && running == null) {
+                    val isDrive = device.kind == DeviceKind.DRIVE
+                    SyncWorker.enqueue(
+                        getApplication(),
+                        SyncRequest(device.id, device.name, isDrive, changeId = device.changeId),
+                    )
+                    queued = true
+                }
+            } finally {
+                // Otherwise the worker says when it is done.
+                if (!queued) SyncRunner.autoQueued = false
+            }
         }
     }
 
@@ -253,21 +288,43 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         message = ""
+        setPaused(device.id, false)
         SyncWorker.enqueue(getApplication(), SyncRequest(device.id, device.name, isDrive, decisions))
+    }
+
+    /** Stops now; "Resume" goes on where it stopped, even after a restart. */
+    fun pause(device: DeviceSummary) {
+        setPaused(device.id, true)
+        SyncRunner.cancel()
+    }
+
+    private fun setPaused(id: String, value: Boolean) {
+        paused = if (value) paused + id else paused - id
+        preferences.paused = paused
     }
 
     private fun finished(outcome: Outcome) {
         val report = outcome.report
         message = when {
-            report == null -> outcome.error.orEmpty()
+            // An automatic sync tries again by itself.
+            report == null -> if (outcome.auto) message else outcome.error.orEmpty()
             report.failed.isNotEmpty() ->
                 "${count(report.failed.size, "file")} could not be synced: ${report.failed.first().error}"
             report.conflicts.isNotEmpty() ->
                 conflictMessage(report.conflictCopies, "this phone", outcome.name)
-            report.cancelled -> "Sync stopped."
+            report.cancelled -> if (outcome.deviceId in paused) "Paused." else "Sync stopped."
+            outcome.auto && report.pendingDeletions.isNotEmpty() ->
+                "${count(report.pendingDeletions.size, "deletion")} to review: press Sync on ${outcome.name}."
             else -> ""
         }
-        if (report != null && report.pendingDeletions.isNotEmpty()) open(Sheet.Approve(outcome))
+        // Nothing opens over what the user is doing unless they asked for this sync.
+        if (report != null && !outcome.auto) {
+            if (report.pendingDeletions.isNotEmpty()) {
+                open(Sheet.Approve(outcome))
+            } else if (report.failed.size > 1) {
+                open(Sheet.Failed(report.failed))
+            }
+        }
         refresh()
     }
 
@@ -318,7 +375,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             while (sheet is Sheet.ShowCode) {
                 delay(2_000)
                 val seen = withContext(Dispatchers.IO) {
-                    runCatching { folderOverview(folder, stateDir) }.getOrNull()
+                    runCatching { look() }.getOrNull()
                 } ?: continue
                 if (seen.devices.size > devicesBefore) {
                     overview = seen
@@ -364,6 +421,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun forget(device: DeviceSummary) {
         close()
+        setPaused(device.id, false)
         work({ forgetDevice(stateDir, device.id) }) {
             message = "Removed ${device.name}. No files were deleted."
             refresh()
@@ -397,12 +455,35 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         work({ files = recentlyDeleted(folder, stateDir) }) { open(Sheet.Deleted(files)) }
     }
 
-    fun restore(file: TrashedFile) {
+    fun showReplaced() {
+        var files = emptyList<TrashedFile>()
+        work({ files = replacedFiles(folder, stateDir) }) { open(Sheet.Deleted(files, replaced = true)) }
+    }
+
+    fun restore(file: TrashedFile, replaced: Boolean) {
         var path = ""
-        work({ path = restoreDeleted(folder, stateDir, file.id) }) {
+        work({
+            path = if (replaced) {
+                restoreVersion(folder, stateDir, file.id)
+            } else {
+                restoreDeleted(folder, stateDir, file.id)
+            }
+        }) {
             message = "Restored $path."
-            showDeleted()
+            if (replaced) showReplaced() else showDeleted()
             refresh()
+        }
+    }
+
+    /** Settles a file with two versions; the other devices follow at the next sync. */
+    fun settle(versions: TwoVersions, keep: KeepVersion) {
+        var seen: Overview? = null
+        work({
+            settleVersions(folder, stateDir, versions.copy.path, keep)
+            seen = look()
+        }) {
+            overview = seen
+            if (seen?.conflicts.isNullOrEmpty()) close() else open(Sheet.Conflicts)
         }
     }
 
@@ -440,6 +521,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun updateWifiOnly(value: Boolean) {
         wifiOnly = value
         preferences.wifiOnly = value
+    }
+
+    fun updateAutoSync(value: Boolean) {
+        autoSync = value
+        preferences.autoSync = value
+        SyncWorker.setAuto(getApplication(), value)
+        if (value) refresh()
     }
 
     fun updateDaily(value: Boolean) {

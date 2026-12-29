@@ -658,6 +658,9 @@ _UniffiLib.uniffi_sync_engine_checksum_func_is_usb_connected.restype = ctypes.c_
 _UniffiLib.uniffi_sync_engine_checksum_func_load_peer_credentials.argtypes = (
 )
 _UniffiLib.uniffi_sync_engine_checksum_func_load_peer_credentials.restype = ctypes.c_uint16
+_UniffiLib.uniffi_sync_engine_checksum_func_note_auto_sync.argtypes = (
+)
+_UniffiLib.uniffi_sync_engine_checksum_func_note_auto_sync.restype = ctypes.c_uint16
 _UniffiLib.uniffi_sync_engine_checksum_func_pair_device.argtypes = (
 )
 _UniffiLib.uniffi_sync_engine_checksum_func_pair_device.restype = ctypes.c_uint16
@@ -679,12 +682,21 @@ _UniffiLib.uniffi_sync_engine_checksum_func_remove_duplicate_files.restype = cty
 _UniffiLib.uniffi_sync_engine_checksum_func_render_pairing_qr.argtypes = (
 )
 _UniffiLib.uniffi_sync_engine_checksum_func_render_pairing_qr.restype = ctypes.c_uint16
+_UniffiLib.uniffi_sync_engine_checksum_func_replaced_files.argtypes = (
+)
+_UniffiLib.uniffi_sync_engine_checksum_func_replaced_files.restype = ctypes.c_uint16
 _UniffiLib.uniffi_sync_engine_checksum_func_restore_deleted.argtypes = (
 )
 _UniffiLib.uniffi_sync_engine_checksum_func_restore_deleted.restype = ctypes.c_uint16
+_UniffiLib.uniffi_sync_engine_checksum_func_restore_version.argtypes = (
+)
+_UniffiLib.uniffi_sync_engine_checksum_func_restore_version.restype = ctypes.c_uint16
 _UniffiLib.uniffi_sync_engine_checksum_func_save_peer_credentials.argtypes = (
 )
 _UniffiLib.uniffi_sync_engine_checksum_func_save_peer_credentials.restype = ctypes.c_uint16
+_UniffiLib.uniffi_sync_engine_checksum_func_settle_versions.argtypes = (
+)
+_UniffiLib.uniffi_sync_engine_checksum_func_settle_versions.restype = ctypes.c_uint16
 _UniffiLib.uniffi_sync_engine_checksum_func_start_device_server.argtypes = (
 )
 _UniffiLib.uniffi_sync_engine_checksum_func_start_device_server.restype = ctypes.c_uint16
@@ -886,6 +898,7 @@ _UniffiLib.uniffi_sync_engine_fn_func_discover_peers.restype = _UniffiRustBuffer
 _UniffiLib.uniffi_sync_engine_fn_func_folder_overview.argtypes = (
     _UniffiRustBuffer,
     _UniffiRustBuffer,
+    _UniffiRustBuffer,
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_sync_engine_fn_func_folder_overview.restype = _UniffiRustBuffer
@@ -922,6 +935,14 @@ _UniffiLib.uniffi_sync_engine_fn_func_load_peer_credentials.argtypes = (
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_sync_engine_fn_func_load_peer_credentials.restype = _UniffiRustBuffer
+_UniffiLib.uniffi_sync_engine_fn_func_note_auto_sync.argtypes = (
+    _UniffiRustBuffer,
+    _UniffiRustBuffer,
+    _UniffiRustBuffer,
+    ctypes.c_int8,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_sync_engine_fn_func_note_auto_sync.restype = None
 _UniffiLib.uniffi_sync_engine_fn_func_pair_device.argtypes = (
     _UniffiRustBuffer,
     _UniffiRustBuffer,
@@ -966,6 +987,12 @@ _UniffiLib.uniffi_sync_engine_fn_func_render_pairing_qr.argtypes = (
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_sync_engine_fn_func_render_pairing_qr.restype = _UniffiRustBuffer
+_UniffiLib.uniffi_sync_engine_fn_func_replaced_files.argtypes = (
+    _UniffiRustBuffer,
+    _UniffiRustBuffer,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_sync_engine_fn_func_replaced_files.restype = _UniffiRustBuffer
 _UniffiLib.uniffi_sync_engine_fn_func_restore_deleted.argtypes = (
     _UniffiRustBuffer,
     _UniffiRustBuffer,
@@ -973,6 +1000,13 @@ _UniffiLib.uniffi_sync_engine_fn_func_restore_deleted.argtypes = (
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_sync_engine_fn_func_restore_deleted.restype = _UniffiRustBuffer
+_UniffiLib.uniffi_sync_engine_fn_func_restore_version.argtypes = (
+    _UniffiRustBuffer,
+    _UniffiRustBuffer,
+    _UniffiRustBuffer,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_sync_engine_fn_func_restore_version.restype = _UniffiRustBuffer
 _UniffiLib.uniffi_sync_engine_fn_func_save_peer_credentials.argtypes = (
     _UniffiRustBuffer,
     _UniffiRustBuffer,
@@ -984,6 +1018,14 @@ _UniffiLib.uniffi_sync_engine_fn_func_save_peer_credentials.argtypes = (
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_sync_engine_fn_func_save_peer_credentials.restype = _UniffiRustBuffer
+_UniffiLib.uniffi_sync_engine_fn_func_settle_versions.argtypes = (
+    _UniffiRustBuffer,
+    _UniffiRustBuffer,
+    _UniffiRustBuffer,
+    _UniffiRustBuffer,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_sync_engine_fn_func_settle_versions.restype = _UniffiRustBuffer
 _UniffiLib.uniffi_sync_engine_fn_func_start_device_server.argtypes = (
     _UniffiRustBuffer,
     _UniffiRustBuffer,
@@ -1477,7 +1519,7 @@ def _uniffi_check_api_checksums(lib):
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_discover_peers() != 36644:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_folder_overview() != 54662:
+    if lib.uniffi_sync_engine_checksum_func_folder_overview() != 56992:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_forget_device() != 10036:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
@@ -1490,6 +1532,8 @@ def _uniffi_check_api_checksums(lib):
     if lib.uniffi_sync_engine_checksum_func_is_usb_connected() != 47316:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_load_peer_credentials() != 43786:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_sync_engine_checksum_func_note_auto_sync() != 18997:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_pair_device() != 13884:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
@@ -1505,9 +1549,15 @@ def _uniffi_check_api_checksums(lib):
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_render_pairing_qr() != 5920:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_sync_engine_checksum_func_replaced_files() != 19548:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_restore_deleted() != 597:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_sync_engine_checksum_func_restore_version() != 48465:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_save_peer_credentials() != 2474:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_sync_engine_checksum_func_settle_versions() != 9379:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_start_device_server() != 16367:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
@@ -2407,6 +2457,27 @@ class _UniffiFfiConverterTypeDeviceKind(_UniffiConverterRustBuffer):
 
 
 
+class _UniffiFfiConverterBoolean:
+    @classmethod
+    def check_lower(cls, value):
+        return not not value
+
+    @classmethod
+    def lower(cls, value):
+        return 1 if value else 0
+
+    @staticmethod
+    def lift(value):
+        return value != 0
+
+    @classmethod
+    def read(cls, buf):
+        return cls.lift(buf.read_u8())
+
+    @classmethod
+    def write(cls, value, buf):
+        buf.write_u8(value)
+
 class _UniffiFfiConverterSequenceTypeDeviceFile(_UniffiConverterRustBuffer):
     @classmethod
     def check_lower(cls, value):
@@ -2432,7 +2503,7 @@ class _UniffiFfiConverterSequenceTypeDeviceFile(_UniffiConverterRustBuffer):
 
 @dataclass
 class DeviceSummary:
-    def __init__(self, *, id:str, name:str, kind:DeviceKind, platform:str, folder:str, synced_at:str, shared_files:int, shared_bytes:int, waiting:int, contents:typing.List[DeviceFile]):
+    def __init__(self, *, id:str, name:str, kind:DeviceKind, platform:str, folder:str, synced_at:str, shared_files:int, shared_bytes:int, waiting:int, change_id:str, sync_due:bool, contents:typing.List[DeviceFile]):
         self.id = id
         self.name = name
         self.kind = kind
@@ -2442,13 +2513,15 @@ class DeviceSummary:
         self.shared_files = shared_files
         self.shared_bytes = shared_bytes
         self.waiting = waiting
+        self.change_id = change_id
+        self.sync_due = sync_due
         self.contents = contents
         
         
 
     
     def __str__(self):
-        return "DeviceSummary(id={}, name={}, kind={}, platform={}, folder={}, synced_at={}, shared_files={}, shared_bytes={}, waiting={}, contents={})".format(self.id, self.name, self.kind, self.platform, self.folder, self.synced_at, self.shared_files, self.shared_bytes, self.waiting, self.contents)
+        return "DeviceSummary(id={}, name={}, kind={}, platform={}, folder={}, synced_at={}, shared_files={}, shared_bytes={}, waiting={}, change_id={}, sync_due={}, contents={})".format(self.id, self.name, self.kind, self.platform, self.folder, self.synced_at, self.shared_files, self.shared_bytes, self.waiting, self.change_id, self.sync_due, self.contents)
     def __eq__(self, other):
         if self.id != other.id:
             return False
@@ -2468,6 +2541,10 @@ class DeviceSummary:
             return False
         if self.waiting != other.waiting:
             return False
+        if self.change_id != other.change_id:
+            return False
+        if self.sync_due != other.sync_due:
+            return False
         if self.contents != other.contents:
             return False
         return True
@@ -2485,6 +2562,8 @@ class _UniffiFfiConverterTypeDeviceSummary(_UniffiConverterRustBuffer):
             shared_files=_UniffiFfiConverterUInt64.read(buf),
             shared_bytes=_UniffiFfiConverterUInt64.read(buf),
             waiting=_UniffiFfiConverterUInt64.read(buf),
+            change_id=_UniffiFfiConverterString.read(buf),
+            sync_due=_UniffiFfiConverterBoolean.read(buf),
             contents=_UniffiFfiConverterSequenceTypeDeviceFile.read(buf),
         )
 
@@ -2499,6 +2578,8 @@ class _UniffiFfiConverterTypeDeviceSummary(_UniffiConverterRustBuffer):
         _UniffiFfiConverterUInt64.check_lower(value.shared_files)
         _UniffiFfiConverterUInt64.check_lower(value.shared_bytes)
         _UniffiFfiConverterUInt64.check_lower(value.waiting)
+        _UniffiFfiConverterString.check_lower(value.change_id)
+        _UniffiFfiConverterBoolean.check_lower(value.sync_due)
         _UniffiFfiConverterSequenceTypeDeviceFile.check_lower(value.contents)
 
     @staticmethod
@@ -2512,6 +2593,8 @@ class _UniffiFfiConverterTypeDeviceSummary(_UniffiConverterRustBuffer):
         _UniffiFfiConverterUInt64.write(value.shared_files, buf)
         _UniffiFfiConverterUInt64.write(value.shared_bytes, buf)
         _UniffiFfiConverterUInt64.write(value.waiting, buf)
+        _UniffiFfiConverterString.write(value.change_id, buf)
+        _UniffiFfiConverterBoolean.write(value.sync_due, buf)
         _UniffiFfiConverterSequenceTypeDeviceFile.write(value.contents, buf)
 
 class _UniffiFfiConverterUInt16(_UniffiConverterPrimitiveInt):
@@ -2851,27 +2934,6 @@ class _UniffiFfiConverterMapStringTypeDecision(_UniffiConverterRustBuffer):
             val = _UniffiFfiConverterTypeDecision.read(buf)
             d[key] = val
         return d
-
-class _UniffiFfiConverterBoolean:
-    @classmethod
-    def check_lower(cls, value):
-        return not not value
-
-    @classmethod
-    def lower(cls, value):
-        return 1 if value else 0
-
-    @staticmethod
-    def lift(value):
-        return value != 0
-
-    @classmethod
-    def read(cls, buf):
-        return cls.lift(buf.read_u8())
-
-    @classmethod
-    def write(cls, value, buf):
-        buf.write_u8(value)
 
 @dataclass
 class FolderOptions:
@@ -3630,21 +3692,126 @@ class _UniffiFfiConverterSequenceTypeDeviceSummary(_UniffiConverterRustBuffer):
         ]
 
 @dataclass
-class Overview:
-    """
-    Everything the Home, Files, Duplicates and Dashboard screens show.
-"""
-    def __init__(self, *, files:typing.List[OverviewFile], folders:int, total_bytes:int, devices:typing.List[DeviceSummary]):
-        self.files = files
-        self.folders = folders
-        self.total_bytes = total_bytes
-        self.devices = devices
+class VersionFile:
+    def __init__(self, *, path:str, size:int, mtime:float):
+        self.path = path
+        self.size = size
+        self.mtime = mtime
         
         
 
     
     def __str__(self):
-        return "Overview(files={}, folders={}, total_bytes={}, devices={})".format(self.files, self.folders, self.total_bytes, self.devices)
+        return "VersionFile(path={}, size={}, mtime={})".format(self.path, self.size, self.mtime)
+    def __eq__(self, other):
+        if self.path != other.path:
+            return False
+        if self.size != other.size:
+            return False
+        if self.mtime != other.mtime:
+            return False
+        return True
+
+class _UniffiFfiConverterTypeVersionFile(_UniffiConverterRustBuffer):
+    @staticmethod
+    def read(buf):
+        return VersionFile(
+            path=_UniffiFfiConverterString.read(buf),
+            size=_UniffiFfiConverterUInt64.read(buf),
+            mtime=_UniffiFfiConverterFloat64.read(buf),
+        )
+
+    @staticmethod
+    def check_lower(value):
+        _UniffiFfiConverterString.check_lower(value.path)
+        _UniffiFfiConverterUInt64.check_lower(value.size)
+        _UniffiFfiConverterFloat64.check_lower(value.mtime)
+
+    @staticmethod
+    def write(value, buf):
+        _UniffiFfiConverterString.write(value.path, buf)
+        _UniffiFfiConverterUInt64.write(value.size, buf)
+        _UniffiFfiConverterFloat64.write(value.mtime, buf)
+
+@dataclass
+class TwoVersions:
+    """
+    A file that was changed on two devices, and the copy that kept the other version.
+"""
+    def __init__(self, *, file:VersionFile, copy:VersionFile):
+        self.file = file
+        self.copy = copy
+        
+        
+
+    
+    def __str__(self):
+        return "TwoVersions(file={}, copy={})".format(self.file, self.copy)
+    def __eq__(self, other):
+        if self.file != other.file:
+            return False
+        if self.copy != other.copy:
+            return False
+        return True
+
+class _UniffiFfiConverterTypeTwoVersions(_UniffiConverterRustBuffer):
+    @staticmethod
+    def read(buf):
+        return TwoVersions(
+            file=_UniffiFfiConverterTypeVersionFile.read(buf),
+            copy=_UniffiFfiConverterTypeVersionFile.read(buf),
+        )
+
+    @staticmethod
+    def check_lower(value):
+        _UniffiFfiConverterTypeVersionFile.check_lower(value.file)
+        _UniffiFfiConverterTypeVersionFile.check_lower(value.copy)
+
+    @staticmethod
+    def write(value, buf):
+        _UniffiFfiConverterTypeVersionFile.write(value.file, buf)
+        _UniffiFfiConverterTypeVersionFile.write(value.copy, buf)
+
+class _UniffiFfiConverterSequenceTypeTwoVersions(_UniffiConverterRustBuffer):
+    @classmethod
+    def check_lower(cls, value):
+        for item in value:
+            _UniffiFfiConverterTypeTwoVersions.check_lower(item)
+
+    @classmethod
+    def write(cls, value, buf):
+        items = len(value)
+        buf.write_i32(items)
+        for item in value:
+            _UniffiFfiConverterTypeTwoVersions.write(item, buf)
+
+    @classmethod
+    def read(cls, buf):
+        count = buf.read_i32()
+        if count < 0:
+            raise InternalError("Unexpected negative sequence length")
+
+        return [
+            _UniffiFfiConverterTypeTwoVersions.read(buf) for i in range(count)
+        ]
+
+@dataclass
+class Overview:
+    """
+    Everything the Home, Files, Duplicates and Dashboard screens show.
+"""
+    def __init__(self, *, files:typing.List[OverviewFile], folders:int, total_bytes:int, devices:typing.List[DeviceSummary], conflicts:typing.List[TwoVersions]):
+        self.files = files
+        self.folders = folders
+        self.total_bytes = total_bytes
+        self.devices = devices
+        self.conflicts = conflicts
+        
+        
+
+    
+    def __str__(self):
+        return "Overview(files={}, folders={}, total_bytes={}, devices={}, conflicts={})".format(self.files, self.folders, self.total_bytes, self.devices, self.conflicts)
     def __eq__(self, other):
         if self.files != other.files:
             return False
@@ -3653,6 +3820,8 @@ class Overview:
         if self.total_bytes != other.total_bytes:
             return False
         if self.devices != other.devices:
+            return False
+        if self.conflicts != other.conflicts:
             return False
         return True
 
@@ -3664,6 +3833,7 @@ class _UniffiFfiConverterTypeOverview(_UniffiConverterRustBuffer):
             folders=_UniffiFfiConverterUInt64.read(buf),
             total_bytes=_UniffiFfiConverterUInt64.read(buf),
             devices=_UniffiFfiConverterSequenceTypeDeviceSummary.read(buf),
+            conflicts=_UniffiFfiConverterSequenceTypeTwoVersions.read(buf),
         )
 
     @staticmethod
@@ -3672,6 +3842,7 @@ class _UniffiFfiConverterTypeOverview(_UniffiConverterRustBuffer):
         _UniffiFfiConverterUInt64.check_lower(value.folders)
         _UniffiFfiConverterUInt64.check_lower(value.total_bytes)
         _UniffiFfiConverterSequenceTypeDeviceSummary.check_lower(value.devices)
+        _UniffiFfiConverterSequenceTypeTwoVersions.check_lower(value.conflicts)
 
     @staticmethod
     def write(value, buf):
@@ -3679,6 +3850,7 @@ class _UniffiFfiConverterTypeOverview(_UniffiConverterRustBuffer):
         _UniffiFfiConverterUInt64.write(value.folders, buf)
         _UniffiFfiConverterUInt64.write(value.total_bytes, buf)
         _UniffiFfiConverterSequenceTypeDeviceSummary.write(value.devices, buf)
+        _UniffiFfiConverterSequenceTypeTwoVersions.write(value.conflicts, buf)
 
 @dataclass
 class PairingResult:
@@ -4952,19 +5124,20 @@ class _UniffiFfiConverterTypeSyncResult(_UniffiConverterRustBuffer):
 @dataclass
 class TrashedFile:
     """
-    A deleted file that can still be restored.
+    A deleted or replaced file that can still be restored.
 """
-    def __init__(self, *, id:str, path:str, size:int, location:str):
+    def __init__(self, *, id:str, path:str, size:int, location:str, since:float):
         self.id = id
         self.path = path
         self.size = size
         self.location = location
+        self.since = since
         
         
 
     
     def __str__(self):
-        return "TrashedFile(id={}, path={}, size={}, location={})".format(self.id, self.path, self.size, self.location)
+        return "TrashedFile(id={}, path={}, size={}, location={}, since={})".format(self.id, self.path, self.size, self.location, self.since)
     def __eq__(self, other):
         if self.id != other.id:
             return False
@@ -4973,6 +5146,8 @@ class TrashedFile:
         if self.size != other.size:
             return False
         if self.location != other.location:
+            return False
+        if self.since != other.since:
             return False
         return True
 
@@ -4984,6 +5159,7 @@ class _UniffiFfiConverterTypeTrashedFile(_UniffiConverterRustBuffer):
             path=_UniffiFfiConverterString.read(buf),
             size=_UniffiFfiConverterUInt64.read(buf),
             location=_UniffiFfiConverterString.read(buf),
+            since=_UniffiFfiConverterFloat64.read(buf),
         )
 
     @staticmethod
@@ -4992,6 +5168,7 @@ class _UniffiFfiConverterTypeTrashedFile(_UniffiConverterRustBuffer):
         _UniffiFfiConverterString.check_lower(value.path)
         _UniffiFfiConverterUInt64.check_lower(value.size)
         _UniffiFfiConverterString.check_lower(value.location)
+        _UniffiFfiConverterFloat64.check_lower(value.since)
 
     @staticmethod
     def write(value, buf):
@@ -4999,6 +5176,67 @@ class _UniffiFfiConverterTypeTrashedFile(_UniffiConverterRustBuffer):
         _UniffiFfiConverterString.write(value.path, buf)
         _UniffiFfiConverterUInt64.write(value.size, buf)
         _UniffiFfiConverterString.write(value.location, buf)
+        _UniffiFfiConverterFloat64.write(value.since, buf)
+
+
+
+
+
+
+class KeepVersion(enum.Enum):
+    """
+    What to do with a file that has two versions.
+"""
+    
+    FILE = 0
+    """
+    Keep the file; the copy goes to the trash.
+"""
+    
+    COPY = 1
+    """
+    Put the copy in the file's place; the file goes to the old versions.
+"""
+    
+    BOTH = 2
+    """
+    Keep both; the copy gets an ordinary name.
+"""
+    
+
+
+class _UniffiFfiConverterTypeKeepVersion(_UniffiConverterRustBuffer):
+    @staticmethod
+    def read(buf):
+        variant = buf.read_i32()
+        if variant == 1:
+            return KeepVersion.FILE
+        if variant == 2:
+            return KeepVersion.COPY
+        if variant == 3:
+            return KeepVersion.BOTH
+        raise InternalError("Raw enum value doesn't match any cases")
+
+    @staticmethod
+    def check_lower(value):
+        if value == KeepVersion.FILE:
+            return
+        if value == KeepVersion.COPY:
+            return
+        if value == KeepVersion.BOTH:
+            return
+        raise ValueError(value)
+
+    @staticmethod
+    def write(value, buf):
+        if value == KeepVersion.FILE:
+            buf.write_i32(1)
+        if value == KeepVersion.COPY:
+            buf.write_i32(2)
+        if value == KeepVersion.BOTH:
+            buf.write_i32(3)
+
+
 
 
 
@@ -5131,6 +5369,31 @@ class PeerSyncError:  # type: ignore
         def __repr__(self):
             return "PeerSyncError.LeaseHeld({})".format(str(self))
     _UniffiTempPeerSyncError.LeaseHeld = LeaseHeld # type: ignore
+    class Unreachable(_UniffiTempPeerSyncError):
+        """
+        It does not answer, or the connection was lost.
+"""
+        
+        def __init__(self, detail):
+            super().__init__(", ".join([
+                "detail={!r}".format(detail),
+            ]))
+            self.detail = detail
+
+        def __repr__(self):
+            return "PeerSyncError.Unreachable({})".format(str(self))
+    _UniffiTempPeerSyncError.Unreachable = Unreachable # type: ignore
+    class NoSpace(_UniffiTempPeerSyncError):
+        
+        def __init__(self, detail):
+            super().__init__(", ".join([
+                "detail={!r}".format(detail),
+            ]))
+            self.detail = detail
+
+        def __repr__(self):
+            return "PeerSyncError.NoSpace({})".format(str(self))
+    _UniffiTempPeerSyncError.NoSpace = NoSpace # type: ignore
 
 PeerSyncError = _UniffiTempPeerSyncError # type: ignore
 del _UniffiTempPeerSyncError
@@ -5180,6 +5443,14 @@ class _UniffiFfiConverterTypePeerSyncError(_UniffiConverterRustBuffer):
             return PeerSyncError.LeaseHeld(
                 _UniffiFfiConverterString.read(buf),
             )
+        if variant == 11:
+            return PeerSyncError.Unreachable(
+                _UniffiFfiConverterString.read(buf),
+            )
+        if variant == 12:
+            return PeerSyncError.NoSpace(
+                _UniffiFfiConverterString.read(buf),
+            )
         raise InternalError("Raw enum value doesn't match any cases")
 
     @staticmethod
@@ -5214,6 +5485,12 @@ class _UniffiFfiConverterTypePeerSyncError(_UniffiConverterRustBuffer):
         if isinstance(value, PeerSyncError.LeaseHeld):
             _UniffiFfiConverterString.check_lower(value.detail)
             return
+        if isinstance(value, PeerSyncError.Unreachable):
+            _UniffiFfiConverterString.check_lower(value.detail)
+            return
+        if isinstance(value, PeerSyncError.NoSpace):
+            _UniffiFfiConverterString.check_lower(value.detail)
+            return
 
     @staticmethod
     def write(value, buf):
@@ -5246,6 +5523,12 @@ class _UniffiFfiConverterTypePeerSyncError(_UniffiConverterRustBuffer):
             _UniffiFfiConverterString.write(value.detail, buf)
         if isinstance(value, PeerSyncError.LeaseHeld):
             buf.write_i32(10)
+            _UniffiFfiConverterString.write(value.detail, buf)
+        if isinstance(value, PeerSyncError.Unreachable):
+            buf.write_i32(11)
+            _UniffiFfiConverterString.write(value.detail, buf)
+        if isinstance(value, PeerSyncError.NoSpace):
+            buf.write_i32(12)
             _UniffiFfiConverterString.write(value.detail, buf)
 
 
@@ -7432,7 +7715,7 @@ def discover_peers(timeout_ms: int,port: int,target: str) -> typing.List[Discove
         *_uniffi_lowered_args,
     )
     return _uniffi_lift_return(_uniffi_ffi_result)
-def folder_overview(root: str,state_dir: str) -> Overview:
+def folder_overview(root: str,state_dir: str,exclusions: typing.List[str]) -> Overview:
     """
     Files, their sync state and every device. Works offline.
 """
@@ -7440,9 +7723,12 @@ def folder_overview(root: str,state_dir: str) -> Overview:
     _UniffiFfiConverterString.check_lower(root)
 
     _UniffiFfiConverterString.check_lower(state_dir)
+
+    _UniffiFfiConverterSequenceString.check_lower(exclusions)
     _uniffi_lowered_args = (
         _UniffiFfiConverterString.lower(root),
         _UniffiFfiConverterString.lower(state_dir),
+        _UniffiFfiConverterSequenceString.lower(exclusions),
     )
     _uniffi_lift_return = _UniffiFfiConverterTypeOverview.lift
     _uniffi_error_converter = _UniffiFfiConverterTypePeerSyncError
@@ -7562,6 +7848,32 @@ def load_peer_credentials(state_dir: str,host: str,port: int) -> typing.Optional
     _uniffi_ffi_result = _uniffi_rust_call_with_error(
         _uniffi_error_converter,
         _UniffiLib.uniffi_sync_engine_fn_func_load_peer_credentials,
+        *_uniffi_lowered_args,
+    )
+    return _uniffi_lift_return(_uniffi_ffi_result)
+def note_auto_sync(state_dir: str,device_id: str,change_id: str,finished: bool) -> None:
+    """
+    Remember an automatic sync; see `DeviceSummary.sync_due`.
+"""
+    
+    _UniffiFfiConverterString.check_lower(state_dir)
+
+    _UniffiFfiConverterString.check_lower(device_id)
+
+    _UniffiFfiConverterString.check_lower(change_id)
+
+    _UniffiFfiConverterBoolean.check_lower(finished)
+    _uniffi_lowered_args = (
+        _UniffiFfiConverterString.lower(state_dir),
+        _UniffiFfiConverterString.lower(device_id),
+        _UniffiFfiConverterString.lower(change_id),
+        _UniffiFfiConverterBoolean.lower(finished),
+    )
+    _uniffi_lift_return = lambda val: None
+    _uniffi_error_converter = _UniffiFfiConverterTypePeerSyncError
+    _uniffi_ffi_result = _uniffi_rust_call_with_error(
+        _uniffi_error_converter,
+        _UniffiLib.uniffi_sync_engine_fn_func_note_auto_sync,
         *_uniffi_lowered_args,
     )
     return _uniffi_lift_return(_uniffi_ffi_result)
@@ -7710,6 +8022,26 @@ def render_pairing_qr(text: str) -> str:
         *_uniffi_lowered_args,
     )
     return _uniffi_lift_return(_uniffi_ffi_result)
+def replaced_files(root: str,state_dir: str) -> typing.List[TrashedFile]:
+    """
+    Earlier versions of files that were replaced.
+"""
+    
+    _UniffiFfiConverterString.check_lower(root)
+
+    _UniffiFfiConverterString.check_lower(state_dir)
+    _uniffi_lowered_args = (
+        _UniffiFfiConverterString.lower(root),
+        _UniffiFfiConverterString.lower(state_dir),
+    )
+    _uniffi_lift_return = _UniffiFfiConverterSequenceTypeTrashedFile.lift
+    _uniffi_error_converter = _UniffiFfiConverterTypePeerSyncError
+    _uniffi_ffi_result = _uniffi_rust_call_with_error(
+        _uniffi_error_converter,
+        _UniffiLib.uniffi_sync_engine_fn_func_replaced_files,
+        *_uniffi_lowered_args,
+    )
+    return _uniffi_lift_return(_uniffi_ffi_result)
 def restore_deleted(root: str,state_dir: str,id: str) -> str:
     """
     Restore a recently deleted file; returns where it went.
@@ -7730,6 +8062,29 @@ def restore_deleted(root: str,state_dir: str,id: str) -> str:
     _uniffi_ffi_result = _uniffi_rust_call_with_error(
         _uniffi_error_converter,
         _UniffiLib.uniffi_sync_engine_fn_func_restore_deleted,
+        *_uniffi_lowered_args,
+    )
+    return _uniffi_lift_return(_uniffi_ffi_result)
+def restore_version(root: str,state_dir: str,id: str) -> str:
+    """
+    Bring back an earlier version; the current one is kept in its place.
+"""
+    
+    _UniffiFfiConverterString.check_lower(root)
+
+    _UniffiFfiConverterString.check_lower(state_dir)
+
+    _UniffiFfiConverterString.check_lower(id)
+    _uniffi_lowered_args = (
+        _UniffiFfiConverterString.lower(root),
+        _UniffiFfiConverterString.lower(state_dir),
+        _UniffiFfiConverterString.lower(id),
+    )
+    _uniffi_lift_return = _UniffiFfiConverterString.lift
+    _uniffi_error_converter = _UniffiFfiConverterTypePeerSyncError
+    _uniffi_ffi_result = _uniffi_rust_call_with_error(
+        _uniffi_error_converter,
+        _UniffiLib.uniffi_sync_engine_fn_func_restore_version,
         *_uniffi_lowered_args,
     )
     return _uniffi_lift_return(_uniffi_ffi_result)
@@ -7765,6 +8120,32 @@ def save_peer_credentials(state_dir: str,host: str,port: int,device_id: str,toke
     _uniffi_ffi_result = _uniffi_rust_call_with_error(
         _uniffi_error_converter,
         _UniffiLib.uniffi_sync_engine_fn_func_save_peer_credentials,
+        *_uniffi_lowered_args,
+    )
+    return _uniffi_lift_return(_uniffi_ffi_result)
+def settle_versions(root: str,state_dir: str,copy: str,keep: KeepVersion) -> str:
+    """
+    Settle a file with two versions; `copy` is the copy's path.
+"""
+    
+    _UniffiFfiConverterString.check_lower(root)
+
+    _UniffiFfiConverterString.check_lower(state_dir)
+
+    _UniffiFfiConverterString.check_lower(copy)
+
+    _UniffiFfiConverterTypeKeepVersion.check_lower(keep)
+    _uniffi_lowered_args = (
+        _UniffiFfiConverterString.lower(root),
+        _UniffiFfiConverterString.lower(state_dir),
+        _UniffiFfiConverterString.lower(copy),
+        _UniffiFfiConverterTypeKeepVersion.lower(keep),
+    )
+    _uniffi_lift_return = _UniffiFfiConverterString.lift
+    _uniffi_error_converter = _UniffiFfiConverterTypePeerSyncError
+    _uniffi_ffi_result = _uniffi_rust_call_with_error(
+        _uniffi_error_converter,
+        _UniffiLib.uniffi_sync_engine_fn_func_settle_versions,
         *_uniffi_lowered_args,
     )
     return _uniffi_lift_return(_uniffi_ffi_result)
@@ -7989,6 +8370,7 @@ __all__ = [
     "DeviceKind",
     "Decision",
     "SyncMode",
+    "KeepVersion",
     "PeerSyncError",
     "SyncError",
     "UsbPhone",
@@ -8013,6 +8395,8 @@ __all__ = [
     "Manifest",
     "NameCollision",
     "OverviewFile",
+    "VersionFile",
+    "TwoVersions",
     "Overview",
     "PairingResult",
     "PeerActionResult",
@@ -8041,6 +8425,7 @@ __all__ = [
     "is_device_reachable",
     "is_usb_connected",
     "load_peer_credentials",
+    "note_auto_sync",
     "pair_device",
     "pair_with_peer",
     "pairing_fingerprint",
@@ -8048,8 +8433,11 @@ __all__ = [
     "recently_deleted",
     "remove_duplicate_files",
     "render_pairing_qr",
+    "replaced_files",
     "restore_deleted",
+    "restore_version",
     "save_peer_credentials",
+    "settle_versions",
     "start_device_server",
     "start_discovery_responder",
     "start_peer_server",

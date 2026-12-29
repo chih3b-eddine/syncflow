@@ -2,6 +2,7 @@
 
 uniffi::setup_scaffolding!("syncflow");
 
+mod auto;
 pub mod conflicts;
 pub mod control;
 pub mod duplicates;
@@ -34,6 +35,7 @@ pub mod usb_host;
 
 pub(crate) mod util;
 
+pub use auto::note_auto_sync;
 pub use conflicts::{list_conflicts, parse_conflict_name, resolve_conflict, Conflict};
 pub use control::{CancellationToken, SyncProgress};
 pub use duplicates::{find_exact_duplicates, find_name_collisions, DuplicateGroup, NameCollision};
@@ -46,8 +48,9 @@ pub use folder::{
 pub use folder_net::{list_partners, pair_partner, unpair, Identity, Partner, RemoteFolder};
 pub use hash::{hash_bytes, hash_file, HASH_ALGORITHM};
 pub use home::{
-    add_drive, list_drives, list_trash, overview, remove_drive, remove_duplicates, restore_trashed,
-    DeviceKind, DeviceSummary, Drive, Overview, OverviewFile, TrashedFile,
+    add_drive, list_drives, list_replaced, list_trash, overview, remove_drive, remove_duplicates,
+    resolve_two_versions, restore_replaced, restore_trashed, DeviceKind, DeviceSummary, Drive,
+    KeepVersion, Overview, OverviewFile, TrashedFile, TwoVersions, VersionFile,
 };
 pub use lease::{
     acquire_lease, DestinationLease, DEFAULT_LEASE_TTL, LEASE_FILE_NAME, LEASE_HEARTBEAT_FILE_NAME,

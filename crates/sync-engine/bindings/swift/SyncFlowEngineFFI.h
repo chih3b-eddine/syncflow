@@ -634,7 +634,7 @@ RustBuffer uniffi_sync_engine_fn_func_device_tls_files(RustBuffer state_dir, Rus
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_FOLDER_OVERVIEW
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_FOLDER_OVERVIEW
-RustBuffer uniffi_sync_engine_fn_func_folder_overview(RustBuffer root, RustBuffer state_dir, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_sync_engine_fn_func_folder_overview(RustBuffer root, RustBuffer state_dir, RustBuffer exclusions, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_FORGET_DEVICE
@@ -656,6 +656,11 @@ int8_t uniffi_sync_engine_fn_func_is_device_reachable(RustBuffer state_dir, Rust
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_IS_USB_CONNECTED
 int8_t uniffi_sync_engine_fn_func_is_usb_connected(RustCallStatus *_Nonnull out_status
     
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_NOTE_AUTO_SYNC
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_NOTE_AUTO_SYNC
+void uniffi_sync_engine_fn_func_note_auto_sync(RustBuffer state_dir, RustBuffer device_id, RustBuffer change_id, int8_t finished, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_PAIR_DEVICE
@@ -683,9 +688,24 @@ RustBuffer uniffi_sync_engine_fn_func_recently_deleted(RustBuffer root, RustBuff
 uint64_t uniffi_sync_engine_fn_func_remove_duplicate_files(RustBuffer root, RustBuffer state_dir, RustBuffer paths, RustBuffer also_on, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_REPLACED_FILES
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_REPLACED_FILES
+RustBuffer uniffi_sync_engine_fn_func_replaced_files(RustBuffer root, RustBuffer state_dir, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_RESTORE_DELETED
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_RESTORE_DELETED
 RustBuffer uniffi_sync_engine_fn_func_restore_deleted(RustBuffer root, RustBuffer state_dir, RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_RESTORE_VERSION
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_RESTORE_VERSION
+RustBuffer uniffi_sync_engine_fn_func_restore_version(RustBuffer root, RustBuffer state_dir, RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_SETTLE_VERSIONS
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_SETTLE_VERSIONS
+RustBuffer uniffi_sync_engine_fn_func_settle_versions(RustBuffer root, RustBuffer state_dir, RustBuffer copy, RustBuffer keep, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_START_DEVICE_SERVER
@@ -1070,6 +1090,12 @@ uint16_t uniffi_sync_engine_checksum_func_is_usb_connected(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_NOTE_AUTO_SYNC
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_NOTE_AUTO_SYNC
+uint16_t uniffi_sync_engine_checksum_func_note_auto_sync(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_PAIR_DEVICE
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_PAIR_DEVICE
 uint16_t uniffi_sync_engine_checksum_func_pair_device(void
@@ -1100,9 +1126,27 @@ uint16_t uniffi_sync_engine_checksum_func_remove_duplicate_files(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_REPLACED_FILES
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_REPLACED_FILES
+uint16_t uniffi_sync_engine_checksum_func_replaced_files(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_RESTORE_DELETED
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_RESTORE_DELETED
 uint16_t uniffi_sync_engine_checksum_func_restore_deleted(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_RESTORE_VERSION
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_RESTORE_VERSION
+uint16_t uniffi_sync_engine_checksum_func_restore_version(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_SETTLE_VERSIONS
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_SETTLE_VERSIONS
+uint16_t uniffi_sync_engine_checksum_func_settle_versions(void
     
 );
 #endif

@@ -111,6 +111,24 @@ impl fmt::Display for PeerError {
     }
 }
 
+impl PeerError {
+    /// The message alone, to show to a person.
+    pub fn detail(&self) -> String {
+        match self {
+            PeerError::Io(err) => err.to_string(),
+            PeerError::Json(err) => err.to_string(),
+            PeerError::Integrity(message)
+            | PeerError::InvalidInput(message)
+            | PeerError::Authentication(message)
+            | PeerError::Pairing(message)
+            | PeerError::Protocol(message)
+            | PeerError::Tls(message)
+            | PeerError::Cancelled(message)
+            | PeerError::LeaseHeld(message) => message.clone(),
+        }
+    }
+}
+
 impl std::error::Error for PeerError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {

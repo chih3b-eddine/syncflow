@@ -52,6 +52,18 @@ struct Preferences {
         nonmutating set { defaults.set(newValue, forKey: "usbPhones") }
     }
 
+    /// Sync soon after files change, without being asked.
+    var autoSync: Bool {
+        get { defaults.bool(forKey: "autoSync") }
+        nonmutating set { defaults.set(newValue, forKey: "autoSync") }
+    }
+
+    /// Ids of devices whose sync was paused; they wait for "Resume".
+    var paused: Set<String> {
+        get { Set(defaults.stringArray(forKey: "paused") ?? []) }
+        nonmutating set { defaults.set(newValue.sorted(), forKey: "paused") }
+    }
+
     var dailyDriveSync: Bool {
         get { defaults.bool(forKey: "dailyDriveSync") }
         nonmutating set { defaults.set(newValue, forKey: "dailyDriveSync") }

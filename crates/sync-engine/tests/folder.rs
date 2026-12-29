@@ -4,10 +4,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use sync_engine::{
-    add_drive, device_fingerprint, device_identity, link_status, list_partners, list_trash,
-    load_base, overview, pair_partner, remove_drive, remove_duplicates, restore_trashed,
-    sync_folders, unpair, CancellationToken, Decision, Folder, FolderSyncOptions, FolderSyncReport,
-    Identity, LocalFolder, PeerClientConfig, PeerServer, PeerServerConfig, PeerTlsConfig,
+    add_drive, device_fingerprint, device_identity, link_status, list_partners, list_replaced,
+    list_trash, load_base, note_auto_sync, overview, pair_partner, remove_drive, remove_duplicates,
+    resolve_two_versions, restore_replaced, restore_trashed, sync_folders, unpair,
+    CancellationToken, Decision, Folder, FolderSyncOptions, FolderSyncReport, Identity,
+    KeepVersion, LocalFolder, PeerClientConfig, PeerServer, PeerServerConfig, PeerTlsConfig,
     RemoteFolder, Side, Transfer,
 };
 
@@ -339,7 +340,7 @@ fn overview_duplicates_and_trash() {
     drop(ssd);
     sync(&a, &b);
 
-    let seen = overview(&a.root, &a.state).unwrap();
+    let seen = overview(&a.root, &a.state, &[]).unwrap();
     assert_eq!((seen.files.len(), seen.folders), (2, 2));
     assert_eq!(seen.devices.len(), 1);
     assert_eq!(seen.devices[0].shared_files, 2);
@@ -380,7 +381,7 @@ fn overview_duplicates_and_trash() {
     assert_eq!(a.read("copies/report.pdf"), "same bytes");
 
     remove_drive(&a.state, &added.id).unwrap();
-    assert!(overview(&a.root, &a.state).unwrap().devices.is_empty());
+    assert!(overview(&a.root, &a.state, &[]).unwrap().devices.is_empty());
 }
 
 #[test]
@@ -682,4 +683,136 @@ fn a_sync_removes_copies_kept_for_over_a_month() {
         .unwrap()
         .collect();
     assert_eq!(versions.len(), 1);
+}
+
+/// `a` with a drive it has synced once.
+fn with_drive(a: &Device) -> (tempfile::TempDir, String) {
+    let drive = tempfile::tempdir().unwrap();
+    let id = add_drive(&a.state, "SSD", drive.path()).unwrap().id;
+    sync_drive(a, drive.path());
+    (drive, id)
+}
+
+fn sync_drive(a: &Device, drive: &Path) -> FolderSyncReport {
+    let mut ssd = LocalFolder::drive(drive).unwrap();
+    sync_folders(&mut a.folder(), &mut ssd, &FolderSyncOptions::default()).unwrap()
+}
+
+#[test]
+fn a_sync_is_due_after_a_change_and_only_once() {
+    let a = Device::new();
+    a.write("notes.txt", "one");
+    let unsynced = tempfile::tempdir().unwrap();
+    add_drive(&a.state, "New", unsynced.path()).unwrap();
+    let (drive, id) = with_drive(&a);
+    let ignore = ["*.tmp".to_string()];
+    let device = |which: &str| {
+        let seen = overview(&a.root, &a.state, &ignore).unwrap();
+        seen.devices.into_iter().find(|d| d.name == which).unwrap()
+    };
+
+    // The first sync is never automatic, and ignored files do not count.
+    assert!(!device("New").sync_due);
+    assert!(!device("SSD").sync_due);
+    a.write("draft.tmp", "x");
+    assert_eq!((device("SSD").waiting, device("SSD").sync_due), (0, false));
+
+    a.write("notes.txt", "two");
+    let changed = device("SSD");
+    assert_eq!((changed.waiting, changed.sync_due), (1, true));
+    // Tried and failed: not again at once.
+    note_auto_sync(&a.state, &id, &changed.change_id, false).unwrap();
+    assert!(!device("SSD").sync_due);
+    // Finished, but this file could not be copied: not again until it changes.
+    note_auto_sync(&a.state, &id, &changed.change_id, true).unwrap();
+    assert!(!device("SSD").sync_due);
+    a.write("notes.txt", "three");
+    assert!(device("SSD").sync_due);
+
+    sync_drive(&a, drive.path());
+    assert!(!device("SSD").sync_due);
+    // A deletion is worth one sync, which asks about it.
+    fs::remove_file(a.root.join("notes.txt")).unwrap();
+    let deleted = device("SSD");
+    assert!(deleted.sync_due);
+    note_auto_sync(&a.state, &id, &deleted.change_id, true).unwrap();
+    assert!(!device("SSD").sync_due);
+}
+
+#[test]
+fn a_replaced_version_comes_back_and_spreads() {
+    let (a, b) = (Device::new(), Device::new());
+    a.write("docs/notes.txt", "one");
+    sync(&a, &b);
+    a.write("docs/notes.txt", "two!");
+    sync(&a, &b);
+
+    let kept = list_replaced(&b.root, &b.state).unwrap();
+    assert_eq!(kept.len(), 1);
+    assert_eq!((kept[0].path.as_str(), kept[0].size), ("docs/notes.txt", 3));
+    assert!(kept[0].since > 1_700_000_000.0);
+    // Not while a sync uses the folder.
+    let mut busy = b.folder();
+    busy.open("other").unwrap();
+    assert!(restore_replaced(&b.root, &b.state, &kept[0].id).is_err());
+    drop(busy);
+    assert_eq!(
+        restore_replaced(&b.root, &b.state, &kept[0].id).unwrap(),
+        "docs/notes.txt"
+    );
+    assert_eq!(b.read("docs/notes.txt"), "one");
+    // The version it replaced can be brought back too.
+    let kept = list_replaced(&b.root, &b.state).unwrap();
+    assert_eq!((kept.len(), kept[0].size), (1, 4));
+
+    let report = sync(&b, &a);
+    assert_eq!(report.sent, ["docs/notes.txt"]);
+    assert!(report.conflicts.is_empty());
+    assert_eq!(a.read("docs/notes.txt"), "one");
+    assert!(restore_replaced(&b.root, &b.state, "../x").is_err());
+    assert!(restore_replaced(&b.root, &b.state, "20200101T000000.000Z/no.txt").is_err());
+}
+
+/// A drive and a device that both changed `notes.txt`; returns the copy's path.
+fn in_conflict(a: &Device) -> (tempfile::TempDir, String) {
+    a.write("notes.txt", "one");
+    let (drive, _) = with_drive(a);
+    fs::write(drive.path().join("notes.txt"), "from the drive").unwrap();
+    a.write("notes.txt", "from here");
+    sync_drive(a, drive.path());
+    let seen = overview(&a.root, &a.state, &[]).unwrap();
+    assert_eq!(seen.conflicts.len(), 1);
+    assert_eq!(seen.conflicts[0].file.path, "notes.txt");
+    (drive, seen.conflicts[0].copy.path.clone())
+}
+
+#[test]
+fn settling_two_versions_spreads_without_asking() {
+    for keep in [KeepVersion::File, KeepVersion::Copy, KeepVersion::Both] {
+        let a = Device::new();
+        let (drive, copy) = in_conflict(&a);
+        let (file, other) = (a.read("notes.txt"), a.read(&copy));
+        let kept = resolve_two_versions(&a.root, &a.state, &copy, keep).unwrap();
+
+        let report = sync_drive(&a, drive.path());
+        assert!(report.complete(), "{keep:?}: {report:?}");
+        assert_eq!(contents(&a.root), contents(drive.path()));
+        assert!(!a.exists(&copy));
+        let seen = overview(&a.root, &a.state, &[]).unwrap();
+        assert!(seen.conflicts.is_empty());
+        match keep {
+            KeepVersion::File => assert_eq!(a.read("notes.txt"), file),
+            KeepVersion::Copy => assert_eq!(a.read("notes.txt"), other),
+            KeepVersion::Both => {
+                assert_eq!(kept, "notes 2.txt");
+                assert_eq!(a.read("notes.txt"), file);
+                assert_eq!(a.read("notes 2.txt"), other);
+            }
+        }
+        // Whatever was dropped can still be found.
+        let dropped = list_trash(&a.root, &a.state).unwrap().len()
+            + list_replaced(&a.root, &a.state).unwrap().len();
+        assert!(keep == KeepVersion::Both || dropped > 0);
+        assert!(resolve_two_versions(&a.root, &a.state, &copy, keep).is_err());
+    }
 }

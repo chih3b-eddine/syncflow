@@ -108,12 +108,12 @@ fun conflictMessage(conflicts: List<ConflictCopy>, here: String, there: String):
     val name = first.path.substringAfterLast('/')
     if (conflicts.size > 1) {
         return "${conflicts.size} files changed on both sides, such as $name. Both versions were " +
-            "kept: the older one has \"syncflow-conflict\" in its name."
+            "kept; choose one under Devices."
     }
     val mine = first.keptFrom == Side.THIS_DEVICE
     val (kept, renamed) = if (mine) here to there else there to here
     return "$name changed on both sides. It is now the version from $kept; the one from " +
-        "$renamed is ${first.copy.substringAfterLast('/')}."
+        "$renamed is kept too; choose one under Devices."
 }
 
 // Duplicates

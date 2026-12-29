@@ -131,11 +131,11 @@ func conflictMessage(_ conflicts: [ConflictCopy], here: String, there: String) -
     let name = fileName(first.path)
     if conflicts.count > 1 {
         return "\(conflicts.count) files changed on both sides, such as \(name). Both versions "
-            + "were kept: the older one has “syncflow-conflict” in its name."
+            + "were kept; choose one under Devices."
     }
     let mine = first.keptFrom == .thisDevice
     return "\(name) changed on both sides. It is now the version from \(mine ? here : there); "
-        + "the one from \(mine ? there : here) is \(fileName(first.copy))."
+        + "the one from \(mine ? there : here) is kept too; choose one under Devices."
 }
 
 // MARK: Duplicates
