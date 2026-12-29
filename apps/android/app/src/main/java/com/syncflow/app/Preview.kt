@@ -2,14 +2,18 @@ package com.syncflow.app
 
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
+import android.graphics.SurfaceTexture
 import android.graphics.pdf.PdfRenderer
 import android.media.MediaPlayer
 import android.os.ParcelFileDescriptor
+import android.view.Surface
+import android.view.TextureView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.*
@@ -23,6 +27,7 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.syncflow.engine.FileKind
@@ -32,7 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-/** A picture, a song player, PDF pages, or a placeholder for anything else. */
+/** A picture, a song or video player, PDF pages, or a placeholder for anything else. */
 @Composable
 fun Preview(file: File) {
     if (!file.isFile) {
@@ -42,7 +47,7 @@ fun Preview(file: File) {
     val kind = remember(file) { kindOf(file.name) }
     when {
         file.extension.lowercase() == "pdf" -> PdfPreview(file)
-        kind == FileKind.MUSIC -> SongPreview(file)
+        kind == FileKind.MUSIC || kind == FileKind.VIDEOS -> MediaPreview(file, kind == FileKind.VIDEOS)
         kind == FileKind.PHOTOS -> ImagePreview(file)
         else -> NoPreview(file)
     }
@@ -101,7 +106,7 @@ private fun ImagePreview(file: File) {
 private fun time(millis: Int) = "%d:%02d".format(millis / 60_000, millis / 1000 % 60)
 
 @Composable
-private fun SongPreview(file: File) {
+private fun MediaPreview(file: File, video: Boolean) {
     val player = remember(file) {
         val created = MediaPlayer()
         runCatching {
@@ -109,7 +114,7 @@ private fun SongPreview(file: File) {
             created.prepare()
         }.map { created }.onFailure { created.release() }.getOrNull()
     }
-    if (player == null) return NoPreview(file)
+    if (player == null || (video && player.videoHeight == 0)) return NoPreview(file)
 
     var playing by remember { mutableStateOf(false) }
     var position by remember { mutableIntStateOf(0) }
@@ -135,30 +140,83 @@ private fun SongPreview(file: File) {
         }
     }
 
-    Box(
-        Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(26.dp)).background(ButtonBrush),
-        Alignment.Center,
-    ) { Symbol(Glyphs.music, size = 76.dp, color = Color.White) }
-    val length = player.duration.coerceAtLeast(1)
-    Slider(
-        value = position.coerceIn(0, length).toFloat(),
-        onValueChange = {
-            position = it.toInt()
-            player.seekTo(position)
-        },
-        valueRange = 0f..length.toFloat(),
-        colors = SliderDefaults.colors(
-            thumbColor = LocalPalette.current.accent,
-            activeTrackColor = LocalPalette.current.accent,
-        ),
-    )
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Note(time(position))
-        Note(time(length))
+    if (video) {
+        Picture(player)
+    } else {
+        Box(
+            Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(26.dp)).background(ButtonBrush),
+            Alignment.Center,
+        ) { Symbol(Glyphs.music, size = 76.dp, color = Color.White) }
     }
-    PillButton(if (playing) "Pause" else "Play", Modifier.fillMaxWidth()) {
-        if (playing) player.pause() else player.start()
-        playing = !playing
+    val length = player.duration.coerceAtLeast(1)
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        // As high as the slider, so level with it.
+        Box(
+            Modifier.size(48.dp).bounce {
+                if (playing) player.pause() else player.start()
+                playing = !playing
+            },
+            Alignment.Center,
+        ) {
+            Icon(
+                if (playing) Glyphs.pause else Glyphs.play,
+                if (playing) "Pause" else "Play",
+                Modifier.size(28.dp),
+                tint = LocalPalette.current.text,
+            )
+        }
+        Column(Modifier.weight(1f)) {
+            Slider(
+                value = position.coerceIn(0, length).toFloat(),
+                onValueChange = {
+                    position = it.toInt()
+                    player.seekTo(position)
+                },
+                valueRange = 0f..length.toFloat(),
+                colors = SliderDefaults.colors(
+                    thumbColor = LocalPalette.current.accent,
+                    activeTrackColor = LocalPalette.current.accent,
+                ),
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Note(time(position))
+                Note(time(length))
+            }
+        }
+    }
+}
+
+/** What a video [player] shows, in its own shape. */
+@Composable
+private fun Picture(player: MediaPlayer) {
+    val ratio = player.videoWidth.toFloat() / player.videoHeight
+    Box(Modifier.fillMaxWidth().heightIn(max = 380.dp), Alignment.Center) {
+        AndroidView(
+            factory = { context ->
+                TextureView(context).apply {
+                    surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                        override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
+                            // The player may already be released while the sheet slides away.
+                            runCatching {
+                                player.setSurface(Surface(texture))
+                                // Shows the first frame before playing.
+                                if (!player.isPlaying) player.seekTo(player.currentPosition)
+                            }
+                        }
+
+                        override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, w: Int, h: Int) = Unit
+
+                        override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
+
+                        override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+                            runCatching { player.setSurface(null) }
+                            return true
+                        }
+                    }
+                }
+            },
+            modifier = Modifier.aspectRatio(ratio).clip(RoundedCornerShape(22.dp)),
+        )
     }
 }
 

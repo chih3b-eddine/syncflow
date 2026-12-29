@@ -27,7 +27,13 @@ enum class Screen(val title: String) {
 }
 
 /** A mounted removable volume. */
-data class Volume(val name: String, val path: String)
+data class Volume(val name: String, val path: String) {
+    /**
+     * Android gives access to USB drives when an app starts, so not yet to one that was just
+     * allowed to use files.
+     */
+    fun readable() = File(path).listFiles() != null
+}
 
 sealed interface Sheet {
     data object Add : Sheet
@@ -54,6 +60,12 @@ sealed interface Sheet {
     data object Conflicts : Sheet
 
     data class Failed(val files: List<FailedFile>) : Sheet
+
+    /** How a sync the user started went. */
+    data class Finished(val name: String, val text: String, val failed: Boolean, val conflicts: Boolean) : Sheet
+
+    /** Asks before the settings go back to their defaults. */
+    data object Reset : Sheet
 
     /** A file being previewed; from Duplicates it can also be marked for [removing]. */
     data class Preview(val path: String, val removing: Boolean = false, val toggle: (() -> Unit)? = null) : Sheet
@@ -103,6 +115,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Those of [connected] that are reached through the cable. */
     var onUsb by mutableStateOf(setOf<String>())
         private set
+
+    /** A drive is plugged in, but Android lets this app in only after a restart. */
+    var driveLocked by mutableStateOf(false)
+        private set
     var running by mutableStateOf<RunState?>(null)
         private set
     var update by mutableStateOf<Update?>(null)
@@ -140,7 +156,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch { SyncRunner.state.collect { running = it } }
-        viewModelScope.launch { SyncRunner.outcome.collect { it?.let(::finished) } }
+        viewModelScope.launch {
+            SyncRunner.outcome.collect {
+                // Told once, not again by the next window.
+                it?.let(::finished)
+                SyncRunner.outcome.compareAndSet(it, null)
+            }
+        }
         // Keeps cards and tags current, including syncs started elsewhere.
         viewModelScope.launch {
             while (isActive) {
@@ -185,10 +207,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun watchCable() {
         watching?.cancel()
         watching = viewModelScope.launch {
-            var before = false
+            var before: Pair<Boolean, Set<String>>? = null
             while (true) {
-                withContext(Dispatchers.IO) { runCatching { cable.check() } }
-                val now = isUsbConnected()
+                val drives = withContext(Dispatchers.IO) {
+                    runCatching { cable.check() }
+                    volumes()
+                }
+                val locked = withContext(Dispatchers.IO) { drives.filterNot { it.readable() } }
+                driveLocked = locked.isNotEmpty()
+                val now = isUsbConnected() to (drives - locked.toSet()).map { it.path }.toSet()
                 if (now != before) refresh()
                 before = now
                 delay(2_000)
@@ -272,19 +299,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var probing = false
 
     private fun checkConnections(devices: List<DeviceSummary>) {
-        if (probing) return
-        probing = true
+        val (drives, others) = devices.partition { it.kind == DeviceKind.DRIVE }
+        val driveIds = drives.map { it.id }.toSet()
         viewModelScope.launch {
+            // At once: devices that do not answer take seconds.
+            val plugged = withContext(Dispatchers.IO) { drives.filter { File(it.folder).isDirectory } }
+            connected = connected - driveIds + plugged.map { it.id }
+            if (probing) return@launch
+            probing = true
             val online = withContext(Dispatchers.IO) {
-                devices.filter {
-                    if (it.kind == DeviceKind.DRIVE) {
-                        File(it.folder).isDirectory
-                    } else {
-                        isDeviceReachable(stateDir, it.id, connectionTo("", 0, deviceName))
-                    }
-                }.map { it.id }.toSet()
-            }
-            connected = online
+                others.filter { isDeviceReachable(stateDir, it.id, connectionTo("", 0, deviceName)) }
+            }.map { it.id }.toSet()
+            connected = connected.intersect(driveIds) + online
             onUsb = online.filter { isDeviceOnUsb(it) }.toSet()
             probing = false
         }
@@ -325,32 +351,41 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun finished(outcome: Outcome) {
         val report = outcome.report
-        message = when {
+        val pending = report?.pendingDeletions.orEmpty()
+        val failed = report?.failed.orEmpty()
+        when {
             // An automatic sync tries again by itself.
-            report == null -> if (outcome.auto) message else outcome.error.orEmpty()
+            report == null -> if (!outcome.auto) tell(outcome, outcome.error.orEmpty(), failed = true)
 
-            report.failed.isNotEmpty() ->
-                "${count(report.failed.size, "file")} could not be synced: ${report.failed.first().error}"
-
-            report.conflicts.isNotEmpty() ->
-                conflictMessage(report.conflictCopies, "this phone", outcome.name)
-
-            report.cancelled -> if (outcome.deviceId in paused) "Paused." else "Sync stopped."
-
-            outcome.auto && report.pendingDeletions.isNotEmpty() ->
-                "${count(report.pendingDeletions.size, "deletion")} to review: press Sync on ${outcome.name}."
-
-            else -> ""
-        }
-        // Nothing opens over what the user is doing unless they asked for this sync.
-        if (report != null && !outcome.auto) {
-            if (report.pendingDeletions.isNotEmpty()) {
+            // Nothing opens over what the user is doing unless they asked for this sync.
+            pending.isNotEmpty() -> if (outcome.auto) {
+                message = "${count(pending.size, "deletion")} to review: press Sync on ${outcome.name}."
+            } else {
                 open(Sheet.Approve(outcome))
-            } else if (report.failed.size > 1) {
-                open(Sheet.Failed(report.failed))
             }
+
+            failed.isNotEmpty() -> if (outcome.auto) {
+                message = "${count(failed.size, "file")} could not be synced: ${failed.first().error}"
+            } else {
+                open(Sheet.Failed(failed))
+            }
+
+            // A paused device says so on its card.
+            report.cancelled -> if (outcome.deviceId !in paused) message = "Sync stopped."
+
+            outcome.asked -> tell(outcome, syncSummary(report, "this phone", outcome.name), failed = false)
         }
         refresh()
+    }
+
+    /** In a popup, unless another one is open or nobody asked. */
+    private fun tell(outcome: Outcome, text: String, failed: Boolean) {
+        if (outcome.asked && sheet == null) {
+            val conflicts = !outcome.report?.conflicts.isNullOrEmpty()
+            open(Sheet.Finished(outcome.name, text, failed, conflicts))
+        } else if (failed) {
+            message = text
+        }
     }
 
     fun confirmDeletions(outcome: Outcome, decisions: Map<String, Decision>) {
@@ -595,6 +630,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun updateIgnored(text: String) {
         ignored = text
         preferences.ignored = text
+    }
+
+    /** The folder, the devices and all files stay as they are. */
+    fun resetSettings() {
+        close()
+        preferences.reset()
+        chooseTheme(preferences.theme)
+        updateVibrate(preferences.vibrate)
+        updateStayReachable(preferences.stayReachable)
+        updateWifiOnly(preferences.wifiOnly)
+        updateAutoSync(preferences.autoSync)
+        updateDaily(preferences.dailyDriveSync)
+        updateCheckUpdates(preferences.checkUpdates)
+        updateIgnored(preferences.ignored)
+        if (!reachable) updateReachable(preferences.reachable)
+        rename(preferences.deviceName)
+        if (copies?.limit != null) applyLimit(null)
     }
 
     /** The daily check says nothing; "check now" answers in a popup. */

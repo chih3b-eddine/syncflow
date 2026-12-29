@@ -36,6 +36,8 @@ object Glyphs {
             "M6 4h12a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z M7.5 10a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0 M4 18l5-5 4 4 3-3 4 4",
         )
     val music = line("M9 18V5l11-2v13 M3 18a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M14 16a3 3 0 1 0 6 0a3 3 0 1 0-6 0")
+    val play = line("M8 5l11 7-11 7z", 2.2f)
+    val pause = line("M8 5v14M16 5v14", 3.4f)
     val filter = line("M4 5h16l-6 8v6l-4-2v-4z")
     val sort = line("M8 4v16M4 16l4 4 4-4M16 20V4M12 8l4-4 4 4")
 

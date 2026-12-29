@@ -65,4 +65,10 @@ class Preferences(context: Context) {
     var ignored: String
         get() = prefs.getString("exclusions", "") ?: ""
         set(value) = prefs.edit().putString("exclusions", value).apply()
+
+    /** Back to the defaults, except what is not a choice on the Settings screen. */
+    fun reset() {
+        val kept = setOf("syncFolder", "paused", "lastUpdateCheck")
+        prefs.edit().apply { (prefs.all.keys - kept).forEach { remove(it) } }.apply()
+    }
 }

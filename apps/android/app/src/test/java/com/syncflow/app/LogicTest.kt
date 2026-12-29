@@ -1,6 +1,7 @@
 package com.syncflow.app
 
 import com.syncflow.engine.ConflictCopy
+import com.syncflow.engine.FolderSyncReport
 import com.syncflow.engine.PeerSyncException
 import com.syncflow.engine.Side
 import org.junit.Assert.assertEquals
@@ -18,6 +19,19 @@ class LogicTest {
             conflictMessage(listOf(copy), "this phone", "Mac"),
         )
         assertTrue(conflictMessage(listOf(copy, copy), "this phone", "Mac").startsWith("2 files"))
+    }
+
+    @Test
+    fun aFinishedSyncSaysWhatItDid() {
+        val nothing = FolderSyncReport(
+            emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
+            0uL, false,
+        )
+        assertEquals("Nothing had changed.", syncSummary(nothing, "this phone", "SSD"))
+        assertEquals(
+            "2 files copied to SSD.\n1 file copied to this phone.",
+            syncSummary(nothing.copy(sent = listOf("a", "b"), received = listOf("c")), "this phone", "SSD"),
+        )
     }
 
     @Test
