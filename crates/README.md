@@ -7,7 +7,8 @@ Modules in `sync-engine/src/`:
 
 | Module | Does |
 |---|---|
-| `folder`, `folder_net`, `home` | One folder per device: sync, pairing, overview, duplicates, trash |
+| `folder`, `folder_net`, `home` | One folder per device: sync, pairing, overview, duplicates, trash, versions, conflicts |
+| `auto` | When a device should be synced without being asked |
 | `plan`, `sync` | Backup, mirror and two-way between two folders |
 | `network`, `tls` | Peer protocol, discovery, encryption |
 | `usb`, `usb_host` | USB cable |

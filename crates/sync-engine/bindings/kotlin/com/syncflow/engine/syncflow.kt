@@ -817,18 +817,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sync_engine_checksum_func_sync_folder_with_drive(
     ): Int
-    external fun uniffi_sync_engine_checksum_method_discoveryresponderhandle_port(
-    ): Int
-    external fun uniffi_sync_engine_checksum_method_discoveryresponderhandle_stop(
-    ): Int
-    external fun uniffi_sync_engine_checksum_method_peerserverhandle_is_syncing(
-    ): Int
-    external fun uniffi_sync_engine_checksum_method_peerserverhandle_port(
-    ): Int
-    external fun uniffi_sync_engine_checksum_method_peerserverhandle_set_pairing_code(
-    ): Int
-    external fun uniffi_sync_engine_checksum_method_peerserverhandle_stop(
-    ): Int
     external fun uniffi_sync_engine_checksum_method_synccancelhandle_cancel(
     ): Int
     external fun uniffi_sync_engine_checksum_method_synccancelhandle_is_cancelled(
@@ -838,6 +826,32 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sync_engine_checksum_method_synccancelhandle_pause(
     ): Int
     external fun uniffi_sync_engine_checksum_method_synccancelhandle_resume(
+    ): Int
+    external fun uniffi_sync_engine_checksum_method_syncengine_find_exact_duplicates(
+    ): Int
+    external fun uniffi_sync_engine_checksum_method_syncengine_find_name_collisions(
+    ): Int
+    external fun uniffi_sync_engine_checksum_method_syncengine_hash_file(
+    ): Int
+    external fun uniffi_sync_engine_checksum_method_syncengine_init_library(
+    ): Int
+    external fun uniffi_sync_engine_checksum_method_syncengine_library_status(
+    ): Int
+    external fun uniffi_sync_engine_checksum_method_syncengine_parse_sync_mode(
+    ): Int
+    external fun uniffi_sync_engine_checksum_method_syncengine_plan_directories(
+    ): Int
+    external fun uniffi_sync_engine_checksum_method_syncengine_recognize_library(
+    ): Int
+    external fun uniffi_sync_engine_checksum_method_syncengine_recover_destination(
+    ): Int
+    external fun uniffi_sync_engine_checksum_method_syncengine_scan_directory(
+    ): Int
+    external fun uniffi_sync_engine_checksum_method_syncengine_sync_directories(
+    ): Int
+    external fun uniffi_sync_engine_checksum_method_syncengine_sync_directories_with_progress(
+    ): Int
+    external fun uniffi_sync_engine_checksum_method_syncengine_sync_selection(
     ): Int
     external fun uniffi_sync_engine_checksum_method_syncengine_cancel_queue_job(
     ): Int
@@ -851,17 +865,7 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sync_engine_checksum_method_syncengine_enqueue_sync(
     ): Int
-    external fun uniffi_sync_engine_checksum_method_syncengine_find_exact_duplicates(
-    ): Int
-    external fun uniffi_sync_engine_checksum_method_syncengine_find_name_collisions(
-    ): Int
     external fun uniffi_sync_engine_checksum_method_syncengine_get_relationship(
-    ): Int
-    external fun uniffi_sync_engine_checksum_method_syncengine_hash_file(
-    ): Int
-    external fun uniffi_sync_engine_checksum_method_syncengine_init_library(
-    ): Int
-    external fun uniffi_sync_engine_checksum_method_syncengine_library_status(
     ): Int
     external fun uniffi_sync_engine_checksum_method_syncengine_list_conflicts(
     ): Int
@@ -871,17 +875,9 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sync_engine_checksum_method_syncengine_list_relationships(
     ): Int
-    external fun uniffi_sync_engine_checksum_method_syncengine_parse_sync_mode(
-    ): Int
     external fun uniffi_sync_engine_checksum_method_syncengine_pause_queue_job(
     ): Int
-    external fun uniffi_sync_engine_checksum_method_syncengine_plan_directories(
-    ): Int
     external fun uniffi_sync_engine_checksum_method_syncengine_prune_preserved(
-    ): Int
-    external fun uniffi_sync_engine_checksum_method_syncengine_recognize_library(
-    ): Int
-    external fun uniffi_sync_engine_checksum_method_syncengine_recover_destination(
     ): Int
     external fun uniffi_sync_engine_checksum_method_syncengine_register_device(
     ): Int
@@ -897,19 +893,23 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sync_engine_checksum_method_syncengine_run_relationship(
     ): Int
-    external fun uniffi_sync_engine_checksum_method_syncengine_scan_directory(
-    ): Int
     external fun uniffi_sync_engine_checksum_method_syncengine_search_directory(
     ): Int
     external fun uniffi_sync_engine_checksum_method_syncengine_storage_info(
     ): Int
-    external fun uniffi_sync_engine_checksum_method_syncengine_sync_directories(
-    ): Int
-    external fun uniffi_sync_engine_checksum_method_syncengine_sync_directories_with_progress(
-    ): Int
     external fun uniffi_sync_engine_checksum_method_syncengine_sync_history(
     ): Int
-    external fun uniffi_sync_engine_checksum_method_syncengine_sync_selection(
+    external fun uniffi_sync_engine_checksum_method_discoveryresponderhandle_port(
+    ): Int
+    external fun uniffi_sync_engine_checksum_method_discoveryresponderhandle_stop(
+    ): Int
+    external fun uniffi_sync_engine_checksum_method_peerserverhandle_is_syncing(
+    ): Int
+    external fun uniffi_sync_engine_checksum_method_peerserverhandle_port(
+    ): Int
+    external fun uniffi_sync_engine_checksum_method_peerserverhandle_set_pairing_code(
+    ): Int
+    external fun uniffi_sync_engine_checksum_method_peerserverhandle_stop(
     ): Int
     external fun uniffi_sync_engine_checksum_method_usblinkhandle_is_open(
     ): Int
@@ -943,26 +943,6 @@ internal object UniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
-    external fun uniffi_sync_engine_fn_clone_discoveryresponderhandle(`handle`: Long,uniffi_out_err: Pointer, 
-    ): Long
-    external fun uniffi_sync_engine_fn_free_discoveryresponderhandle(`handle`: Long,uniffi_out_err: Pointer, 
-    ): Unit
-    external fun uniffi_sync_engine_fn_method_discoveryresponderhandle_port(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): Int
-    external fun uniffi_sync_engine_fn_method_discoveryresponderhandle_stop(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): Unit
-    external fun uniffi_sync_engine_fn_clone_peerserverhandle(`handle`: Long,uniffi_out_err: Pointer, 
-    ): Long
-    external fun uniffi_sync_engine_fn_free_peerserverhandle(`handle`: Long,uniffi_out_err: Pointer, 
-    ): Unit
-    external fun uniffi_sync_engine_fn_method_peerserverhandle_is_syncing(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): Byte
-    external fun uniffi_sync_engine_fn_method_peerserverhandle_port(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): Int
-    external fun uniffi_sync_engine_fn_method_peerserverhandle_set_pairing_code(`ptr`: Long,`pairingCode`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Unit
-    external fun uniffi_sync_engine_fn_method_peerserverhandle_stop(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): Unit
     external fun uniffi_sync_engine_fn_clone_synccancelhandle(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_sync_engine_fn_free_synccancelhandle(`handle`: Long,uniffi_out_err: Pointer, 
@@ -985,6 +965,32 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_sync_engine_fn_constructor_syncengine_new(uniffi_out_err: Pointer, 
     ): Long
+    external fun uniffi_sync_engine_fn_method_syncengine_find_exact_duplicates(`ptr`: Long,`manifest`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_method_syncengine_find_name_collisions(`ptr`: Long,`manifest`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_method_syncengine_hash_file(`ptr`: Long,`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_method_syncengine_init_library(`ptr`: Long,`root`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_method_syncengine_library_status(`ptr`: Long,`root`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_method_syncengine_parse_sync_mode(`ptr`: Long,`value`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_method_syncengine_plan_directories(`ptr`: Long,`sourceDir`: RustBuffer.ByValue,`destDir`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,`exclusions`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_method_syncengine_recognize_library(`ptr`: Long,`root`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_method_syncengine_recover_destination(`ptr`: Long,`destDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_method_syncengine_scan_directory(`ptr`: Long,`root`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_method_syncengine_sync_directories(`ptr`: Long,`sourceDir`: RustBuffer.ByValue,`destDir`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,`exclusions`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_method_syncengine_sync_directories_with_progress(`ptr`: Long,`sourceDir`: RustBuffer.ByValue,`destDir`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,`exclusions`: RustBuffer.ByValue,`listener`: RustBuffer.ByValue,`cancelHandle`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_method_syncengine_sync_selection(`ptr`: Long,`sourceDir`: RustBuffer.ByValue,`destDir`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,`exclusions`: RustBuffer.ByValue,`selection`: RustBuffer.ByValue,`listener`: RustBuffer.ByValue,`cancelHandle`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_method_syncengine_cancel_queue_job(`ptr`: Long,`stateDir`: RustBuffer.ByValue,`jobId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_method_syncengine_create_relationship(`ptr`: Long,`stateDir`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`source`: RustBuffer.ByValue,`destination`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,`exclusions`: RustBuffer.ByValue,`schedule`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -997,17 +1003,7 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_method_syncengine_enqueue_sync(`ptr`: Long,`stateDir`: RustBuffer.ByValue,`source`: RustBuffer.ByValue,`destination`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,`exclusions`: RustBuffer.ByValue,`label`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sync_engine_fn_method_syncengine_find_exact_duplicates(`ptr`: Long,`manifest`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_sync_engine_fn_method_syncengine_find_name_collisions(`ptr`: Long,`manifest`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_method_syncengine_get_relationship(`ptr`: Long,`stateDir`: RustBuffer.ByValue,`idOrName`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_sync_engine_fn_method_syncengine_hash_file(`ptr`: Long,`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_sync_engine_fn_method_syncengine_init_library(`ptr`: Long,`root`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_sync_engine_fn_method_syncengine_library_status(`ptr`: Long,`root`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_method_syncengine_list_conflicts(`ptr`: Long,`directory`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1017,17 +1013,9 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_method_syncengine_list_relationships(`ptr`: Long,`stateDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sync_engine_fn_method_syncengine_parse_sync_mode(`ptr`: Long,`value`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_method_syncengine_pause_queue_job(`ptr`: Long,`stateDir`: RustBuffer.ByValue,`jobId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sync_engine_fn_method_syncengine_plan_directories(`ptr`: Long,`sourceDir`: RustBuffer.ByValue,`destDir`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,`exclusions`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_method_syncengine_prune_preserved(`ptr`: Long,`directory`: RustBuffer.ByValue,`maxVersionsPerFile`: RustBuffer.ByValue,`maxAgeDays`: RustBuffer.ByValue,`includeTrash`: Byte,`maxTotalBytes`: RustBuffer.ByValue,`dryRun`: Byte,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_sync_engine_fn_method_syncengine_recognize_library(`ptr`: Long,`root`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_sync_engine_fn_method_syncengine_recover_destination(`ptr`: Long,`destDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_method_syncengine_register_device(`ptr`: Long,`stateDir`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`platform`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1043,20 +1031,32 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_method_syncengine_run_relationship(`ptr`: Long,`stateDir`: RustBuffer.ByValue,`idOrName`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sync_engine_fn_method_syncengine_scan_directory(`ptr`: Long,`root`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_method_syncengine_search_directory(`ptr`: Long,`directory`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,`extension`: RustBuffer.ByValue,`minSize`: RustBuffer.ByValue,`maxSize`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_method_syncengine_storage_info(`ptr`: Long,`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sync_engine_fn_method_syncengine_sync_directories(`ptr`: Long,`sourceDir`: RustBuffer.ByValue,`destDir`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,`exclusions`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_sync_engine_fn_method_syncengine_sync_directories_with_progress(`ptr`: Long,`sourceDir`: RustBuffer.ByValue,`destDir`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,`exclusions`: RustBuffer.ByValue,`listener`: RustBuffer.ByValue,`cancelHandle`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_method_syncengine_sync_history(`ptr`: Long,`destination`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sync_engine_fn_method_syncengine_sync_selection(`ptr`: Long,`sourceDir`: RustBuffer.ByValue,`destDir`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,`exclusions`: RustBuffer.ByValue,`selection`: RustBuffer.ByValue,`listener`: RustBuffer.ByValue,`cancelHandle`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_clone_discoveryresponderhandle(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_sync_engine_fn_free_discoveryresponderhandle(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sync_engine_fn_method_discoveryresponderhandle_port(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_sync_engine_fn_method_discoveryresponderhandle_stop(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sync_engine_fn_clone_peerserverhandle(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_sync_engine_fn_free_peerserverhandle(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sync_engine_fn_method_peerserverhandle_is_syncing(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_sync_engine_fn_method_peerserverhandle_port(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Int
+    external fun uniffi_sync_engine_fn_method_peerserverhandle_set_pairing_code(`ptr`: Long,`pairingCode`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sync_engine_fn_method_peerserverhandle_stop(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_sync_engine_fn_clone_usblinkhandle(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_sync_engine_fn_free_usblinkhandle(`handle`: Long,uniffi_out_err: Pointer, 
@@ -1248,115 +1248,97 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
-    if ((lib.uniffi_sync_engine_checksum_func_discover_peers() and 0xFFFF) != 36644) {
+    if ((lib.uniffi_sync_engine_checksum_func_discover_peers() and 0xFFFF) != 46328) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_generate_pairing_code() and 0xFFFF) != 43205) {
+    if ((lib.uniffi_sync_engine_checksum_func_generate_pairing_code() and 0xFFFF) != 47893) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_load_peer_credentials() and 0xFFFF) != 43786) {
+    if ((lib.uniffi_sync_engine_checksum_func_load_peer_credentials() and 0xFFFF) != 13095) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_pair_with_peer() and 0xFFFF) != 14133) {
+    if ((lib.uniffi_sync_engine_checksum_func_pair_with_peer() and 0xFFFF) != 6679) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_render_pairing_qr() and 0xFFFF) != 5920) {
+    if ((lib.uniffi_sync_engine_checksum_func_render_pairing_qr() and 0xFFFF) != 26238) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_save_peer_credentials() and 0xFFFF) != 2474) {
+    if ((lib.uniffi_sync_engine_checksum_func_save_peer_credentials() and 0xFFFF) != 3602) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_start_discovery_responder() and 0xFFFF) != 53111) {
+    if ((lib.uniffi_sync_engine_checksum_func_start_discovery_responder() and 0xFFFF) != 55025) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_start_peer_server() and 0xFFFF) != 34477) {
+    if ((lib.uniffi_sync_engine_checksum_func_start_peer_server() and 0xFFFF) != 32120) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_sync_with_peer() and 0xFFFF) != 50042) {
+    if ((lib.uniffi_sync_engine_checksum_func_sync_with_peer() and 0xFFFF) != 50942) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_add_sync_drive() and 0xFFFF) != 23141) {
+    if ((lib.uniffi_sync_engine_checksum_func_add_sync_drive() and 0xFFFF) != 46811) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_device_node_id() and 0xFFFF) != 31945) {
+    if ((lib.uniffi_sync_engine_checksum_func_device_node_id() and 0xFFFF) != 57833) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_device_tls_files() and 0xFFFF) != 65482) {
+    if ((lib.uniffi_sync_engine_checksum_func_device_tls_files() and 0xFFFF) != 33197) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_folder_overview() and 0xFFFF) != 56992) {
+    if ((lib.uniffi_sync_engine_checksum_func_folder_overview() and 0xFFFF) != 43115) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_forget_device() and 0xFFFF) != 10036) {
+    if ((lib.uniffi_sync_engine_checksum_func_forget_device() and 0xFFFF) != 23573) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_func_is_device_on_usb() and 0xFFFF) != 4214) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_is_device_reachable() and 0xFFFF) != 16175) {
+    if ((lib.uniffi_sync_engine_checksum_func_is_device_reachable() and 0xFFFF) != 62055) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_func_is_usb_connected() and 0xFFFF) != 47316) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_note_auto_sync() and 0xFFFF) != 18997) {
+    if ((lib.uniffi_sync_engine_checksum_func_note_auto_sync() and 0xFFFF) != 52544) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_pair_device() and 0xFFFF) != 13884) {
+    if ((lib.uniffi_sync_engine_checksum_func_pair_device() and 0xFFFF) != 11302) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_pairing_fingerprint() and 0xFFFF) != 11854) {
+    if ((lib.uniffi_sync_engine_checksum_func_pairing_fingerprint() and 0xFFFF) != 38764) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_func_poll_usb_phone() and 0xFFFF) != 65444) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_recently_deleted() and 0xFFFF) != 30812) {
+    if ((lib.uniffi_sync_engine_checksum_func_recently_deleted() and 0xFFFF) != 57877) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_remove_duplicate_files() and 0xFFFF) != 59845) {
+    if ((lib.uniffi_sync_engine_checksum_func_remove_duplicate_files() and 0xFFFF) != 220) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_replaced_files() and 0xFFFF) != 19548) {
+    if ((lib.uniffi_sync_engine_checksum_func_replaced_files() and 0xFFFF) != 22375) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_restore_deleted() and 0xFFFF) != 597) {
+    if ((lib.uniffi_sync_engine_checksum_func_restore_deleted() and 0xFFFF) != 17603) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_restore_version() and 0xFFFF) != 48465) {
+    if ((lib.uniffi_sync_engine_checksum_func_restore_version() and 0xFFFF) != 52748) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_settle_versions() and 0xFFFF) != 9379) {
+    if ((lib.uniffi_sync_engine_checksum_func_settle_versions() and 0xFFFF) != 48229) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_start_device_server() and 0xFFFF) != 16367) {
+    if ((lib.uniffi_sync_engine_checksum_func_start_device_server() and 0xFFFF) != 7530) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_start_usb_link() and 0xFFFF) != 34580) {
+    if ((lib.uniffi_sync_engine_checksum_func_start_usb_link() and 0xFFFF) != 5139) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_sync_folder_with_device() and 0xFFFF) != 10564) {
+    if ((lib.uniffi_sync_engine_checksum_func_sync_folder_with_device() and 0xFFFF) != 57155) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_sync_folder_with_drive() and 0xFFFF) != 45376) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sync_engine_checksum_method_discoveryresponderhandle_port() and 0xFFFF) != 65448) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sync_engine_checksum_method_discoveryresponderhandle_stop() and 0xFFFF) != 11057) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sync_engine_checksum_method_peerserverhandle_is_syncing() and 0xFFFF) != 58565) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sync_engine_checksum_method_peerserverhandle_port() and 0xFFFF) != 19259) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sync_engine_checksum_method_peerserverhandle_set_pairing_code() and 0xFFFF) != 57992) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sync_engine_checksum_method_peerserverhandle_stop() and 0xFFFF) != 55297) {
+    if ((lib.uniffi_sync_engine_checksum_func_sync_folder_with_drive() and 0xFFFF) != 22771) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_method_synccancelhandle_cancel() and 0xFFFF) != 58960) {
@@ -1374,31 +1356,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sync_engine_checksum_method_synccancelhandle_resume() and 0xFFFF) != 39455) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_cancel_queue_job() and 0xFFFF) != 39431) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_create_relationship() and 0xFFFF) != 2805) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_default_state_dir() and 0xFFFF) != 45207) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_delete_relationship() and 0xFFFF) != 10146) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_enqueue_relationship() and 0xFFFF) != 16119) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_enqueue_sync() and 0xFFFF) != 56504) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_find_exact_duplicates() and 0xFFFF) != 75) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_find_name_collisions() and 0xFFFF) != 59909) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_get_relationship() and 0xFFFF) != 8366) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_hash_file() and 0xFFFF) != 10533) {
@@ -1410,28 +1371,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_library_status() and 0xFFFF) != 28253) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_list_conflicts() and 0xFFFF) != 5046) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_list_devices() and 0xFFFF) != 15747) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_list_queue_jobs() and 0xFFFF) != 29773) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_list_relationships() and 0xFFFF) != 54622) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_parse_sync_mode() and 0xFFFF) != 47248) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_pause_queue_job() and 0xFFFF) != 42916) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_plan_directories() and 0xFFFF) != 3369) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_prune_preserved() and 0xFFFF) != 44852) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_recognize_library() and 0xFFFF) != 47292) {
@@ -1440,34 +1383,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_recover_destination() and 0xFFFF) != 23659) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_register_device() and 0xFFFF) != 23835) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_rename_device() and 0xFFFF) != 14505) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_resolve_conflict() and 0xFFFF) != 13907) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_resume_queue_job() and 0xFFFF) != 9237) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_revoke_device() and 0xFFFF) != 47173) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_run_queue() and 0xFFFF) != 22735) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_run_relationship() and 0xFFFF) != 17383) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_scan_directory() and 0xFFFF) != 54046) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_search_directory() and 0xFFFF) != 47391) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_storage_info() and 0xFFFF) != 37601) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_sync_directories() and 0xFFFF) != 58101) {
@@ -1476,10 +1392,94 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_sync_directories_with_progress() and 0xFFFF) != 22006) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_sync_history() and 0xFFFF) != 11020) {
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_sync_selection() and 0xFFFF) != 3981) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_sync_selection() and 0xFFFF) != 3981) {
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_cancel_queue_job() and 0xFFFF) != 13669) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_create_relationship() and 0xFFFF) != 47280) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_default_state_dir() and 0xFFFF) != 60708) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_delete_relationship() and 0xFFFF) != 18882) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_enqueue_relationship() and 0xFFFF) != 17655) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_enqueue_sync() and 0xFFFF) != 57474) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_get_relationship() and 0xFFFF) != 59807) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_list_conflicts() and 0xFFFF) != 52265) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_list_devices() and 0xFFFF) != 61361) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_list_queue_jobs() and 0xFFFF) != 24400) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_list_relationships() and 0xFFFF) != 36926) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_pause_queue_job() and 0xFFFF) != 411) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_prune_preserved() and 0xFFFF) != 64837) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_register_device() and 0xFFFF) != 47190) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_rename_device() and 0xFFFF) != 1231) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_resolve_conflict() and 0xFFFF) != 45163) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_resume_queue_job() and 0xFFFF) != 61497) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_revoke_device() and 0xFFFF) != 36073) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_run_queue() and 0xFFFF) != 7714) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_run_relationship() and 0xFFFF) != 8960) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_search_directory() and 0xFFFF) != 54886) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_storage_info() and 0xFFFF) != 47708) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_sync_history() and 0xFFFF) != 55666) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_discoveryresponderhandle_port() and 0xFFFF) != 31837) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_discoveryresponderhandle_stop() and 0xFFFF) != 44273) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_peerserverhandle_is_syncing() and 0xFFFF) != 42130) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_peerserverhandle_port() and 0xFFFF) != 49055) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_peerserverhandle_set_pairing_code() and 0xFFFF) != 21829) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_peerserverhandle_stop() and 0xFFFF) != 25725) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_method_usblinkhandle_is_open() and 0xFFFF) != 23134) {
@@ -2946,6 +2946,56 @@ public object FfiConverterTypeSyncCancelHandle: FfiConverter<SyncCancelHandle, L
  */
 public interface SyncEngineInterface {
     
+    fun `findExactDuplicates`(`manifest`: Manifest): List<DuplicateGroup>
+    
+    fun `findNameCollisions`(`manifest`: Manifest): List<NameCollision>
+    
+    fun `hashFile`(`path`: kotlin.String): kotlin.String
+    
+    /**
+     * Idempotent: recognizes an existing library, preserving its identity.
+     */
+    fun `initLibrary`(`root`: kotlin.String, `name`: kotlin.String?): LibraryInfo
+    
+    fun `libraryStatus`(`root`: kotlin.String): LibraryStatus
+    
+    /**
+     * Parse `"backup"` | `"mirror"` | `"two-way"` (case-insensitive).
+     */
+    fun `parseSyncMode`(`value`: kotlin.String): SyncMode
+    
+    /**
+     * Preview a sync without changing anything.
+     * Pass the same `exclusions` to the sync that follows.
+     */
+    fun `planDirectories`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode, `exclusions`: List<kotlin.String>): SyncPlan
+    
+    fun `recognizeLibrary`(`root`: kotlin.String): LibraryInfo?
+    
+    /**
+     * Repair what an interrupted sync left behind, without syncing.
+     */
+    fun `recoverDestination`(`destDir`: kotlin.String): RecoveryReport
+    
+    fun `scanDirectory`(`root`: kotlin.String): Manifest
+    
+    /**
+     * Run a sync. `exclusions` are globs, ignored on both sides.
+     */
+    fun `syncDirectories`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode, `exclusions`: List<kotlin.String>): SyncResult
+    
+    /**
+     * Run a sync with progress and cancellation.
+     * A cancelled run returns `cancelled == true`, not an error, and can be resumed.
+     */
+    fun `syncDirectoriesWithProgress`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode, `exclusions`: List<kotlin.String>, `listener`: SyncProgressListener?, `cancelHandle`: SyncCancelHandle?): SyncResult
+    
+    /**
+     * Like [`Self::sync_directories_with_progress`], limited to
+     * `selection`: relative files or folders. An empty list means all.
+     */
+    fun `syncSelection`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode, `exclusions`: List<kotlin.String>, `selection`: List<kotlin.String>, `listener`: SyncProgressListener?, `cancelHandle`: SyncCancelHandle?): SyncResult
+    
     fun `cancelQueueJob`(`stateDir`: kotlin.String, `jobId`: kotlin.String): QueueJob
     
     fun `createRelationship`(`stateDir`: kotlin.String, `name`: kotlin.String, `source`: kotlin.String, `destination`: kotlin.String, `mode`: SyncMode, `exclusions`: List<kotlin.String>, `schedule`: kotlin.String?): Relationship
@@ -2961,23 +3011,10 @@ public interface SyncEngineInterface {
     
     fun `enqueueSync`(`stateDir`: kotlin.String, `source`: kotlin.String, `destination`: kotlin.String, `mode`: SyncMode, `exclusions`: List<kotlin.String>, `label`: kotlin.String): QueueJob
     
-    fun `findExactDuplicates`(`manifest`: Manifest): List<DuplicateGroup>
-    
-    fun `findNameCollisions`(`manifest`: Manifest): List<NameCollision>
-    
     /**
      * Find a relationship by id, unique id prefix or name.
      */
     fun `getRelationship`(`stateDir`: kotlin.String, `idOrName`: kotlin.String): Relationship
-    
-    fun `hashFile`(`path`: kotlin.String): kotlin.String
-    
-    /**
-     * Idempotent: recognizes an existing library, preserving its identity.
-     */
-    fun `initLibrary`(`root`: kotlin.String, `name`: kotlin.String?): LibraryInfo
-    
-    fun `libraryStatus`(`root`: kotlin.String): LibraryStatus
     
     fun `listConflicts`(`directory`: kotlin.String): List<ConflictInfo>
     
@@ -2992,30 +3029,12 @@ public interface SyncEngineInterface {
     fun `listRelationships`(`stateDir`: kotlin.String): List<Relationship>
     
     /**
-     * Parse `"backup"` | `"mirror"` | `"two-way"` (case-insensitive).
-     */
-    fun `parseSyncMode`(`value`: kotlin.String): SyncMode
-    
-    /**
      * Reports the job unchanged: only a queue running in this process can be paused.
      * To pause a running sync, use [`SyncCancelHandle::pause`].
      */
     fun `pauseQueueJob`(`stateDir`: kotlin.String, `jobId`: kotlin.String): QueueJob
     
-    /**
-     * Preview a sync without changing anything.
-     * Pass the same `exclusions` to the sync that follows.
-     */
-    fun `planDirectories`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode, `exclusions`: List<kotlin.String>): SyncPlan
-    
     fun `prunePreserved`(`directory`: kotlin.String, `maxVersionsPerFile`: kotlin.ULong?, `maxAgeDays`: kotlin.Double?, `includeTrash`: kotlin.Boolean, `maxTotalBytes`: kotlin.ULong?, `dryRun`: kotlin.Boolean): PruneReport
-    
-    fun `recognizeLibrary`(`root`: kotlin.String): LibraryInfo?
-    
-    /**
-     * Repair what an interrupted sync left behind, without syncing.
-     */
-    fun `recoverDestination`(`destDir`: kotlin.String): RecoveryReport
     
     /**
      * Register a device; trust starts `pending` until it pairs.
@@ -3054,33 +3073,14 @@ public interface SyncEngineInterface {
     
     fun `runRelationship`(`stateDir`: kotlin.String, `idOrName`: kotlin.String): SyncResult
     
-    fun `scanDirectory`(`root`: kotlin.String): Manifest
-    
     fun `searchDirectory`(`directory`: kotlin.String, `query`: kotlin.String?, `extension`: kotlin.String?, `minSize`: kotlin.ULong?, `maxSize`: kotlin.ULong?): List<FileEntry>
     
     fun `storageInfo`(`path`: kotlin.String): StorageInfo
     
     /**
-     * Run a sync. `exclusions` are globs, ignored on both sides.
-     */
-    fun `syncDirectories`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode, `exclusions`: List<kotlin.String>): SyncResult
-    
-    /**
-     * Run a sync with progress and cancellation.
-     * A cancelled run returns `cancelled == true`, not an error, and can be resumed.
-     */
-    fun `syncDirectoriesWithProgress`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode, `exclusions`: List<kotlin.String>, `listener`: SyncProgressListener?, `cancelHandle`: SyncCancelHandle?): SyncResult
-    
-    /**
      * Recorded sync runs, newest first. Unreadable records are skipped.
      */
     fun `syncHistory`(`destination`: kotlin.String): List<HistoryRecord>
-    
-    /**
-     * Like [`Self::sync_directories_with_progress`], limited to
-     * `selection`: relative files or folders. An empty list means all.
-     */
-    fun `syncSelection`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode, `exclusions`: List<kotlin.String>, `selection`: List<kotlin.String>, `listener`: SyncProgressListener?, `cancelHandle`: SyncCancelHandle?): SyncResult
     
     companion object
 }
@@ -3202,6 +3202,241 @@ open class SyncEngine: Disposable, AutoCloseable, SyncEngineInterface
         }
     }
 
+    override fun `findExactDuplicates`(`manifest`: Manifest): List<DuplicateGroup> {
+            return FfiConverterSequenceTypeDuplicateGroup.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sync_engine_fn_method_syncengine_find_exact_duplicates(
+        it,
+        
+        FfiConverterTypeManifest.lower(`manifest`),_status)
+}
+    }
+    )
+    }
+    
+
+    override fun `findNameCollisions`(`manifest`: Manifest): List<NameCollision> {
+            return FfiConverterSequenceTypeNameCollision.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sync_engine_fn_method_syncengine_find_name_collisions(
+        it,
+        
+        FfiConverterTypeManifest.lower(`manifest`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(SyncException::class)override fun `hashFile`(`path`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_method_syncengine_hash_file(
+        it,
+        
+        FfiConverterString.lower(`path`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Idempotent: recognizes an existing library, preserving its identity.
+     */
+    @Throws(SyncException::class)override fun `initLibrary`(`root`: kotlin.String, `name`: kotlin.String?): LibraryInfo {
+            return FfiConverterTypeLibraryInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_method_syncengine_init_library(
+        it,
+        
+        FfiConverterString.lower(`root`),
+        FfiConverterOptionalString.lower(`name`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(SyncException::class)override fun `libraryStatus`(`root`: kotlin.String): LibraryStatus {
+            return FfiConverterTypeLibraryStatus.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_method_syncengine_library_status(
+        it,
+        
+        FfiConverterString.lower(`root`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Parse `"backup"` | `"mirror"` | `"two-way"` (case-insensitive).
+     */
+    @Throws(SyncException::class)override fun `parseSyncMode`(`value`: kotlin.String): SyncMode {
+            return FfiConverterTypeSyncMode.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_method_syncengine_parse_sync_mode(
+        it,
+        
+        FfiConverterString.lower(`value`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Preview a sync without changing anything.
+     * Pass the same `exclusions` to the sync that follows.
+     */
+    @Throws(SyncException::class)override fun `planDirectories`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode, `exclusions`: List<kotlin.String>): SyncPlan {
+            return FfiConverterTypeSyncPlan.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_method_syncengine_plan_directories(
+        it,
+        
+        FfiConverterString.lower(`sourceDir`),
+        FfiConverterString.lower(`destDir`),
+        FfiConverterTypeSyncMode.lower(`mode`),
+        FfiConverterSequenceString.lower(`exclusions`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(SyncException::class)override fun `recognizeLibrary`(`root`: kotlin.String): LibraryInfo? {
+            return FfiConverterOptionalTypeLibraryInfo.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_method_syncengine_recognize_library(
+        it,
+        
+        FfiConverterString.lower(`root`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Repair what an interrupted sync left behind, without syncing.
+     */
+    @Throws(SyncException::class)override fun `recoverDestination`(`destDir`: kotlin.String): RecoveryReport {
+            return FfiConverterTypeRecoveryReport.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_method_syncengine_recover_destination(
+        it,
+        
+        FfiConverterString.lower(`destDir`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(SyncException::class)override fun `scanDirectory`(`root`: kotlin.String): Manifest {
+            return FfiConverterTypeManifest.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_method_syncengine_scan_directory(
+        it,
+        
+        FfiConverterString.lower(`root`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Run a sync. `exclusions` are globs, ignored on both sides.
+     */
+    @Throws(SyncException::class)override fun `syncDirectories`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode, `exclusions`: List<kotlin.String>): SyncResult {
+            return FfiConverterTypeSyncResult.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_method_syncengine_sync_directories(
+        it,
+        
+        FfiConverterString.lower(`sourceDir`),
+        FfiConverterString.lower(`destDir`),
+        FfiConverterTypeSyncMode.lower(`mode`),
+        FfiConverterSequenceString.lower(`exclusions`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Run a sync with progress and cancellation.
+     * A cancelled run returns `cancelled == true`, not an error, and can be resumed.
+     */
+    @Throws(SyncException::class)override fun `syncDirectoriesWithProgress`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode, `exclusions`: List<kotlin.String>, `listener`: SyncProgressListener?, `cancelHandle`: SyncCancelHandle?): SyncResult {
+            return FfiConverterTypeSyncResult.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_method_syncengine_sync_directories_with_progress(
+        it,
+        
+        FfiConverterString.lower(`sourceDir`),
+        FfiConverterString.lower(`destDir`),
+        FfiConverterTypeSyncMode.lower(`mode`),
+        FfiConverterSequenceString.lower(`exclusions`),
+        FfiConverterOptionalTypeSyncProgressListener.lower(`listener`),
+        FfiConverterOptionalTypeSyncCancelHandle.lower(`cancelHandle`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Like [`Self::sync_directories_with_progress`], limited to
+     * `selection`: relative files or folders. An empty list means all.
+     */
+    @Throws(SyncException::class)override fun `syncSelection`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode, `exclusions`: List<kotlin.String>, `selection`: List<kotlin.String>, `listener`: SyncProgressListener?, `cancelHandle`: SyncCancelHandle?): SyncResult {
+            return FfiConverterTypeSyncResult.lift(
+    callWithHandle {
+    uniffiRustCallWithError(SyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_method_syncengine_sync_selection(
+        it,
+        
+        FfiConverterString.lower(`sourceDir`),
+        FfiConverterString.lower(`destDir`),
+        FfiConverterTypeSyncMode.lower(`mode`),
+        FfiConverterSequenceString.lower(`exclusions`),
+        FfiConverterSequenceString.lower(`selection`),
+        FfiConverterOptionalTypeSyncProgressListener.lower(`listener`),
+        FfiConverterOptionalTypeSyncCancelHandle.lower(`cancelHandle`),_status)
+}
+    }
+    )
+    }
+    
+
     
     @Throws(SyncException::class)override fun `cancelQueueJob`(`stateDir`: kotlin.String, `jobId`: kotlin.String): QueueJob {
             return FfiConverterTypeQueueJob.lift(
@@ -3309,34 +3544,6 @@ open class SyncEngine: Disposable, AutoCloseable, SyncEngineInterface
     }
     
 
-    override fun `findExactDuplicates`(`manifest`: Manifest): List<DuplicateGroup> {
-            return FfiConverterSequenceTypeDuplicateGroup.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_sync_engine_fn_method_syncengine_find_exact_duplicates(
-        it,
-        
-        FfiConverterTypeManifest.lower(`manifest`),_status)
-}
-    }
-    )
-    }
-    
-
-    override fun `findNameCollisions`(`manifest`: Manifest): List<NameCollision> {
-            return FfiConverterSequenceTypeNameCollision.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_sync_engine_fn_method_syncengine_find_name_collisions(
-        it,
-        
-        FfiConverterTypeManifest.lower(`manifest`),_status)
-}
-    }
-    )
-    }
-    
-
     
     /**
      * Find a relationship by id, unique id prefix or name.
@@ -3350,55 +3557,6 @@ open class SyncEngine: Disposable, AutoCloseable, SyncEngineInterface
         
         FfiConverterString.lower(`stateDir`),
         FfiConverterString.lower(`idOrName`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    @Throws(SyncException::class)override fun `hashFile`(`path`: kotlin.String): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCallWithError(SyncException) { _status ->
-    UniffiLib.uniffi_sync_engine_fn_method_syncengine_hash_file(
-        it,
-        
-        FfiConverterString.lower(`path`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Idempotent: recognizes an existing library, preserving its identity.
-     */
-    @Throws(SyncException::class)override fun `initLibrary`(`root`: kotlin.String, `name`: kotlin.String?): LibraryInfo {
-            return FfiConverterTypeLibraryInfo.lift(
-    callWithHandle {
-    uniffiRustCallWithError(SyncException) { _status ->
-    UniffiLib.uniffi_sync_engine_fn_method_syncengine_init_library(
-        it,
-        
-        FfiConverterString.lower(`root`),
-        FfiConverterOptionalString.lower(`name`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    @Throws(SyncException::class)override fun `libraryStatus`(`root`: kotlin.String): LibraryStatus {
-            return FfiConverterTypeLibraryStatus.lift(
-    callWithHandle {
-    uniffiRustCallWithError(SyncException) { _status ->
-    UniffiLib.uniffi_sync_engine_fn_method_syncengine_library_status(
-        it,
-        
-        FfiConverterString.lower(`root`),_status)
 }
     }
     )
@@ -3471,24 +3629,6 @@ open class SyncEngine: Disposable, AutoCloseable, SyncEngineInterface
 
     
     /**
-     * Parse `"backup"` | `"mirror"` | `"two-way"` (case-insensitive).
-     */
-    @Throws(SyncException::class)override fun `parseSyncMode`(`value`: kotlin.String): SyncMode {
-            return FfiConverterTypeSyncMode.lift(
-    callWithHandle {
-    uniffiRustCallWithError(SyncException) { _status ->
-    UniffiLib.uniffi_sync_engine_fn_method_syncengine_parse_sync_mode(
-        it,
-        
-        FfiConverterString.lower(`value`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
      * Reports the job unchanged: only a queue running in this process can be paused.
      * To pause a running sync, use [`SyncCancelHandle::pause`].
      */
@@ -3501,28 +3641,6 @@ open class SyncEngine: Disposable, AutoCloseable, SyncEngineInterface
         
         FfiConverterString.lower(`stateDir`),
         FfiConverterString.lower(`jobId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Preview a sync without changing anything.
-     * Pass the same `exclusions` to the sync that follows.
-     */
-    @Throws(SyncException::class)override fun `planDirectories`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode, `exclusions`: List<kotlin.String>): SyncPlan {
-            return FfiConverterTypeSyncPlan.lift(
-    callWithHandle {
-    uniffiRustCallWithError(SyncException) { _status ->
-    UniffiLib.uniffi_sync_engine_fn_method_syncengine_plan_directories(
-        it,
-        
-        FfiConverterString.lower(`sourceDir`),
-        FfiConverterString.lower(`destDir`),
-        FfiConverterTypeSyncMode.lower(`mode`),
-        FfiConverterSequenceString.lower(`exclusions`),_status)
 }
     }
     )
@@ -3543,39 +3661,6 @@ open class SyncEngine: Disposable, AutoCloseable, SyncEngineInterface
         FfiConverterBoolean.lower(`includeTrash`),
         FfiConverterOptionalULong.lower(`maxTotalBytes`),
         FfiConverterBoolean.lower(`dryRun`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    @Throws(SyncException::class)override fun `recognizeLibrary`(`root`: kotlin.String): LibraryInfo? {
-            return FfiConverterOptionalTypeLibraryInfo.lift(
-    callWithHandle {
-    uniffiRustCallWithError(SyncException) { _status ->
-    UniffiLib.uniffi_sync_engine_fn_method_syncengine_recognize_library(
-        it,
-        
-        FfiConverterString.lower(`root`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Repair what an interrupted sync left behind, without syncing.
-     */
-    @Throws(SyncException::class)override fun `recoverDestination`(`destDir`: kotlin.String): RecoveryReport {
-            return FfiConverterTypeRecoveryReport.lift(
-    callWithHandle {
-    uniffiRustCallWithError(SyncException) { _status ->
-    UniffiLib.uniffi_sync_engine_fn_method_syncengine_recover_destination(
-        it,
-        
-        FfiConverterString.lower(`destDir`),_status)
 }
     }
     )
@@ -3720,21 +3805,6 @@ open class SyncEngine: Disposable, AutoCloseable, SyncEngineInterface
     
 
     
-    @Throws(SyncException::class)override fun `scanDirectory`(`root`: kotlin.String): Manifest {
-            return FfiConverterTypeManifest.lift(
-    callWithHandle {
-    uniffiRustCallWithError(SyncException) { _status ->
-    UniffiLib.uniffi_sync_engine_fn_method_syncengine_scan_directory(
-        it,
-        
-        FfiConverterString.lower(`root`),_status)
-}
-    }
-    )
-    }
-    
-
-    
     @Throws(SyncException::class)override fun `searchDirectory`(`directory`: kotlin.String, `query`: kotlin.String?, `extension`: kotlin.String?, `minSize`: kotlin.ULong?, `maxSize`: kotlin.ULong?): List<FileEntry> {
             return FfiConverterSequenceTypeFileEntry.lift(
     callWithHandle {
@@ -3770,51 +3840,6 @@ open class SyncEngine: Disposable, AutoCloseable, SyncEngineInterface
 
     
     /**
-     * Run a sync. `exclusions` are globs, ignored on both sides.
-     */
-    @Throws(SyncException::class)override fun `syncDirectories`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode, `exclusions`: List<kotlin.String>): SyncResult {
-            return FfiConverterTypeSyncResult.lift(
-    callWithHandle {
-    uniffiRustCallWithError(SyncException) { _status ->
-    UniffiLib.uniffi_sync_engine_fn_method_syncengine_sync_directories(
-        it,
-        
-        FfiConverterString.lower(`sourceDir`),
-        FfiConverterString.lower(`destDir`),
-        FfiConverterTypeSyncMode.lower(`mode`),
-        FfiConverterSequenceString.lower(`exclusions`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Run a sync with progress and cancellation.
-     * A cancelled run returns `cancelled == true`, not an error, and can be resumed.
-     */
-    @Throws(SyncException::class)override fun `syncDirectoriesWithProgress`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode, `exclusions`: List<kotlin.String>, `listener`: SyncProgressListener?, `cancelHandle`: SyncCancelHandle?): SyncResult {
-            return FfiConverterTypeSyncResult.lift(
-    callWithHandle {
-    uniffiRustCallWithError(SyncException) { _status ->
-    UniffiLib.uniffi_sync_engine_fn_method_syncengine_sync_directories_with_progress(
-        it,
-        
-        FfiConverterString.lower(`sourceDir`),
-        FfiConverterString.lower(`destDir`),
-        FfiConverterTypeSyncMode.lower(`mode`),
-        FfiConverterSequenceString.lower(`exclusions`),
-        FfiConverterOptionalTypeSyncProgressListener.lower(`listener`),
-        FfiConverterOptionalTypeSyncCancelHandle.lower(`cancelHandle`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
      * Recorded sync runs, newest first. Unreadable records are skipped.
      */
     @Throws(SyncException::class)override fun `syncHistory`(`destination`: kotlin.String): List<HistoryRecord> {
@@ -3825,31 +3850,6 @@ open class SyncEngine: Disposable, AutoCloseable, SyncEngineInterface
         it,
         
         FfiConverterString.lower(`destination`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * Like [`Self::sync_directories_with_progress`], limited to
-     * `selection`: relative files or folders. An empty list means all.
-     */
-    @Throws(SyncException::class)override fun `syncSelection`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode, `exclusions`: List<kotlin.String>, `selection`: List<kotlin.String>, `listener`: SyncProgressListener?, `cancelHandle`: SyncCancelHandle?): SyncResult {
-            return FfiConverterTypeSyncResult.lift(
-    callWithHandle {
-    uniffiRustCallWithError(SyncException) { _status ->
-    UniffiLib.uniffi_sync_engine_fn_method_syncengine_sync_selection(
-        it,
-        
-        FfiConverterString.lower(`sourceDir`),
-        FfiConverterString.lower(`destDir`),
-        FfiConverterTypeSyncMode.lower(`mode`),
-        FfiConverterSequenceString.lower(`exclusions`),
-        FfiConverterSequenceString.lower(`selection`),
-        FfiConverterOptionalTypeSyncProgressListener.lower(`listener`),
-        FfiConverterOptionalTypeSyncCancelHandle.lower(`cancelHandle`),_status)
 }
     }
     )

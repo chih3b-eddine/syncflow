@@ -1511,79 +1511,79 @@ def _uniffi_check_contract_api_version(lib):
         raise InternalError("UniFFI contract version mismatch: try cleaning and rebuilding your project")
 
 def _uniffi_check_api_checksums(lib):
-    if lib.uniffi_sync_engine_checksum_func_add_sync_drive() != 23141:
+    if lib.uniffi_sync_engine_checksum_func_add_sync_drive() != 46811:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_device_node_id() != 31945:
+    if lib.uniffi_sync_engine_checksum_func_device_node_id() != 57833:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_device_tls_files() != 65482:
+    if lib.uniffi_sync_engine_checksum_func_device_tls_files() != 33197:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_discover_peers() != 36644:
+    if lib.uniffi_sync_engine_checksum_func_discover_peers() != 46328:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_folder_overview() != 56992:
+    if lib.uniffi_sync_engine_checksum_func_folder_overview() != 43115:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_forget_device() != 10036:
+    if lib.uniffi_sync_engine_checksum_func_forget_device() != 23573:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_generate_pairing_code() != 43205:
+    if lib.uniffi_sync_engine_checksum_func_generate_pairing_code() != 47893:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_is_device_on_usb() != 4214:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_is_device_reachable() != 16175:
+    if lib.uniffi_sync_engine_checksum_func_is_device_reachable() != 62055:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_is_usb_connected() != 47316:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_load_peer_credentials() != 43786:
+    if lib.uniffi_sync_engine_checksum_func_load_peer_credentials() != 13095:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_note_auto_sync() != 18997:
+    if lib.uniffi_sync_engine_checksum_func_note_auto_sync() != 52544:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_pair_device() != 13884:
+    if lib.uniffi_sync_engine_checksum_func_pair_device() != 11302:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_pair_with_peer() != 14133:
+    if lib.uniffi_sync_engine_checksum_func_pair_with_peer() != 6679:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_pairing_fingerprint() != 11854:
+    if lib.uniffi_sync_engine_checksum_func_pairing_fingerprint() != 38764:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_poll_usb_phone() != 65444:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_recently_deleted() != 30812:
+    if lib.uniffi_sync_engine_checksum_func_recently_deleted() != 57877:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_remove_duplicate_files() != 59845:
+    if lib.uniffi_sync_engine_checksum_func_remove_duplicate_files() != 220:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_render_pairing_qr() != 5920:
+    if lib.uniffi_sync_engine_checksum_func_render_pairing_qr() != 26238:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_replaced_files() != 19548:
+    if lib.uniffi_sync_engine_checksum_func_replaced_files() != 22375:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_restore_deleted() != 597:
+    if lib.uniffi_sync_engine_checksum_func_restore_deleted() != 17603:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_restore_version() != 48465:
+    if lib.uniffi_sync_engine_checksum_func_restore_version() != 52748:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_save_peer_credentials() != 2474:
+    if lib.uniffi_sync_engine_checksum_func_save_peer_credentials() != 3602:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_settle_versions() != 9379:
+    if lib.uniffi_sync_engine_checksum_func_settle_versions() != 48229:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_start_device_server() != 16367:
+    if lib.uniffi_sync_engine_checksum_func_start_device_server() != 7530:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_start_discovery_responder() != 53111:
+    if lib.uniffi_sync_engine_checksum_func_start_discovery_responder() != 55025:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_start_peer_server() != 34477:
+    if lib.uniffi_sync_engine_checksum_func_start_peer_server() != 32120:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_start_usb_link() != 34580:
+    if lib.uniffi_sync_engine_checksum_func_start_usb_link() != 5139:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_sync_folder_with_device() != 10564:
+    if lib.uniffi_sync_engine_checksum_func_sync_folder_with_device() != 57155:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_sync_folder_with_drive() != 45376:
+    if lib.uniffi_sync_engine_checksum_func_sync_folder_with_drive() != 22771:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_sync_with_peer() != 50042:
+    if lib.uniffi_sync_engine_checksum_func_sync_with_peer() != 50942:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_discoveryresponderhandle_port() != 65448:
+    if lib.uniffi_sync_engine_checksum_method_discoveryresponderhandle_port() != 31837:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_discoveryresponderhandle_stop() != 11057:
+    if lib.uniffi_sync_engine_checksum_method_discoveryresponderhandle_stop() != 44273:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_peerserverhandle_is_syncing() != 58565:
+    if lib.uniffi_sync_engine_checksum_method_peerserverhandle_is_syncing() != 42130:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_peerserverhandle_port() != 19259:
+    if lib.uniffi_sync_engine_checksum_method_peerserverhandle_port() != 49055:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_peerserverhandle_set_pairing_code() != 57992:
+    if lib.uniffi_sync_engine_checksum_method_peerserverhandle_set_pairing_code() != 21829:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_peerserverhandle_stop() != 55297:
+    if lib.uniffi_sync_engine_checksum_method_peerserverhandle_stop() != 25725:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_method_synccancelhandle_cancel() != 58960:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
@@ -1597,23 +1597,23 @@ def _uniffi_check_api_checksums(lib):
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_constructor_synccancelhandle_new() != 4491:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_syncengine_cancel_queue_job() != 39431:
+    if lib.uniffi_sync_engine_checksum_method_syncengine_cancel_queue_job() != 13669:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_syncengine_create_relationship() != 2805:
+    if lib.uniffi_sync_engine_checksum_method_syncengine_create_relationship() != 47280:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_syncengine_default_state_dir() != 45207:
+    if lib.uniffi_sync_engine_checksum_method_syncengine_default_state_dir() != 60708:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_syncengine_delete_relationship() != 10146:
+    if lib.uniffi_sync_engine_checksum_method_syncengine_delete_relationship() != 18882:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_syncengine_enqueue_relationship() != 16119:
+    if lib.uniffi_sync_engine_checksum_method_syncengine_enqueue_relationship() != 17655:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_syncengine_enqueue_sync() != 56504:
+    if lib.uniffi_sync_engine_checksum_method_syncengine_enqueue_sync() != 57474:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_method_syncengine_find_exact_duplicates() != 75:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_method_syncengine_find_name_collisions() != 59909:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_syncengine_get_relationship() != 8366:
+    if lib.uniffi_sync_engine_checksum_method_syncengine_get_relationship() != 59807:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_method_syncengine_hash_file() != 10533:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
@@ -1621,51 +1621,51 @@ def _uniffi_check_api_checksums(lib):
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_method_syncengine_library_status() != 28253:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_syncengine_list_conflicts() != 5046:
+    if lib.uniffi_sync_engine_checksum_method_syncengine_list_conflicts() != 52265:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_syncengine_list_devices() != 15747:
+    if lib.uniffi_sync_engine_checksum_method_syncengine_list_devices() != 61361:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_syncengine_list_queue_jobs() != 29773:
+    if lib.uniffi_sync_engine_checksum_method_syncengine_list_queue_jobs() != 24400:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_syncengine_list_relationships() != 54622:
+    if lib.uniffi_sync_engine_checksum_method_syncengine_list_relationships() != 36926:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_method_syncengine_parse_sync_mode() != 47248:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_syncengine_pause_queue_job() != 42916:
+    if lib.uniffi_sync_engine_checksum_method_syncengine_pause_queue_job() != 411:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_method_syncengine_plan_directories() != 3369:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_syncengine_prune_preserved() != 44852:
+    if lib.uniffi_sync_engine_checksum_method_syncengine_prune_preserved() != 64837:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_method_syncengine_recognize_library() != 47292:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_method_syncengine_recover_destination() != 23659:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_syncengine_register_device() != 23835:
+    if lib.uniffi_sync_engine_checksum_method_syncengine_register_device() != 47190:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_syncengine_rename_device() != 14505:
+    if lib.uniffi_sync_engine_checksum_method_syncengine_rename_device() != 1231:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_syncengine_resolve_conflict() != 13907:
+    if lib.uniffi_sync_engine_checksum_method_syncengine_resolve_conflict() != 45163:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_syncengine_resume_queue_job() != 9237:
+    if lib.uniffi_sync_engine_checksum_method_syncengine_resume_queue_job() != 61497:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_syncengine_revoke_device() != 47173:
+    if lib.uniffi_sync_engine_checksum_method_syncengine_revoke_device() != 36073:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_syncengine_run_queue() != 22735:
+    if lib.uniffi_sync_engine_checksum_method_syncengine_run_queue() != 7714:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_syncengine_run_relationship() != 17383:
+    if lib.uniffi_sync_engine_checksum_method_syncengine_run_relationship() != 8960:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_method_syncengine_scan_directory() != 54046:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_syncengine_search_directory() != 47391:
+    if lib.uniffi_sync_engine_checksum_method_syncengine_search_directory() != 54886:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_syncengine_storage_info() != 37601:
+    if lib.uniffi_sync_engine_checksum_method_syncengine_storage_info() != 47708:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_method_syncengine_sync_directories() != 58101:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_method_syncengine_sync_directories_with_progress() != 22006:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_syncengine_sync_history() != 11020:
+    if lib.uniffi_sync_engine_checksum_method_syncengine_sync_history() != 55666:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_method_syncengine_sync_selection() != 3981:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
