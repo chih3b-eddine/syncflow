@@ -28,7 +28,12 @@ fun SettingsScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
 
     GlassCard(index = 1) {
         Heading("Syncing")
-        Toggle("Reachable while open", "Other devices can start a sync", model.reachable, model::updateReachable)
+        Toggle(
+            "Reachable while open",
+            "Paired devices can start a sync with this phone",
+            model.reachable,
+            model::updateReachable,
+        )
         if (model.reachable) {
             Toggle(
                 "Reachable in the background",
@@ -39,7 +44,7 @@ fun SettingsScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
         }
         Toggle(
             "Sync automatically",
-            "Soon after a file changes; deletions still ask",
+            "Soon after a file changes on this phone; deletions still ask",
             model.autoSync,
             model::updateAutoSync,
         )
@@ -55,7 +60,7 @@ fun SettingsScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
         Note("Ignored files, for example *.tmp, *.part")
         Field(model.ignored, "Nothing is ignored", model::updateIgnored)
         Label("Space for old copies")
-        Note("Deleted and replaced files, here and on your drives. The oldest go first.")
+        Note("Deleted and replaced files, on this phone and on drives it syncs. The oldest go first.")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             copyLimits.forEach { limit ->
                 ToolChip(limitName(limit), selected = model.copies?.let { it.limit == limit } ?: false) {

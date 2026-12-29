@@ -113,17 +113,18 @@ fun CleanScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
         }
     }
 
-    if (model.overview?.devices?.isNotEmpty() == true) {
+    val others = model.overview?.devices.orEmpty().map { it.name }
+    if (others.isNotEmpty()) {
         GlassCard {
             Toggle(
-                "Also remove on my other devices",
-                "Each one follows the next time you sync it.",
+                "Also remove on ${names(others)}",
+                "At the next sync with this phone.",
                 everywhere,
             ) { everywhere = it }
         }
     }
     PillButton(
-        "Move ${selected.size} $noun to trash",
+        "Move ${selected.size} $noun to trash on this phone",
         Modifier.fillMaxWidth(),
         enabled = selected.isNotEmpty() && model.running == null,
     ) { withAccess { model.removeDuplicates(selected.map { it.path }, everywhere) } }

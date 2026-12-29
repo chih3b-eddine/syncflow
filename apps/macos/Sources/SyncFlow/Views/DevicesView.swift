@@ -35,7 +35,8 @@ struct DevicesView: View {
                     GlassCard {
                         Heading(conflicts == 1 ? "1 file has two versions"
                             : "\(count(conflicts, "file")) have two versions")
-                        Note("They were changed on two devices. Choose which version to keep.")
+                        Note("Changed on two devices before they synced. "
+                            + "Choose which version to keep on all of them.")
                         PillButton(title: "Choose", wide: true) { model.sheet = .conflicts }
                     }
                 }

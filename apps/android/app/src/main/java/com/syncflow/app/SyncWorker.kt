@@ -178,7 +178,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             throw error
         } catch (error: Exception) {
             note(request, finished = false)
-            Outcome(request.deviceId, request.name, null, explain(error), auto, request.asked)
+            Outcome(request.deviceId, request.name, null, explain(error, request.name), auto, request.asked)
         } finally {
             SyncRunner.state.value = null
         }
@@ -193,7 +193,9 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     }
 
     private suspend fun sync(request: SyncRequest): FolderSyncReport = coroutineScope {
-        check(Environment.isExternalStorageManager()) { "SyncFlow needs file access." }
+        check(Environment.isExternalStorageManager()) {
+            "SyncFlow is not allowed to use files on this phone. Open SyncFlow to allow it."
+        }
         val handle = SyncCancelHandle()
         SyncRunner.handle = handle
         // Stopping the work must also stop the blocking engine call.
@@ -271,21 +273,23 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     )
 
     private fun notifyFinished(outcome: Outcome) {
-        val pending = outcome.report?.pendingDeletions?.size ?: 0
+        val pending = outcome.report?.pendingDeletions.orEmpty()
         // An automatic sync only speaks up when it needs an answer.
-        if (outcome.auto && pending == 0) {
+        if (outcome.auto && pending.isEmpty()) {
             notifications.cancel(PROGRESS_ID)
             return
         }
         val text = when {
             outcome.error != null -> outcome.error
-            pending > 0 -> "Open SyncFlow to review ${count(pending, "deletion")}."
+            pending.isNotEmpty() -> "${deletionQuestion(pending, "this phone", outcome.name)} Open SyncFlow to answer."
             else -> "Finished"
         }
         val notification = NotificationCompat.Builder(applicationContext, channel())
             .setSmallIcon(android.R.drawable.stat_notify_sync)
             .setContentTitle("Sync with ${outcome.name}")
             .setContentText(text)
+            // Long names and questions stay readable.
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setAutoCancel(true)
             .build()
         notifications.notify(FINISHED_ID, notification)

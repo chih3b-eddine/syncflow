@@ -502,6 +502,9 @@ pub struct PendingDeletion {
 pub struct FailedFile {
     pub path: String,
     pub error: String,
+    /// The side that was to change; `None` for a conflict, which changes both.
+    #[serde(default)]
+    pub side: Option<Side>,
 }
 
 /// The two versions of a file changed on both sides.
@@ -569,6 +572,15 @@ enum Step {
 }
 
 impl Step {
+    /// The side this changes, or `None` for both.
+    fn side(&self) -> Option<Side> {
+        match self {
+            Step::Receive(_) | Step::DeleteHere(_) | Step::MoveHere(..) => Some(Side::ThisDevice),
+            Step::Send(_) | Step::DeleteThere(_) | Step::MoveThere(..) => Some(Side::OtherDevice),
+            Step::Conflict { .. } => None,
+        }
+    }
+
     fn path(&self) -> &str {
         match self {
             Step::Send(e) | Step::Receive(e) | Step::DeleteHere(e) | Step::DeleteThere(e) => {
@@ -830,6 +842,7 @@ pub fn sync_folders(
             Err(err) => report.failed.push(FailedFile {
                 path: step.path().to_string(),
                 error: err.detail(),
+                side: step.side(),
             }),
         }
         progress.files_done += 1;

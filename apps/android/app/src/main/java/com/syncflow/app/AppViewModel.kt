@@ -59,7 +59,7 @@ sealed interface Sheet {
     /** Files with two versions; read from the overview, so it follows each choice. */
     data object Conflicts : Sheet
 
-    data class Failed(val files: List<FailedFile>) : Sheet
+    data class Failed(val files: List<FailedFile>, val name: String) : Sheet
 
     /** Something to tell; with [conflicts], files wait for a choice between two versions. */
     data class Notice(val title: String, val text: String, val conflicts: Boolean = false) : Sheet
@@ -234,7 +234,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         server.stop()
         if (!visible || !reachable) return
         runCatching { server.start(folder, stateDir, deviceName) }
-            .onFailure { tellOnce("server", "Not reachable", "Other devices cannot reach this phone. ${explain(it)}") }
+            .onFailure {
+                tellOnce("server", "Phone not reachable", "Other devices cannot reach this phone. ${explain(it)}")
+            }
             .onSuccess { told -= "server" }
     }
 
@@ -251,7 +253,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val seen = runCatching {
                 withContext(Dispatchers.IO) { look() }
-            }.onFailure { tellOnce("folder", "Cannot read the sync folder", explain(it)) }
+            }.onFailure { tellOnce("folder", "Cannot read the sync folder on this phone", explain(it)) }
                 .getOrNull() ?: return@launch
             told -= "folder"
             overview = seen
@@ -363,7 +365,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun sync(device: DeviceSummary, decisions: Map<String, Decision> = emptyMap()) {
         val isDrive = device.kind == DeviceKind.DRIVE
         if (!isDrive && wifiOnly && device.id !in onUsb && !onWifi(getApplication())) {
-            tell("Waiting for Wi-Fi", "To sync without it, turn off “Wi-Fi only” in Settings.")
+            tell(
+                "This phone is not on Wi-Fi",
+                "Connect it to sync with ${device.name}, or turn off “Wi-Fi only” in Settings.",
+            )
             return
         }
         setPaused(device.id, false)
@@ -388,29 +393,39 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         when {
             // An automatic sync tries again by itself.
             report == null -> if (!outcome.auto) {
-                showLater(Sheet.Notice("Could not sync", outcome.error.orEmpty()))
+                showLater(Sheet.Notice("Could not sync with ${outcome.name}", outcome.error.orEmpty()))
             }
 
             // Nothing opens over what the user is doing unless they asked for this sync.
             pending.isNotEmpty() -> if (outcome.auto) {
                 tellOnce(
                     outcome.deviceId,
-                    "${count(pending.size, "deletion")} to review",
-                    "Press Sync on ${outcome.name} to look at them.",
+                    "${count(pending.size, "deletion")} to approve",
+                    deletionQuestion(pending, "this phone", outcome.name) +
+                        "\nTo answer, press Sync next to ${outcome.name} under Devices.",
                 )
             } else {
                 open(Sheet.Approve(outcome))
             }
 
             failed.isNotEmpty() -> if (outcome.auto) {
-                tellOnce(outcome.deviceId, "${count(failed.size, "file")} not synced", failed.first().error)
+                tellOnce(
+                    outcome.deviceId,
+                    "${count(failed.size, "file")} not synced with ${outcome.name}",
+                    "${failed.first().path}\n${failureText(failed.first(), "this phone", outcome.name)}",
+                )
             } else {
-                open(Sheet.Failed(failed))
+                open(Sheet.Failed(failed, outcome.name))
             }
 
             // A paused device says so on its card.
             report.cancelled -> if (outcome.deviceId !in paused) {
-                showLater(Sheet.Notice("Sync stopped", "Press Sync on ${outcome.name} to go on."))
+                showLater(
+                    Sheet.Notice(
+                        "Sync with ${outcome.name} stopped",
+                        "To go on, press Sync next to ${outcome.name} under Devices.",
+                    ),
+                )
             }
 
             else -> {
@@ -441,16 +456,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun showCode() {
         if (!server.running) {
-            tell("Cannot show a code", "Turn on “Reachable while open” in Settings first.")
+            tell("Cannot show this phone’s code", "Turn on “Reachable while open” in Settings first.")
             return
         }
         // With only a cable, the address is a placeholder: the cable is tried first.
         val address = localAddress() ?: "127.0.0.1".takeIf { isUsbConnected() }
         if (address == null) {
-            tell("Cannot show a code", "Connect to Wi-Fi first.")
+            tell("Cannot show this phone’s code", "Connect this phone to Wi-Fi first.")
             return
         }
-        val before = overview?.devices?.size ?: 0
+        val before = overview?.devices.orEmpty().map { it.id }.toSet()
         work({}) {
             val code = generatePairingCode()
             server.offerPairing(code)
@@ -465,22 +480,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun waitForPairing(devicesBefore: Int) {
+    private fun waitForPairing(before: Set<String>) {
         viewModelScope.launch {
             while (sheet is Sheet.ShowCode) {
                 delay(2_000)
                 val seen = withContext(Dispatchers.IO) {
                     runCatching { look() }.getOrNull()
                 } ?: continue
-                if (seen.devices.size > devicesBefore) {
+                val added = seen.devices.firstOrNull { it.id !in before }
+                if (added != null) {
                     overview = seen
                     close()
-                    tell("Paired", "Press Sync on the new device to start.")
+                    tellPaired(added.name)
                     refresh()
                 }
             }
         }
     }
+
+    private fun tellPaired(name: String) =
+        tell("Paired with $name", "To start, press Sync next to $name under Devices.")
 
     /** Accepts the syncflow://pair link another device shows. */
     fun scanned(link: String) {
@@ -497,16 +516,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun pair(address: String, port: Int, code: String, fingerprint: String?) {
         open(Sheet.Pairing)
+        var name = "the other device"
         work({
-            pairDevice(
+            val id = pairDevice(
                 connectionTo(address.trim(), port, deviceName),
                 code.trim(),
                 SERVER_PORT.toUShort(),
                 stateDir,
                 fingerprint,
             )
+            runCatching { look() }.getOrNull()?.devices?.firstOrNull { it.id == id }?.let { name = it.name }
         }) {
-            tell("Paired", "Press Sync on the new device to start.")
+            tellPaired(name)
             refresh()
         }
     }
@@ -520,7 +541,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         close()
         setPaused(device.id, false)
         work({ forgetDevice(stateDir, device.id) }) {
-            tell("Removed ${device.name}", "No files were deleted.")
+            tell("Removed ${device.name}", "It no longer syncs with this phone. No files were deleted.")
             refresh()
         }
     }
@@ -538,11 +559,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun removeDuplicates(paths: List<String>, everywhere: Boolean) {
-        val others = if (everywhere) overview?.devices?.map { it.id }.orEmpty() else emptyList()
+        val ids = if (everywhere) overview?.devices?.map { it.id }.orEmpty() else emptyList()
         var removed = 0uL
-        work({ removed = removeDuplicateFiles(folder, stateDir, paths, others) }) {
+        work({ removed = removeDuplicateFiles(folder, stateDir, paths, ids) }) {
             val noun = if (removed == 1uL) "copy" else "copies"
-            tell("Moved $removed $noun to the trash", "Restore them under Recently deleted in Settings.")
+            val later = if (everywhere) " They leave your other devices at their next sync." else ""
+            tell(
+                "Moved $removed $noun to SyncFlow’s trash on this phone",
+                "Get them back in Settings, under Recently deleted.$later",
+            )
             refresh()
         }
     }

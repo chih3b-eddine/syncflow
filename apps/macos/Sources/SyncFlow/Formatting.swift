@@ -10,6 +10,12 @@ func count(_ number: Int, _ noun: String) -> String {
     "\(number.formatted()) \(noun)\(number == 1 ? "" : "s")"
 }
 
+/// "A", "A and B" or "A, B and C".
+func names(_ all: [String]) -> String {
+    guard let last = all.last, all.count > 1 else { return all.first ?? "" }
+    return all.dropLast().joined(separator: ", ") + " and " + last
+}
+
 /// "just now", "5 min ago", "today, 09:14" or a date, from an engine timestamp.
 func ago(_ timestamp: String, now: Date = Date()) -> String {
     if timestamp.isEmpty { return "never" }

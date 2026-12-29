@@ -54,11 +54,11 @@ private fun title(sheet: Sheet): String = when (sheet) {
         "${count(pending, "deletion")} to approve"
     }
 
-    is Sheet.Deleted -> if (sheet.replaced) "Earlier versions" else "Recently deleted"
+    is Sheet.Deleted -> if (sheet.replaced) "Earlier versions on this phone" else "Recently deleted on this phone"
 
     Sheet.Conflicts -> "Choose a version"
 
-    is Sheet.Failed -> "${count(sheet.files.size, "file")} not synced"
+    is Sheet.Failed -> "${count(sheet.files.size, "file")} not synced with ${sheet.name}"
 
     is Sheet.Notice -> sheet.title
 
@@ -126,7 +126,7 @@ fun Sheets(model: AppViewModel) {
                 is Sheet.Remove -> {
                     val drive = sheet.device.kind == DeviceKind.DRIVE
                     Note(
-                        "It stops syncing with this ${if (drive) "drive" else "device"}. No files are deleted on either side.",
+                        "${sheet.device.name} and this phone stop syncing. No files are deleted on either of them.",
                     )
                     PillButton(
                         "Remove ${if (drive) "drive" else "device"}",
@@ -154,8 +154,12 @@ fun Sheets(model: AppViewModel) {
                             color = LocalPalette.current.ok,
                         )
                     }
-                    if (sheet.files.isEmpty()) Note("Nothing was $nothing in the last 30 days.")
-                    if (sheet.files.isNotEmpty()) Note("Tap a file to preview it.")
+                    if (sheet.files.isEmpty()) Note("SyncFlow $nothing no files on this phone in the last 30 days.")
+                    if (sheet.files.isNotEmpty()) {
+                        Note(
+                            "Files a sync or you $nothing on this phone. Tap one to preview it.",
+                        )
+                    }
                     sheet.files.take(100).forEach { file ->
                         ItemRow(onClick = { model.open(Sheet.DeletedPreview(file, sheet)) }) {
                             Column(Modifier.weight(1f)) {
@@ -194,12 +198,12 @@ fun Sheets(model: AppViewModel) {
                 Sheet.Conflicts -> ConflictSheet(model)
 
                 is Sheet.Failed -> {
-                    Note("The other files were synced. These are tried again at the next sync.")
+                    Note("The other files were synced. These are tried again at the next sync with ${sheet.name}.")
                     sheet.files.take(100).forEach { file ->
                         ItemRow {
                             Column(Modifier.weight(1f)) {
                                 Label(file.path)
-                                Note(file.error)
+                                Note(failureText(file, "this phone", sheet.name))
                             }
                         }
                     }
@@ -220,7 +224,9 @@ fun Sheets(model: AppViewModel) {
                 }
 
                 Sheet.Reset -> {
-                    Note("Your files, sync folder and devices stay as they are. The device name is reset too.")
+                    Note(
+                        "Only on this phone. Your files, sync folder and paired devices stay. The name of this phone is reset too.",
+                    )
                     PillButton(
                         "Reset settings",
                         Modifier.fillMaxWidth(),
@@ -245,11 +251,12 @@ fun Sheets(model: AppViewModel) {
                     if (sheet.frees > 0uL) {
                         Note(
                             "This deletes ${formatBytes(sheet.frees.toLong())} of deleted and replaced files for " +
-                                "good, the oldest first. Your current files stay.",
+                                "good, on this phone and on drives plugged into it, the oldest first. " +
+                                "Your current files stay.",
                         )
                     }
                     if (model.hasDrives) {
-                        Note("Drives follow at their next sync, even if they are not plugged in now.")
+                        Note("Drives that are not plugged in follow at their next sync with this phone.")
                     }
                     PillButton(
                         if (sheet.frees > 0uL) "Delete old copies" else "Set the limit",
@@ -451,7 +458,8 @@ private fun ApproveSheet(model: AppViewModel, outcome: Outcome) {
     val pending: List<PendingDeletion> = outcome.report?.pendingDeletions.orEmpty()
     var kept by remember { mutableStateOf(setOf<String>()) }
     Note(
-        "These were deleted on one device. Nothing is removed until you confirm. Keep puts a file back where it was deleted.",
+        deletionQuestion(pending, "this phone", outcome.name) + " Choose Keep to put a file back where it was " +
+            "deleted. Nothing is deleted until you confirm.",
     )
     pending.take(200).forEach { item ->
         val keep = item.path in kept
@@ -460,9 +468,9 @@ private fun ApproveSheet(model: AppViewModel, outcome: Outcome) {
                 Label(item.path)
                 Note(
                     if (item.deletedOn == Side.THIS_DEVICE) {
-                        "Deleted on this phone"
+                        "Deleted on this phone, still on ${outcome.name}"
                     } else {
-                        "Deleted on ${outcome.name}"
+                        "Deleted on ${outcome.name}, still on this phone"
                     },
                 )
             }
@@ -477,5 +485,5 @@ private fun ApproveSheet(model: AppViewModel, outcome: Outcome) {
         }
         model.confirmDeletions(outcome, decisions)
     }
-    PillButton("Keep all for now", Modifier.fillMaxWidth(), primary = false) { model.close() }
+    PillButton("Decide later", Modifier.fillMaxWidth(), primary = false) { model.close() }
 }

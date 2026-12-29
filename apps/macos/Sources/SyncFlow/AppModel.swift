@@ -35,7 +35,7 @@ enum Sheet: Equatable {
     case deleted([TrashedFile], replaced: Bool, restored: String = "")
     /// Files with two versions; read from the overview, so it follows each choice.
     case conflicts
-    case failed([FailedFile])
+    case failed([FailedFile], name: String)
     /// Something to tell; with `conflicts`, files wait for a choice between two versions.
     case notice(title: String, text: String, conflicts: Bool = false)
     case pairing
@@ -91,6 +91,12 @@ private func describe(_ error: Error) -> String {
         }
     }
     return error.localizedDescription
+}
+
+/// For an error met while working with the device called `name`.
+private func describe(_ error: Error, name: String) -> String {
+    describe(error).replacingOccurrences(of: "the other device", with: name,
+                                         options: .caseInsensitive)
 }
 
 @MainActor
@@ -285,7 +291,7 @@ final class AppModel: ObservableObject {
                                                      host: "0.0.0.0", udpPort: discoveryPort)
             told["server"] = nil
         } catch {
-            tellOnce("server", "Not reachable",
+            tellOnce("server", "Mac not reachable",
                      "Other devices cannot reach this Mac. \(describe(error))")
         }
     }
@@ -314,7 +320,7 @@ final class AppModel: ObservableObject {
                 if probe { checkConnections(seen.devices) }
             } catch {
                 overview = nil
-                tellOnce("folder", "Cannot read the sync folder", describe(error))
+                tellOnce("folder", "Cannot read the sync folder on this Mac", describe(error))
             }
         }
     }
@@ -477,7 +483,8 @@ final class AppModel: ObservableObject {
             } catch {
                 note(finished: false)
                 // An automatic sync tries again by itself.
-                if !auto { showLater(.notice(title: "Could not sync", text: describe(error))) }
+                if !auto { showLater(.notice(title: "Could not sync with \(device.name)",
+                                             text: describe(error, name: device.name))) }
             }
         }
     }
@@ -487,13 +494,15 @@ final class AppModel: ObservableObject {
         let pending = report.pendingDeletions
         if auto {
             if !pending.isEmpty {
-                let title = "\(count(pending.count, "deletion")) to review"
-                let text = "Press Sync on \(device.name) to look at them."
+                let title = "\(count(pending.count, "deletion")) to approve"
+                let text = deletionQuestion(pending, here: "this Mac", there: device.name)
+                    + "\nTo answer, press Sync next to \(device.name) under Devices."
                 tellOnce(device.id, title, text)
                 notify(title, text)
             } else if let failure = report.failed.first {
-                tellOnce(device.id, "\(count(report.failed.count, "file")) not synced",
-                         failure.error)
+                tellOnce(device.id, "\(count(report.failed.count, "file")) not synced with \(device.name)",
+                         "\(failure.path)\n"
+                             + failureText(failure, here: "this Mac", there: device.name))
             } else {
                 told[device.id] = nil
             }
@@ -501,7 +510,7 @@ final class AppModel: ObservableObject {
             sheet = .approve(Approval(deviceId: device.id, deviceName: device.name,
                                       pending: pending))
         } else if !report.failed.isEmpty {
-            sheet = .failed(report.failed)
+            sheet = .failed(report.failed, name: device.name)
         } else if asked && !report.cancelled {
             // A paused device says so on its card.
             let text = syncSummary(report, here: "this Mac", there: device.name)
@@ -537,12 +546,12 @@ final class AppModel: ObservableObject {
 
     func showCode() {
         guard let server else {
-            tell("Cannot show a code", "Turn on “Reachable while open” in Settings first.")
+            tell("Cannot show this Mac’s code", "Turn on “Reachable while open” in Settings first.")
             return
         }
         // With only a cable, the address is a placeholder: the cable is tried first.
         guard let address = localAddress() ?? (isUsbConnected() ? "127.0.0.1" : nil) else {
-            tell("Cannot show a code", "Connect to a network first.")
+            tell("Cannot show this Mac’s code", "Connect this Mac to a network first.")
             return
         }
         do {
@@ -560,13 +569,13 @@ final class AppModel: ObservableObject {
             ]
             sheet = .showCode(link: link.string ?? "", address: "\(address):\(serverPort)",
                               code: code)
-            waitForPairing(devicesBefore: overview?.devices.count ?? 0)
+            waitForPairing(before: Set(overview?.devices.map(\.id) ?? []))
         } catch {
             tell(error)
         }
     }
 
-    private func waitForPairing(devicesBefore: Int) {
+    private func waitForPairing(before: Set<String>) {
         Task {
             while case .showCode = sheet {
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
@@ -574,10 +583,10 @@ final class AppModel: ObservableObject {
                 let seen = try? await background {
                     try folderOverview(root: root, stateDir: state, ignored: ignoring)
                 }
-                if let seen, seen.devices.count > devicesBefore {
+                if let seen, let added = seen.devices.first(where: { !before.contains($0.id) }) {
                     overview = seen
                     close()
-                    tell("Paired", "Press Sync on the new device to start.")
+                    tellPaired(added.name)
                     refresh()
                 }
             }
@@ -599,12 +608,25 @@ final class AppModel: ObservableObject {
         let config = connectionTo(host: String(host), port: port)
         let state = stateDirectory
         let code = code.trimmingCharacters(in: .whitespaces)
-        perform {
-            _ = try pairDevice(connection: config, code: code, listenPort: serverPort,
-                               stateDir: state, fingerprint: nil)
-        } then: {
-            self.tell("Paired", "Press Sync on the new device to start.")
+        let root = folder
+        Task {
+            do {
+                let name = try await background {
+                    let id = try pairDevice(connection: config, code: code, listenPort: serverPort,
+                                            stateDir: state, fingerprint: nil)
+                    let seen = try? folderOverview(root: root, stateDir: state, ignored: "")
+                    return seen?.devices.first { $0.id == id }?.name
+                }
+                tellPaired(name ?? "the other device")
+                refresh()
+            } catch {
+                tell(error)
+            }
         }
+    }
+
+    private func tellPaired(_ name: String) {
+        tell("Paired with \(name)", "To start, press Sync next to \(name) under Devices.")
     }
 
     /// Mounted removable volumes.
@@ -651,7 +673,7 @@ final class AppModel: ObservableObject {
         perform {
             try forgetDevice(stateDir: state, id: device.id)
         } then: {
-            self.tell("Removed \(device.name)", "No files were deleted.")
+            self.tell("Removed \(device.name)", "It no longer syncs with this Mac. No files were deleted.")
         }
     }
 
@@ -695,8 +717,9 @@ final class AppModel: ObservableObject {
             _ = try removeDuplicateFiles(root: root, stateDir: state, paths: paths, alsoOn: others)
         } then: {
             let noun = paths.count == 1 ? "copy" : "copies"
-            self.tell("Moved \(paths.count) \(noun) to the trash",
-                      "Restore them under Recently deleted in Settings.")
+            self.tell("Moved \(paths.count) \(noun) to SyncFlow’s trash on this Mac",
+                      "Get them back in Settings, under Recently deleted."
+                          + (everywhere ? " They leave your other devices at their next sync." : ""))
         }
     }
 

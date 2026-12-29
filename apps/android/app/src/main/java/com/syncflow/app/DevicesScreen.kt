@@ -70,7 +70,7 @@ fun DevicesScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
     if (conflicts > 0) {
         GlassCard(index = 1) {
             Heading(if (conflicts == 1) "1 file has two versions" else "${count(conflicts, "file")} have two versions")
-            Note("They were changed on two devices. Choose which version to keep.")
+            Note("Changed on two devices before they synced. Choose which version to keep on all of them.")
             PillButton("Choose", Modifier.fillMaxWidth()) { withAccess { model.open(Sheet.Conflicts) } }
         }
     }
