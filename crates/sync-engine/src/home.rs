@@ -12,6 +12,7 @@ use crate::auto;
 use crate::conflicts::{conflict_relative_path, original_of};
 use crate::folder::{self, Folder, LocalFolder, StoredBase};
 use crate::folder_net::list_partners;
+use crate::hash::hash_file;
 use crate::listing::{usage, FileList, OverviewFile, Usage};
 use crate::local::LocalEndpoint;
 use crate::model::{FileEntry, Manifest};
@@ -390,7 +391,13 @@ pub fn restore_trashed(root: &Path, state_dir: &Path, id: &str) -> PeerResult<St
         .split_once('/')
         .ok_or_else(|| PeerError::InvalidInput("not a trash entry".to_string()))?;
     let mut restored = path.to_string();
-    if local.path_of(&restored)?.exists() {
+    let target = local.path_of(&restored)?;
+    if target.is_file() && hash_file(&target)? == hash_file(&source)? {
+        // The same file is already back.
+        fs::remove_file(&source)?;
+        return Ok(restored);
+    }
+    if target.exists() {
         restored =
             conflict_relative_path(path, &util::timestamp_slug()).replace("conflict", "restored");
     }
