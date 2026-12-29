@@ -1,7 +1,7 @@
 package com.syncflow.app
 
-import com.syncflow.engine.FileKind
 import com.syncflow.engine.ConflictCopy
+import com.syncflow.engine.FileKind
 import com.syncflow.engine.Side
 import com.syncflow.engine.SortBy
 

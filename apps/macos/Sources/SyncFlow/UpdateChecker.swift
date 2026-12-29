@@ -44,9 +44,8 @@ final class UpdateChecker: ObservableObject {
         static let lastCheck = "lastUpdateCheckDate"
     }
 
-    private static let latestReleaseURL = URL(
-        string: "https://api.github.com/repos/chih3b-eddine/syncflow"
-            + "/releases/latest")!
+    private static let latestReleaseURL
+        = "https://api.github.com/repos/chih3b-eddine/syncflow/releases/latest"
     private static let throttleInterval: TimeInterval = 24 * 60 * 60
 
     init(defaults: UserDefaults = .standard,
@@ -74,7 +73,8 @@ final class UpdateChecker: ObservableObject {
         }
         defaults.set(now, forKey: Keys.lastCheck)
 
-        var request = URLRequest(url: Self.latestReleaseURL)
+        guard let url = URL(string: Self.latestReleaseURL) else { return false }
+        var request = URLRequest(url: url)
         request.timeoutInterval = 10
         request.setValue("application/vnd.github+json",
                          forHTTPHeaderField: "Accept")
@@ -97,7 +97,7 @@ final class UpdateChecker: ObservableObject {
 
     /// Pure decision logic, unit-tested without the network.
     nonisolated static func availableUpdate(from release: GitHubRelease,
-                                currentVersion: String) -> AvailableUpdate? {
+                                            currentVersion: String) -> AvailableUpdate? {
         guard release.prerelease != true,
               let tag = release.tagName,
               let urlText = release.htmlURL,

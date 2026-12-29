@@ -6,7 +6,8 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <!-- The engine works on real paths, so this sideloaded build needs
          all-files access. Not suitable for Play Store distribution. -->
-    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
     <!-- Long backups run as a foreground service with a notification. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
@@ -16,6 +17,8 @@
     <!-- A computer on the cable talks to SyncFlow as a USB accessory. -->
     <uses-feature android:name="android.hardware.usb.accessory" android:required="false" />
     <application android:label="SyncFlow" android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:theme="@style/Theme.SyncFlow">
         <activity android:name=".MainActivity" android:exported="true"
@@ -33,7 +36,8 @@
         </activity>
         <!-- The library's scanner asks for landscape; keep it upright. -->
         <activity android:name="com.journeyapps.barcodescanner.CaptureActivity"
-            android:screenOrientation="portrait" tools:replace="android:screenOrientation" />
+            android:screenOrientation="portrait" tools:replace="android:screenOrientation"
+            tools:ignore="DiscouragedApi,LockedOrientationActivity" />
         <service android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync" tools:node="merge" />
         <service android:name=".ReachableService" android:exported="false"

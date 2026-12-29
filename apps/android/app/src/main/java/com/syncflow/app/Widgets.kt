@@ -37,6 +37,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -99,6 +100,7 @@ fun Modifier.bounce(
                     fading?.cancel()
                     press.down(Motion.PRESS_SCALE)
                 }
+
                 is PressInteraction.Release, is PressInteraction.Cancel -> fading = launch { press.up() }
             }
         }
@@ -174,11 +176,7 @@ fun Heading(text: String, modifier: Modifier = Modifier) =
 
 /** A card that rises into place, [index] staggering it after the ones above. */
 @Composable
-fun GlassCard(
-    index: Int = 0,
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit,
-) {
+fun GlassCard(modifier: Modifier = Modifier, index: Int = 0, content: @Composable ColumnScope.() -> Unit) {
     val arrival = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         delay(70L * index.coerceAtMost(6))
@@ -203,8 +201,12 @@ fun GlassCard(
 }
 
 @Composable
-fun Symbol(icon: ImageVector, modifier: Modifier = Modifier, size: Dp = 22.dp, color: Color = LocalPalette.current.text) =
-    Icon(icon, contentDescription = null, modifier = modifier.size(size), tint = color)
+fun Symbol(
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    size: Dp = 22.dp,
+    color: Color = LocalPalette.current.text,
+) = Icon(icon, contentDescription = null, modifier = modifier.size(size), tint = color)
 
 @Composable
 fun IconTile(icon: ImageVector) {
@@ -307,11 +309,11 @@ fun ItemRow(
 @Composable
 fun ToolChip(
     text: String,
+    modifier: Modifier = Modifier,
     selected: Boolean = false,
     icon: ImageVector? = null,
     spinning: Boolean = false,
     color: Color? = null,
-    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val palette = LocalPalette.current
@@ -366,7 +368,12 @@ fun Toggle(name: String, help: String, checked: Boolean, onChange: (Boolean) -> 
                 .background(if (checked) ButtonBrush else SolidColor(palette.line))
                 .bounce(corner = 16.dp) { onChange(!checked) },
         ) {
-            Box(Modifier.offset(x = knob, y = 3.dp).size(26.dp).background(Color.White, CircleShape))
+            Box(
+                Modifier
+                    .offset { IntOffset(knob.roundToPx(), 3.dp.roundToPx()) }
+                    .size(26.dp)
+                    .background(Color.White, CircleShape),
+            )
         }
     }
 }

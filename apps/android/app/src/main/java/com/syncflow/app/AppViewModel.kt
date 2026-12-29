@@ -10,13 +10,13 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.syncflow.engine.*
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 enum class Screen(val title: String) {
     DEVICES("Devices"),
@@ -31,31 +31,43 @@ data class Volume(val name: String, val path: String)
 
 sealed interface Sheet {
     data object Add : Sheet
+
     data object AddComputer : Sheet
+
     data class ShowCode(val link: String, val address: String, val code: String) : Sheet
+
     data class TypeCode(val host: String = "", val code: String = "") : Sheet
+
     data object AddDrive : Sheet
+
     data class Remove(val device: DeviceSummary) : Sheet
+
     /** [start] is the folder shown first; [drive] names the volume being added. */
     data class Folder(val start: String, val drive: String? = null) : Sheet
+
     data class Approve(val outcome: Outcome) : Sheet
+
     /** Deleted files, or with [replaced] earlier versions of files. */
     data class Deleted(val files: List<TrashedFile>, val replaced: Boolean = false) : Sheet
+
     /** Files with two versions; read from the overview, so it follows each choice. */
     data object Conflicts : Sheet
+
     data class Failed(val files: List<FailedFile>) : Sheet
+
     /** A file being previewed; from Duplicates it can also be marked for [removing]. */
-    data class Preview(
-        val path: String,
-        val removing: Boolean = false,
-        val toggle: (() -> Unit)? = null,
-    ) : Sheet
+    data class Preview(val path: String, val removing: Boolean = false, val toggle: (() -> Unit)? = null) : Sheet
+
     /** A deleted or replaced file; [list] is the one to go back to. */
     data class DeletedPreview(val file: TrashedFile, val list: Deleted) : Sheet
+
     data object Filter : Sheet
+
     data object Sort : Sheet
+
     /** Asks before a [limit] deletes [frees] bytes of old copies. */
     data class LimitCopies(val limit: ULong?, val frees: ULong) : Sheet
+
     /** The answer to "check now": a newer [update], none, or a [failed] check. */
     data class Checked(val update: Update?, val failed: Boolean) : Sheet
 }
@@ -72,9 +84,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var fileView by mutableStateOf(FileView(sort = SortBy.NAME))
     var scanning by mutableStateOf(false)
         private set
-    /** When the folder was last read, for the Duplicates screen. */
-    var scannedAt by mutableStateOf(0L)
-        private set
+
     var checking by mutableStateOf(false)
         private set
     var sheet by mutableStateOf<Sheet?>(null)
@@ -82,11 +92,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var message by mutableStateOf("")
     var overview by mutableStateOf<Overview?>(null)
         private set
+
     /** Space taken by deleted and replaced files. */
     var copies by mutableStateOf<OldCopies?>(null)
         private set
+
     /** Ids of devices that answered, and drives that are plugged in. */
     var connected by mutableStateOf(setOf<String>())
+
     /** Those of [connected] that are reached through the cable. */
     var onUsb by mutableStateOf(setOf<String>())
         private set
@@ -205,7 +218,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 withContext(Dispatchers.IO) { look() }
             }.onFailure { message = explain(it) }.getOrNull() ?: return@launch
             overview = seen
-            scannedAt = System.currentTimeMillis()
             copies = withContext(Dispatchers.IO) {
                 runCatching { oldCopies(folder, stateDir) }.getOrNull()
             }
@@ -316,13 +328,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         message = when {
             // An automatic sync tries again by itself.
             report == null -> if (outcome.auto) message else outcome.error.orEmpty()
+
             report.failed.isNotEmpty() ->
                 "${count(report.failed.size, "file")} could not be synced: ${report.failed.first().error}"
+
             report.conflicts.isNotEmpty() ->
                 conflictMessage(report.conflictCopies, "this phone", outcome.name)
+
             report.cancelled -> if (outcome.deviceId in paused) "Paused." else "Sync stopped."
+
             outcome.auto && report.pendingDeletions.isNotEmpty() ->
                 "${count(report.pendingDeletions.size, "deletion")} to review: press Sync on ${outcome.name}."
+
             else -> ""
         }
         // Nothing opens over what the user is doing unless they asked for this sync.
@@ -413,8 +430,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         message = "Pairing…"
         work({
             pairDevice(
-                connectionTo(address.trim(), port, deviceName), code.trim(),
-                SERVER_PORT.toUShort(), stateDir, fingerprint,
+                connectionTo(address.trim(), port, deviceName),
+                code.trim(),
+                SERVER_PORT.toUShort(),
+                stateDir,
+                fingerprint,
             )
         }) {
             message = "Paired."

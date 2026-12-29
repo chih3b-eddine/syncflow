@@ -25,18 +25,22 @@ fun SettingsScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
         Field(model.deviceName, "Name other devices see", model::rename)
     }
 
-    GlassCard(1) {
+    GlassCard(index = 1) {
         Heading("Syncing")
         Toggle("Reachable while open", "Other devices can start a sync", model.reachable, model::updateReachable)
         if (model.reachable) {
             Toggle(
-                "Reachable in the background", "Also while hidden; shows a notification",
-                model.stayReachable, model::updateStayReachable,
+                "Reachable in the background",
+                "Also while hidden; shows a notification",
+                model.stayReachable,
+                model::updateStayReachable,
             )
         }
         Toggle(
-            "Sync automatically", "Soon after a file changes; deletions still ask",
-            model.autoSync, model::updateAutoSync,
+            "Sync automatically",
+            "Soon after a file changes; deletions still ask",
+            model.autoSync,
+            model::updateAutoSync,
         )
         Toggle("Wi-Fi only", "Never use mobile data", model.wifiOnly, model::updateWifiOnly)
         Toggle("Daily SSD sync", "While charging, if plugged in", model.dailyDriveSync, model::updateDaily)
@@ -46,7 +50,7 @@ fun SettingsScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
         Fact("Deletions", "You approve them at each sync", "Always ask")
     }
 
-    GlassCard(2) {
+    GlassCard(index = 2) {
         Heading("Storage and app")
         Note("Ignored files, for example *.tmp, *.part")
         Field(model.ignored, "Nothing is ignored", model::updateIgnored)
@@ -54,7 +58,7 @@ fun SettingsScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
         Note("Deleted and replaced files, here and on your drives. The oldest go first.")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             copyLimits.forEach { limit ->
-                ToolChip(limitName(limit), model.copies?.let { it.limit == limit } ?: false) {
+                ToolChip(limitName(limit), selected = model.copies?.let { it.limit == limit } ?: false) {
                     withAccess { model.chooseLimit(limit) }
                 }
             }

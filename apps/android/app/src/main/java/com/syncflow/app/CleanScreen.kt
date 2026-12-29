@@ -26,6 +26,7 @@ fun CleanScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
 
     val duplicates = remember(files, rule) { files?.duplicates(rule) }
     val groups = duplicates?.groups.orEmpty()
+
     fun removing(copy: DuplicateCopy) = choices[copy.path] ?: copy.remove
 
     val selected = groups.flatMap { group -> group.copies.filter(::removing) }
@@ -55,7 +56,7 @@ fun CleanScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
     }
     if (groups.isEmpty()) return@ScreenColumn
 
-    GlassCard(1) {
+    GlassCard(index = 1) {
         Heading("Choose for all groups")
         Note("Keep one copy of each:")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -78,7 +79,7 @@ fun CleanScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
     }
 
     groups.take(SHOWN_GROUPS).forEachIndexed { index, group ->
-        GlassCard(index + 2) {
+        GlassCard(index = index + 2) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Heading(group.copies.first().path.substringAfterLast('/'))

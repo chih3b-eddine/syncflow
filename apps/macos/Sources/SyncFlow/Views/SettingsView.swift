@@ -38,7 +38,8 @@ struct SettingsView: View {
             SwitchRow(title: "Sync automatically",
                       help: "Soon after a file changes; deletions still ask",
                       isOn: $model.autoSync)
-            SwitchRow(title: "Phones over USB", help: "Switches any Android phone you plug in; stops file transfer to it",
+            SwitchRow(title: "Phones over USB",
+                      help: "Switches any Android phone you plug in; stops file transfer to it",
                       isOn: $model.usbPhones)
             SwitchRow(title: "Daily SSD sync", help: "While SyncFlow runs, if plugged in",
                       isOn: $model.dailyDriveSync)

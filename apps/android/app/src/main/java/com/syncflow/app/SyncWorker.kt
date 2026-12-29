@@ -9,13 +9,13 @@ import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.work.*
 import com.syncflow.engine.*
+import java.io.File
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
-import java.io.File
-import java.util.concurrent.TimeUnit
 
 /** The sync running right now. [progress] is null while folders are compared. */
 data class RunState(val deviceId: String, val progress: Float? = null)
@@ -100,6 +100,7 @@ data class SyncRequest(
  */
 suspend fun deviceDue(context: Context, stateDir: String): DeviceSummary? = withContext(Dispatchers.IO) {
     val preferences = Preferences(context)
+
     fun due() = runCatching {
         folderOverview(preferences.folder, stateDir, preferences.ignored)
     }.getOrNull()?.devices.orEmpty().filter { it.syncDue && it.id !in preferences.paused }
@@ -133,7 +134,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 val tried = mutableSetOf<String>()
                 while (true) {
                     val device = deviceDue(applicationContext, stateDir)?.takeIf { tried.add(it.id) } ?: break
-                    run(SyncRequest(device.id, device.name, device.kind == DeviceKind.DRIVE, changeId = device.changeId))
+                    val isDrive = device.kind == DeviceKind.DRIVE
+                    run(SyncRequest(device.id, device.name, isDrive, changeId = device.changeId))
                 }
             }
         } else if (path == null) {
@@ -203,12 +205,22 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             val listener = progressListener(request)
             if (request.isDrive) {
                 syncFolderWithDrive(
-                    preferences.folder, stateDir, request.deviceId, options, listener, handle,
+                    preferences.folder,
+                    stateDir,
+                    request.deviceId,
+                    options,
+                    listener,
+                    handle,
                 )
             } else {
                 syncFolderWithDevice(
-                    preferences.folder, stateDir, request.deviceId,
-                    connectionTo("", 0, preferences.deviceName), options, listener, handle,
+                    preferences.folder,
+                    stateDir,
+                    request.deviceId,
+                    connectionTo("", 0, preferences.deviceName),
+                    options,
+                    listener,
+                    handle,
                 )
             }
         } finally {

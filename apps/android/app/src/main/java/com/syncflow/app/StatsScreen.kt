@@ -45,7 +45,7 @@ private fun DeviceStats(name: String, whenSeen: String, usage: Usage, index: Int
     var chosen by remember { mutableStateOf<FileKind?>(null) }
     val total = usage.bytes.toLong()
 
-    GlassCard(index, Modifier.animateContentSize()) {
+    GlassCard(Modifier.animateContentSize(), index) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Heading(name, Modifier.weight(1f))
             Note(whenSeen)
@@ -91,7 +91,10 @@ private fun DeviceStats(name: String, whenSeen: String, usage: Usage, index: Int
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             usage.kinds.forEach { (kind) ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
                     Dot(kind)
                     Note(kind.label)
                 }

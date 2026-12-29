@@ -21,38 +21,54 @@ import com.google.zxing.BarcodeFormat
 import com.journeyapps.barcodescanner.BarcodeEncoder
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
-import com.syncflow.engine.DeviceFilter
-import com.syncflow.engine.FileView
-import com.syncflow.engine.SortBy
 import com.syncflow.engine.Decision
+import com.syncflow.engine.DeviceFilter
 import com.syncflow.engine.DeviceKind
+import com.syncflow.engine.FileView
 import com.syncflow.engine.KeepVersion
 import com.syncflow.engine.PendingDeletion
 import com.syncflow.engine.Side
+import com.syncflow.engine.SortBy
 import com.syncflow.engine.TwoVersions
 import com.syncflow.engine.VersionFile
 import java.io.File
 
 private fun title(sheet: Sheet): String = when (sheet) {
     Sheet.Add -> "Add a device"
+
     Sheet.AddComputer -> "Computer or phone"
+
     is Sheet.ShowCode -> "Scan this code"
+
     is Sheet.TypeCode -> "Type a code"
+
     Sheet.AddDrive -> "SSD or USB drive"
+
     is Sheet.Remove -> "Remove ${sheet.device.name}?"
+
     is Sheet.Folder -> "Sync folder"
+
     is Sheet.Approve -> {
         val pending = sheet.outcome.report?.pendingDeletions?.size ?: 0
         "${count(pending, "deletion")} to approve"
     }
+
     is Sheet.Deleted -> if (sheet.replaced) "Earlier versions" else "Recently deleted"
+
     Sheet.Conflicts -> "Choose a version"
+
     is Sheet.Failed -> "${count(sheet.files.size, "file")} not synced"
+
     is Sheet.Preview -> sheet.path.substringAfterLast('/')
+
     is Sheet.DeletedPreview -> sheet.file.path.substringAfterLast('/')
+
     Sheet.Filter -> "Filter"
+
     Sheet.Sort -> "Sort by"
+
     is Sheet.LimitCopies -> "Limit old copies to ${limitName(sheet.limit)}?"
+
     is Sheet.Checked -> "Updates"
 }
 
@@ -76,6 +92,7 @@ fun Sheets(model: AppViewModel) {
                         model.open(Sheet.AddDrive)
                     }
                 }
+
                 Sheet.AddComputer -> {
                     Choice("Scan its QR code", "Shown by SyncFlow on the other device") {
                         scan.launch(
@@ -92,8 +109,11 @@ fun Sheets(model: AppViewModel) {
                         model.open(Sheet.TypeCode())
                     }
                 }
+
                 is Sheet.ShowCode -> CodeSheet(sheet)
+
                 is Sheet.TypeCode -> TypeSheet(model)
+
                 Sheet.AddDrive -> {
                     val volumes = remember { model.volumes() }
                     if (volumes.isEmpty()) Note("Plug in a drive, then open this again.")
@@ -103,9 +123,12 @@ fun Sheets(model: AppViewModel) {
                         }
                     }
                 }
+
                 is Sheet.Remove -> {
                     val drive = sheet.device.kind == DeviceKind.DRIVE
-                    Note("It stops syncing with this ${if (drive) "drive" else "device"}. No files are deleted on either side.")
+                    Note(
+                        "It stops syncing with this ${if (drive) "drive" else "device"}. No files are deleted on either side.",
+                    )
                     PillButton(
                         "Remove ${if (drive) "drive" else "device"}",
                         Modifier.fillMaxWidth(),
@@ -113,6 +136,7 @@ fun Sheets(model: AppViewModel) {
                         color = LocalPalette.current.bad,
                     ) { model.forget(sheet.device) }
                 }
+
                 is Sheet.Folder -> {
                     val drive = sheet.drive
                     val root = if (drive != null) sheet.start else Environment.getExternalStorageDirectory().path
@@ -120,7 +144,9 @@ fun Sheets(model: AppViewModel) {
                         if (drive != null) model.addDrive(drive, path) else model.chooseFolder(path)
                     }
                 }
+
                 is Sheet.Approve -> ApproveSheet(model, sheet.outcome)
+
                 is Sheet.Deleted -> {
                     val nothing = if (sheet.replaced) "replaced" else "deleted"
                     if (sheet.files.isEmpty()) Note("Nothing was $nothing in the last 30 days.")
@@ -135,6 +161,7 @@ fun Sheets(model: AppViewModel) {
                         }
                     }
                 }
+
                 is Sheet.Preview -> {
                     Preview(File(model.folder, sheet.path))
                     if (sheet.toggle != null || sheet.removing) {
@@ -150,6 +177,7 @@ fun Sheets(model: AppViewModel) {
                         }
                     }
                 }
+
                 is Sheet.DeletedPreview -> {
                     Preview(File(sheet.file.location))
                     PillButton("Restore", Modifier.fillMaxWidth()) { model.restore(sheet.file, sheet.list.replaced) }
@@ -157,7 +185,9 @@ fun Sheets(model: AppViewModel) {
                         model.open(sheet.list)
                     }
                 }
+
                 Sheet.Conflicts -> ConflictSheet(model)
+
                 is Sheet.Failed -> {
                     Note("The other files were synced. These are tried again at the next sync.")
                     sheet.files.take(100).forEach { file ->
@@ -169,7 +199,9 @@ fun Sheets(model: AppViewModel) {
                         }
                     }
                 }
+
                 Sheet.Filter -> FilterSheet(model)
+
                 Sheet.Sort -> SortBy.entries.forEach { sort ->
                     ItemRow(onClick = {
                         model.fileView = model.fileView.copy(sort = sort)
@@ -179,6 +211,7 @@ fun Sheets(model: AppViewModel) {
                         if (model.fileView.sort == sort) Note("✓", color = LocalPalette.current.accentText)
                     }
                 }
+
                 is Sheet.LimitCopies -> {
                     if (sheet.frees > 0uL) {
                         Note(
@@ -196,6 +229,7 @@ fun Sheets(model: AppViewModel) {
                         color = LocalPalette.current.bad,
                     ) { model.applyLimit(sheet.limit) }
                 }
+
                 is Sheet.Checked -> CheckedSheet(model, sheet)
             }
         }
@@ -239,6 +273,7 @@ private fun FilterSheet(model: AppViewModel) {
     val view = model.fileView
     val files = model.overview?.files
     val devices = model.overview?.devices.orEmpty()
+
     fun choose(next: FileView) {
         model.fileView = next
     }
@@ -246,7 +281,7 @@ private fun FilterSheet(model: AppViewModel) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         remember(files) { files?.extensions().orEmpty().take(30) }.forEach { extension ->
             val on = view.extension == extension
-            ToolChip(".$extension", on) { choose(view.copy(extension = if (on) "" else extension)) }
+            ToolChip(".$extension", selected = on) { choose(view.copy(extension = if (on) "" else extension)) }
         }
     }
     if (devices.isNotEmpty()) {
@@ -257,7 +292,7 @@ private fun FilterSheet(model: AppViewModel) {
             } + (DeviceFilter.OnlyHere to "Only here")
             choices.forEach { (filter, label) ->
                 val on = view.device == filter
-                ToolChip(label, on) { choose(view.copy(device = if (on) null else filter)) }
+                ToolChip(label, selected = on) { choose(view.copy(device = if (on) null else filter)) }
             }
         }
     }
@@ -286,7 +321,9 @@ private fun CheckedSheet(model: AppViewModel, sheet: Sheet.Checked) {
                 Heading("Could not check for updates")
                 Note("Check your connection and try again.")
             }
+
             sheet.update != null -> Heading("Version ${sheet.update.version} is available")
+
             else -> {
                 Heading("SyncFlow is up to date")
                 Note("You have version ${model.version}.")
@@ -357,7 +394,9 @@ private fun ApproveSheet(model: AppViewModel, outcome: Outcome) {
     val palette = LocalPalette.current
     val pending: List<PendingDeletion> = outcome.report?.pendingDeletions.orEmpty()
     var kept by remember { mutableStateOf(setOf<String>()) }
-    Note("These were deleted on one device. Nothing is removed until you confirm. Keep puts a file back where it was deleted.")
+    Note(
+        "These were deleted on one device. Nothing is removed until you confirm. Keep puts a file back where it was deleted.",
+    )
     pending.take(200).forEach { item ->
         val keep = item.path in kept
         ItemRow(onClick = { kept = if (keep) kept - item.path else kept + item.path }) {
