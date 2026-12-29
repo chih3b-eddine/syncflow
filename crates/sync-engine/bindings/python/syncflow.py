@@ -631,6 +631,9 @@ _UniffiLib.uniffi_sync_engine_checksum_func_add_sync_drive.restype = ctypes.c_ui
 _UniffiLib.uniffi_sync_engine_checksum_func_device_node_id.argtypes = (
 )
 _UniffiLib.uniffi_sync_engine_checksum_func_device_node_id.restype = ctypes.c_uint16
+_UniffiLib.uniffi_sync_engine_checksum_func_device_tls_files.argtypes = (
+)
+_UniffiLib.uniffi_sync_engine_checksum_func_device_tls_files.restype = ctypes.c_uint16
 _UniffiLib.uniffi_sync_engine_checksum_func_discover_peers.argtypes = (
 )
 _UniffiLib.uniffi_sync_engine_checksum_func_discover_peers.restype = ctypes.c_uint16
@@ -865,6 +868,11 @@ _UniffiLib.uniffi_sync_engine_fn_func_device_node_id.argtypes = (
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_sync_engine_fn_func_device_node_id.restype = _UniffiRustBuffer
+_UniffiLib.uniffi_sync_engine_fn_func_device_tls_files.argtypes = (
+    _UniffiRustBuffer,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_sync_engine_fn_func_device_tls_files.restype = _UniffiRustBuffer
 _UniffiLib.uniffi_sync_engine_fn_func_discover_peers.argtypes = (
     ctypes.c_uint64,
     ctypes.c_uint16,
@@ -966,6 +974,7 @@ _UniffiLib.uniffi_sync_engine_fn_func_save_peer_credentials.argtypes = (
     _UniffiRustBuffer,
     _UniffiRustBuffer,
     ctypes.c_uint16,
+    _UniffiRustBuffer,
     _UniffiRustBuffer,
     _UniffiRustBuffer,
     _UniffiRustBuffer,
@@ -1456,6 +1465,8 @@ def _uniffi_check_api_checksums(lib):
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_device_node_id() != 31945:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_sync_engine_checksum_func_device_tls_files() != 65482:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_discover_peers() != 36644:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_folder_overview() != 54662:
@@ -1472,7 +1483,7 @@ def _uniffi_check_api_checksums(lib):
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_load_peer_credentials() != 43786:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_pair_device() != 3637:
+    if lib.uniffi_sync_engine_checksum_func_pair_device() != 13884:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_pair_with_peer() != 14133:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
@@ -1488,7 +1499,7 @@ def _uniffi_check_api_checksums(lib):
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_restore_deleted() != 597:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_save_peer_credentials() != 57882:
+    if lib.uniffi_sync_engine_checksum_func_save_peer_credentials() != 2474:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_start_device_server() != 16367:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
@@ -3591,22 +3602,25 @@ class PairingResult:
     Result of pairing. Store `token` in the platform key store
     (Keychain/Keystore); the server keeps only its salted hash.
 """
-    def __init__(self, *, device_id:str, token:str, server_name:typing.Optional[str]):
+    def __init__(self, *, device_id:str, token:str, server_name:typing.Optional[str], server_fingerprint:typing.Optional[str]):
         self.device_id = device_id
         self.token = token
         self.server_name = server_name
+        self.server_fingerprint = server_fingerprint
         
         
 
     
     def __str__(self):
-        return "PairingResult(device_id={}, token={}, server_name={})".format(self.device_id, self.token, self.server_name)
+        return "PairingResult(device_id={}, token={}, server_name={}, server_fingerprint={})".format(self.device_id, self.token, self.server_name, self.server_fingerprint)
     def __eq__(self, other):
         if self.device_id != other.device_id:
             return False
         if self.token != other.token:
             return False
         if self.server_name != other.server_name:
+            return False
+        if self.server_fingerprint != other.server_fingerprint:
             return False
         return True
 
@@ -3617,6 +3631,7 @@ class _UniffiFfiConverterTypePairingResult(_UniffiConverterRustBuffer):
             device_id=_UniffiFfiConverterString.read(buf),
             token=_UniffiFfiConverterString.read(buf),
             server_name=_UniffiFfiConverterOptionalString.read(buf),
+            server_fingerprint=_UniffiFfiConverterOptionalString.read(buf),
         )
 
     @staticmethod
@@ -3624,12 +3639,14 @@ class _UniffiFfiConverterTypePairingResult(_UniffiConverterRustBuffer):
         _UniffiFfiConverterString.check_lower(value.device_id)
         _UniffiFfiConverterString.check_lower(value.token)
         _UniffiFfiConverterOptionalString.check_lower(value.server_name)
+        _UniffiFfiConverterOptionalString.check_lower(value.server_fingerprint)
 
     @staticmethod
     def write(value, buf):
         _UniffiFfiConverterString.write(value.device_id, buf)
         _UniffiFfiConverterString.write(value.token, buf)
         _UniffiFfiConverterOptionalString.write(value.server_name, buf)
+        _UniffiFfiConverterOptionalString.write(value.server_fingerprint, buf)
 
 @dataclass
 class PeerActionResult:
@@ -3718,17 +3735,18 @@ class PeerTlsFiles:
     PEM file paths and options for a TLS peer connection. A server needs
     `cert_file` + `key_file`; a client verifies against `ca_file`.
 """
-    def __init__(self, *, cert_file:typing.Optional[str], key_file:typing.Optional[str], ca_file:typing.Optional[str], insecure:bool):
+    def __init__(self, *, cert_file:typing.Optional[str], key_file:typing.Optional[str], ca_file:typing.Optional[str], insecure:bool, fingerprint:typing.Optional[str]):
         self.cert_file = cert_file
         self.key_file = key_file
         self.ca_file = ca_file
         self.insecure = insecure
+        self.fingerprint = fingerprint
         
         
 
     
     def __str__(self):
-        return "PeerTlsFiles(cert_file={}, key_file={}, ca_file={}, insecure={})".format(self.cert_file, self.key_file, self.ca_file, self.insecure)
+        return "PeerTlsFiles(cert_file={}, key_file={}, ca_file={}, insecure={}, fingerprint={})".format(self.cert_file, self.key_file, self.ca_file, self.insecure, self.fingerprint)
     def __eq__(self, other):
         if self.cert_file != other.cert_file:
             return False
@@ -3737,6 +3755,8 @@ class PeerTlsFiles:
         if self.ca_file != other.ca_file:
             return False
         if self.insecure != other.insecure:
+            return False
+        if self.fingerprint != other.fingerprint:
             return False
         return True
 
@@ -3748,6 +3768,7 @@ class _UniffiFfiConverterTypePeerTlsFiles(_UniffiConverterRustBuffer):
             key_file=_UniffiFfiConverterOptionalString.read(buf),
             ca_file=_UniffiFfiConverterOptionalString.read(buf),
             insecure=_UniffiFfiConverterBoolean.read(buf),
+            fingerprint=_UniffiFfiConverterOptionalString.read(buf),
         )
 
     @staticmethod
@@ -3756,6 +3777,7 @@ class _UniffiFfiConverterTypePeerTlsFiles(_UniffiConverterRustBuffer):
         _UniffiFfiConverterOptionalString.check_lower(value.key_file)
         _UniffiFfiConverterOptionalString.check_lower(value.ca_file)
         _UniffiFfiConverterBoolean.check_lower(value.insecure)
+        _UniffiFfiConverterOptionalString.check_lower(value.fingerprint)
 
     @staticmethod
     def write(value, buf):
@@ -3763,6 +3785,7 @@ class _UniffiFfiConverterTypePeerTlsFiles(_UniffiConverterRustBuffer):
         _UniffiFfiConverterOptionalString.write(value.key_file, buf)
         _UniffiFfiConverterOptionalString.write(value.ca_file, buf)
         _UniffiFfiConverterBoolean.write(value.insecure, buf)
+        _UniffiFfiConverterOptionalString.write(value.fingerprint, buf)
 
 class _UniffiFfiConverterOptionalTypePeerTlsFiles(_UniffiConverterRustBuffer):
     @classmethod
@@ -3851,19 +3874,20 @@ class PeerCredentials:
     """
     Credentials issued at pairing. `server_name` may be empty.
 """
-    def __init__(self, *, host:str, port:int, device_id:str, token:str, server_name:str, paired_at:str):
+    def __init__(self, *, host:str, port:int, device_id:str, token:str, server_name:str, paired_at:str, fingerprint:typing.Optional[str]):
         self.host = host
         self.port = port
         self.device_id = device_id
         self.token = token
         self.server_name = server_name
         self.paired_at = paired_at
+        self.fingerprint = fingerprint
         
         
 
     
     def __str__(self):
-        return "PeerCredentials(host={}, port={}, device_id={}, token={}, server_name={}, paired_at={})".format(self.host, self.port, self.device_id, self.token, self.server_name, self.paired_at)
+        return "PeerCredentials(host={}, port={}, device_id={}, token={}, server_name={}, paired_at={}, fingerprint={})".format(self.host, self.port, self.device_id, self.token, self.server_name, self.paired_at, self.fingerprint)
     def __eq__(self, other):
         if self.host != other.host:
             return False
@@ -3877,6 +3901,8 @@ class PeerCredentials:
             return False
         if self.paired_at != other.paired_at:
             return False
+        if self.fingerprint != other.fingerprint:
+            return False
         return True
 
 class _UniffiFfiConverterTypePeerCredentials(_UniffiConverterRustBuffer):
@@ -3889,6 +3915,7 @@ class _UniffiFfiConverterTypePeerCredentials(_UniffiConverterRustBuffer):
             token=_UniffiFfiConverterString.read(buf),
             server_name=_UniffiFfiConverterString.read(buf),
             paired_at=_UniffiFfiConverterString.read(buf),
+            fingerprint=_UniffiFfiConverterOptionalString.read(buf),
         )
 
     @staticmethod
@@ -3899,6 +3926,7 @@ class _UniffiFfiConverterTypePeerCredentials(_UniffiConverterRustBuffer):
         _UniffiFfiConverterString.check_lower(value.token)
         _UniffiFfiConverterString.check_lower(value.server_name)
         _UniffiFfiConverterString.check_lower(value.paired_at)
+        _UniffiFfiConverterOptionalString.check_lower(value.fingerprint)
 
     @staticmethod
     def write(value, buf):
@@ -3908,6 +3936,7 @@ class _UniffiFfiConverterTypePeerCredentials(_UniffiConverterRustBuffer):
         _UniffiFfiConverterString.write(value.token, buf)
         _UniffiFfiConverterString.write(value.server_name, buf)
         _UniffiFfiConverterString.write(value.paired_at, buf)
+        _UniffiFfiConverterOptionalString.write(value.fingerprint, buf)
 
 class _UniffiFfiConverterSequenceTypePeerActionResult(_UniffiConverterRustBuffer):
     @classmethod
@@ -7259,6 +7288,23 @@ def device_node_id(state_dir: str) -> str:
         *_uniffi_lowered_args,
     )
     return _uniffi_lift_return(_uniffi_ffi_result)
+def device_tls_files(state_dir: str) -> PeerTlsFiles:
+    """
+    This device's own certificate, for a server started with [`crate::ffi::start_peer_server`].
+"""
+    
+    _UniffiFfiConverterString.check_lower(state_dir)
+    _uniffi_lowered_args = (
+        _UniffiFfiConverterString.lower(state_dir),
+    )
+    _uniffi_lift_return = _UniffiFfiConverterTypePeerTlsFiles.lift
+    _uniffi_error_converter = _UniffiFfiConverterTypePeerSyncError
+    _uniffi_ffi_result = _uniffi_rust_call_with_error(
+        _uniffi_error_converter,
+        _UniffiLib.uniffi_sync_engine_fn_func_device_tls_files,
+        *_uniffi_lowered_args,
+    )
+    return _uniffi_lift_return(_uniffi_ffi_result)
 def discover_peers(timeout_ms: int,port: int,target: str) -> typing.List[DiscoveredPeer]:
     """
     Look for peers for `timeout_ms`. `target` is a broadcast address or one host.
@@ -7418,7 +7464,7 @@ def load_peer_credentials(state_dir: str,host: str,port: int) -> typing.Optional
 def pair_device(connection: PeerConnectionConfig,code: str,listen_port: int,state_dir: str,fingerprint: typing.Optional[str]) -> str:
     """
     Pair with a device showing `code`, and return its id. Either side can then sync.
-    Without a `fingerprint` (code typed by hand) the certificate seen now is trusted.
+    Without a `fingerprint` (code typed by hand) the code itself proves the certificate.
 """
     
     _UniffiFfiConverterTypePeerConnectionConfig.check_lower(connection)
@@ -7583,7 +7629,7 @@ def restore_deleted(root: str,state_dir: str,id: str) -> str:
         *_uniffi_lowered_args,
     )
     return _uniffi_lift_return(_uniffi_ffi_result)
-def save_peer_credentials(state_dir: str,host: str,port: int,device_id: str,token: str,server_name: str) -> str:
+def save_peer_credentials(state_dir: str,host: str,port: int,device_id: str,token: str,server_name: str,fingerprint: typing.Optional[str]) -> str:
     """
     Save pairing credentials to `peers.json` in `state_dir`; returns its path.
 """
@@ -7599,6 +7645,8 @@ def save_peer_credentials(state_dir: str,host: str,port: int,device_id: str,toke
     _UniffiFfiConverterString.check_lower(token)
 
     _UniffiFfiConverterString.check_lower(server_name)
+
+    _UniffiFfiConverterOptionalString.check_lower(fingerprint)
     _uniffi_lowered_args = (
         _UniffiFfiConverterString.lower(state_dir),
         _UniffiFfiConverterString.lower(host),
@@ -7606,6 +7654,7 @@ def save_peer_credentials(state_dir: str,host: str,port: int,device_id: str,toke
         _UniffiFfiConverterString.lower(device_id),
         _UniffiFfiConverterString.lower(token),
         _UniffiFfiConverterString.lower(server_name),
+        _UniffiFfiConverterOptionalString.lower(fingerprint),
     )
     _uniffi_lift_return = _UniffiFfiConverterString.lift
     _uniffi_error_converter = _UniffiFfiConverterTypePeerSyncError
@@ -7878,6 +7927,7 @@ __all__ = [
     "TrashedFile",
     "add_sync_drive",
     "device_node_id",
+    "device_tls_files",
     "discover_peers",
     "folder_overview",
     "forget_device",

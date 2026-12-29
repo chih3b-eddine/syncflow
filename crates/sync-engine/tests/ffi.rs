@@ -509,6 +509,7 @@ fn ffi_peer_credentials_round_trip() {
         "device-123".to_string(),
         "secret-token".to_string(),
         "nas".to_string(),
+        Some("cafe".to_string()),
     )
     .unwrap();
     assert!(path.ends_with("peers.json"), "path: {path}");
@@ -523,6 +524,7 @@ fn ffi_peer_credentials_round_trip() {
         .unwrap()
         .expect("saved credentials");
     assert_eq!(loaded.device_id, "device-123");
+    assert_eq!(loaded.fingerprint.as_deref(), Some("cafe"));
     assert_eq!(loaded.token, "secret-token");
     assert_eq!(loaded.server_name, "nas");
     assert_eq!(loaded.host, "192.168.1.9");

@@ -777,6 +777,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sync_engine_checksum_func_device_node_id(
     ): Int
+    external fun uniffi_sync_engine_checksum_func_device_tls_files(
+    ): Int
     external fun uniffi_sync_engine_checksum_func_folder_overview(
     ): Int
     external fun uniffi_sync_engine_checksum_func_forget_device(
@@ -1063,7 +1065,7 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_func_render_pairing_qr(`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sync_engine_fn_func_save_peer_credentials(`stateDir`: RustBuffer.ByValue,`host`: RustBuffer.ByValue,`port`: Short,`deviceId`: RustBuffer.ByValue,`token`: RustBuffer.ByValue,`serverName`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_sync_engine_fn_func_save_peer_credentials(`stateDir`: RustBuffer.ByValue,`host`: RustBuffer.ByValue,`port`: Short,`deviceId`: RustBuffer.ByValue,`token`: RustBuffer.ByValue,`serverName`: RustBuffer.ByValue,`fingerprint`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_func_start_discovery_responder(`name`: RustBuffer.ByValue,`tcpPort`: Short,`host`: RustBuffer.ByValue,`udpPort`: Short,uniffi_out_err: Pointer, 
     ): Long
@@ -1074,6 +1076,8 @@ internal object UniffiLib {
     external fun uniffi_sync_engine_fn_func_add_sync_drive(`stateDir`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_func_device_node_id(`stateDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_func_device_tls_files(`stateDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_func_folder_overview(`root`: RustBuffer.ByValue,`stateDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1239,7 +1243,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sync_engine_checksum_func_render_pairing_qr() and 0xFFFF) != 5920) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_save_peer_credentials() and 0xFFFF) != 57882) {
+    if ((lib.uniffi_sync_engine_checksum_func_save_peer_credentials() and 0xFFFF) != 2474) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_func_start_discovery_responder() and 0xFFFF) != 53111) {
@@ -1257,6 +1261,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sync_engine_checksum_func_device_node_id() and 0xFFFF) != 31945) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sync_engine_checksum_func_device_tls_files() and 0xFFFF) != 65482) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sync_engine_checksum_func_folder_overview() and 0xFFFF) != 54662) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1272,7 +1279,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sync_engine_checksum_func_is_usb_connected() and 0xFFFF) != 47316) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_pair_device() and 0xFFFF) != 3637) {
+    if ((lib.uniffi_sync_engine_checksum_func_pair_device() and 0xFFFF) != 13884) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_func_pairing_fingerprint() and 0xFFFF) != 11854) {
@@ -5253,6 +5260,11 @@ data class PairingResult (
     var `token`: kotlin.String
     , 
     var `serverName`: kotlin.String?
+    , 
+    /**
+     * To save with the credentials; `None` without encryption.
+     */
+    var `serverFingerprint`: kotlin.String?
     
 ){
     
@@ -5272,19 +5284,22 @@ public object FfiConverterTypePairingResult: FfiConverterRustBuffer<PairingResul
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
     override fun allocationSize(value: PairingResult) = (
             FfiConverterString.allocationSize(value.`deviceId`) +
             FfiConverterString.allocationSize(value.`token`) +
-            FfiConverterOptionalString.allocationSize(value.`serverName`)
+            FfiConverterOptionalString.allocationSize(value.`serverName`) +
+            FfiConverterOptionalString.allocationSize(value.`serverFingerprint`)
     )
 
     override fun write(value: PairingResult, buf: ByteBuffer) {
             FfiConverterString.write(value.`deviceId`, buf)
             FfiConverterString.write(value.`token`, buf)
             FfiConverterOptionalString.write(value.`serverName`, buf)
+            FfiConverterOptionalString.write(value.`serverFingerprint`, buf)
     }
 }
 
@@ -5440,6 +5455,8 @@ data class PeerCredentials (
     var `serverName`: kotlin.String
     , 
     var `pairedAt`: kotlin.String
+    , 
+    var `fingerprint`: kotlin.String?
     
 ){
     
@@ -5462,6 +5479,7 @@ public object FfiConverterTypePeerCredentials: FfiConverterRustBuffer<PeerCreden
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
@@ -5471,7 +5489,8 @@ public object FfiConverterTypePeerCredentials: FfiConverterRustBuffer<PeerCreden
             FfiConverterString.allocationSize(value.`deviceId`) +
             FfiConverterString.allocationSize(value.`token`) +
             FfiConverterString.allocationSize(value.`serverName`) +
-            FfiConverterString.allocationSize(value.`pairedAt`)
+            FfiConverterString.allocationSize(value.`pairedAt`) +
+            FfiConverterOptionalString.allocationSize(value.`fingerprint`)
     )
 
     override fun write(value: PeerCredentials, buf: ByteBuffer) {
@@ -5481,6 +5500,7 @@ public object FfiConverterTypePeerCredentials: FfiConverterRustBuffer<PeerCreden
             FfiConverterString.write(value.`token`, buf)
             FfiConverterString.write(value.`serverName`, buf)
             FfiConverterString.write(value.`pairedAt`, buf)
+            FfiConverterOptionalString.write(value.`fingerprint`, buf)
     }
 }
 
@@ -5554,9 +5574,14 @@ data class PeerTlsFiles (
     var `caFile`: kotlin.String?
     , 
     /**
-     * Encrypt without verifying the server. Testing only.
+     * Encrypt without verifying the server. Safe while pairing, where the code proves it.
      */
     var `insecure`: kotlin.Boolean
+    , 
+    /**
+     * Accept only the certificate with this fingerprint.
+     */
+    var `fingerprint`: kotlin.String?
     
 ){
     
@@ -5577,6 +5602,7 @@ public object FfiConverterTypePeerTlsFiles: FfiConverterRustBuffer<PeerTlsFiles>
             FfiConverterOptionalString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
@@ -5584,7 +5610,8 @@ public object FfiConverterTypePeerTlsFiles: FfiConverterRustBuffer<PeerTlsFiles>
             FfiConverterOptionalString.allocationSize(value.`certFile`) +
             FfiConverterOptionalString.allocationSize(value.`keyFile`) +
             FfiConverterOptionalString.allocationSize(value.`caFile`) +
-            FfiConverterBoolean.allocationSize(value.`insecure`)
+            FfiConverterBoolean.allocationSize(value.`insecure`) +
+            FfiConverterOptionalString.allocationSize(value.`fingerprint`)
     )
 
     override fun write(value: PeerTlsFiles, buf: ByteBuffer) {
@@ -5592,6 +5619,7 @@ public object FfiConverterTypePeerTlsFiles: FfiConverterRustBuffer<PeerTlsFiles>
             FfiConverterOptionalString.write(value.`keyFile`, buf)
             FfiConverterOptionalString.write(value.`caFile`, buf)
             FfiConverterBoolean.write(value.`insecure`, buf)
+            FfiConverterOptionalString.write(value.`fingerprint`, buf)
     }
 }
 
@@ -8374,7 +8402,7 @@ public object FfiConverterMapStringTypeDecision: FfiConverterRustBuffer<Map<kotl
         /**
          * Save pairing credentials to `peers.json` in `state_dir`; returns its path.
          */
-    @Throws(PeerSyncException::class) fun `savePeerCredentials`(`stateDir`: kotlin.String, `host`: kotlin.String, `port`: kotlin.UShort, `deviceId`: kotlin.String, `token`: kotlin.String, `serverName`: kotlin.String): kotlin.String {
+    @Throws(PeerSyncException::class) fun `savePeerCredentials`(`stateDir`: kotlin.String, `host`: kotlin.String, `port`: kotlin.UShort, `deviceId`: kotlin.String, `token`: kotlin.String, `serverName`: kotlin.String, `fingerprint`: kotlin.String?): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCallWithError(PeerSyncException) { _status ->
     UniffiLib.uniffi_sync_engine_fn_func_save_peer_credentials(
@@ -8385,7 +8413,8 @@ public object FfiConverterMapStringTypeDecision: FfiConverterRustBuffer<Map<kotl
         FfiConverterUShort.lower(`port`),
         FfiConverterString.lower(`deviceId`),
         FfiConverterString.lower(`token`),
-        FfiConverterString.lower(`serverName`),_status)
+        FfiConverterString.lower(`serverName`),
+        FfiConverterOptionalString.lower(`fingerprint`),_status)
 }
     )
     }
@@ -8484,6 +8513,21 @@ public object FfiConverterMapStringTypeDecision: FfiConverterRustBuffer<Map<kotl
     
 
         /**
+         * This device's own certificate, for a server started with [`crate::ffi::start_peer_server`].
+         */
+    @Throws(PeerSyncException::class) fun `deviceTlsFiles`(`stateDir`: kotlin.String): PeerTlsFiles {
+            return FfiConverterTypePeerTlsFiles.lift(
+    uniffiRustCallWithError(PeerSyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_func_device_tls_files(
+    
+        
+        FfiConverterString.lower(`stateDir`),_status)
+}
+    )
+    }
+    
+
+        /**
          * Files, their sync state and every device. Works offline.
          */
     @Throws(PeerSyncException::class) fun `folderOverview`(`root`: kotlin.String, `stateDir`: kotlin.String): Overview {
@@ -8560,7 +8604,7 @@ public object FfiConverterMapStringTypeDecision: FfiConverterRustBuffer<Map<kotl
 
         /**
          * Pair with a device showing `code`, and return its id. Either side can then sync.
-         * Without a `fingerprint` (code typed by hand) the certificate seen now is trusted.
+         * Without a `fingerprint` (code typed by hand) the code itself proves the certificate.
          */
     @Throws(PeerSyncException::class) fun `pairDevice`(`connection`: PeerConnectionConfig, `code`: kotlin.String, `listenPort`: kotlin.UShort, `stateDir`: kotlin.String, `fingerprint`: kotlin.String?): kotlin.String {
             return FfiConverterString.lift(

@@ -135,9 +135,8 @@ pub fn pair_partner(
     } else {
         None
     };
-    io.send_msg(&json!({
+    let request = json!({
         "type": "pair",
-        "code": code,
         "device_name": identity.name,
         "platform": identity.platform,
         "partner": {
@@ -147,15 +146,14 @@ pub fn pair_partner(
             "port": identity.port,
             "fingerprint": fingerprint,
         },
-    }))?;
-    let reply = io.recv_msg()?;
-    if msg_type(&reply) != "paired" {
-        let _ = registry.revoke(&registered.id);
-        return Err(PeerError::Pairing(format!(
-            "pairing rejected: {}",
-            msg_str(&reply, "reason")
-        )));
-    }
+    });
+    let reply = match client.prove_code(&mut io, code, request) {
+        Ok(reply) => reply,
+        Err(err) => {
+            let _ = registry.revoke(&registered.id);
+            return Err(err);
+        }
+    };
     let partner = Partner {
         id: server_id,
         name: server_name,

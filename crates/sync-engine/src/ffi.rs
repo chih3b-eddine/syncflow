@@ -855,6 +855,8 @@ pub struct PairingResult {
     pub device_id: String,
     pub token: String,
     pub server_name: Option<String>,
+    /// To save with the credentials; `None` without encryption.
+    pub server_fingerprint: Option<String>,
 }
 
 impl From<network::PairingResult> for PairingResult {
@@ -863,6 +865,7 @@ impl From<network::PairingResult> for PairingResult {
             device_id: result.device_id,
             token: result.token,
             server_name: result.server_name,
+            server_fingerprint: result.server_fingerprint,
         }
     }
 }
@@ -932,6 +935,7 @@ pub struct PeerCredentials {
     pub token: String,
     pub server_name: String,
     pub paired_at: String,
+    pub fingerprint: Option<String>,
 }
 
 impl From<network::PeerCredentials> for PeerCredentials {
@@ -943,6 +947,7 @@ impl From<network::PeerCredentials> for PeerCredentials {
             token: credentials.token,
             server_name: credentials.server_name,
             paired_at: credentials.paired_at,
+            fingerprint: credentials.fingerprint,
         }
     }
 }
@@ -956,6 +961,7 @@ pub fn save_peer_credentials(
     device_id: String,
     token: String,
     server_name: String,
+    fingerprint: Option<String>,
 ) -> PeerFfiResult<String> {
     let path = network::save_peer_credentials(
         &host,
@@ -963,6 +969,7 @@ pub fn save_peer_credentials(
         &device_id,
         &token,
         &server_name,
+        fingerprint.as_deref(),
         Some(Path::new(&state_dir)),
     )?;
     Ok(path.to_string_lossy().into_owned())
@@ -986,8 +993,10 @@ pub struct PeerTlsFiles {
     pub cert_file: Option<String>,
     pub key_file: Option<String>,
     pub ca_file: Option<String>,
-    /// Encrypt without verifying the server. Testing only.
+    /// Encrypt without verifying the server. Safe while pairing, where the code proves it.
     pub insecure: bool,
+    /// Accept only the certificate with this fingerprint.
+    pub fingerprint: Option<String>,
 }
 
 fn peer_tls(tls: Option<PeerTlsFiles>) -> Option<network::PeerTlsConfig> {
@@ -996,7 +1005,7 @@ fn peer_tls(tls: Option<PeerTlsFiles>) -> Option<network::PeerTlsConfig> {
         key_file: tls.key_file.map(PathBuf::from),
         ca_file: tls.ca_file.map(PathBuf::from),
         insecure: tls.insecure,
-        fingerprint: None,
+        fingerprint: tls.fingerprint,
     })
 }
 

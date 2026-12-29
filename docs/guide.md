@@ -13,8 +13,8 @@ Android asks for access to all files.
 1. Mac: **+** → **Computer or phone** → show the QR code.
 2. Phone: **+** → **Computer or phone** → scan it.
 
-A code stops working after five wrong tries; show a new one. You can type the address and code instead, but scanning also proves that you
-reached the right device.
+You can also type the address and the code. A code works once, for 10 minutes,
+and stops after five wrong tries; then show a new one.
 
 **SSD or USB drive**: plug it in, press **+** → **SSD or USB drive** and choose a
 folder. Do this on each device, with the same folder.
@@ -94,7 +94,9 @@ syncflow pair <address> 49320 <code>                       # on the other one
 syncflow peer-sync ~/Files <address> 49320 --mode two-way
 ```
 
-This is **not encrypted** unless you give a certificate: `--cert` and `--key` to
-`serve`, `--cafile` to `pair` and `peer-sync`.
+The connection is encrypted. To use your own certificate, give `--cert` and
+`--key` to `serve` and `--cafile` to `pair` and `peer-sync`; `--plaintext` on
+both sides turns encryption off. A computer paired with an older version must
+be paired again.
 
 Exit codes: `0` success, `1` failures or conflicts, `2` wrong usage or cancelled.

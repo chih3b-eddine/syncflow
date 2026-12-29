@@ -3408,13 +3408,21 @@ public struct PairingResult: Equatable, Hashable {
     public var deviceId: String
     public var token: String
     public var serverName: String?
+    /**
+     * To save with the credentials; `None` without encryption.
+     */
+    public var serverFingerprint: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(deviceId: String, token: String, serverName: String?) {
+    public init(deviceId: String, token: String, serverName: String?, 
+        /**
+         * To save with the credentials; `None` without encryption.
+         */serverFingerprint: String?) {
         self.deviceId = deviceId
         self.token = token
         self.serverName = serverName
+        self.serverFingerprint = serverFingerprint
     }
 
     
@@ -3435,7 +3443,8 @@ public struct FfiConverterTypePairingResult: FfiConverterRustBuffer {
             try PairingResult(
                 deviceId: FfiConverterString.read(from: &buf), 
                 token: FfiConverterString.read(from: &buf), 
-                serverName: FfiConverterOptionString.read(from: &buf)
+                serverName: FfiConverterOptionString.read(from: &buf), 
+                serverFingerprint: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -3443,6 +3452,7 @@ public struct FfiConverterTypePairingResult: FfiConverterRustBuffer {
         FfiConverterString.write(value.deviceId, into: &buf)
         FfiConverterString.write(value.token, into: &buf)
         FfiConverterOptionString.write(value.serverName, into: &buf)
+        FfiConverterOptionString.write(value.serverFingerprint, into: &buf)
     }
 }
 
@@ -3632,16 +3642,18 @@ public struct PeerCredentials: Equatable, Hashable {
     public var token: String
     public var serverName: String
     public var pairedAt: String
+    public var fingerprint: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(host: String, port: UInt16, deviceId: String, token: String, serverName: String, pairedAt: String) {
+    public init(host: String, port: UInt16, deviceId: String, token: String, serverName: String, pairedAt: String, fingerprint: String?) {
         self.host = host
         self.port = port
         self.deviceId = deviceId
         self.token = token
         self.serverName = serverName
         self.pairedAt = pairedAt
+        self.fingerprint = fingerprint
     }
 
     
@@ -3665,7 +3677,8 @@ public struct FfiConverterTypePeerCredentials: FfiConverterRustBuffer {
                 deviceId: FfiConverterString.read(from: &buf), 
                 token: FfiConverterString.read(from: &buf), 
                 serverName: FfiConverterString.read(from: &buf), 
-                pairedAt: FfiConverterString.read(from: &buf)
+                pairedAt: FfiConverterString.read(from: &buf), 
+                fingerprint: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -3676,6 +3689,7 @@ public struct FfiConverterTypePeerCredentials: FfiConverterRustBuffer {
         FfiConverterString.write(value.token, into: &buf)
         FfiConverterString.write(value.serverName, into: &buf)
         FfiConverterString.write(value.pairedAt, into: &buf)
+        FfiConverterOptionString.write(value.fingerprint, into: &buf)
     }
 }
 
@@ -3773,20 +3787,28 @@ public struct PeerTlsFiles: Equatable, Hashable {
     public var keyFile: String?
     public var caFile: String?
     /**
-     * Encrypt without verifying the server. Testing only.
+     * Encrypt without verifying the server. Safe while pairing, where the code proves it.
      */
     public var insecure: Bool
+    /**
+     * Accept only the certificate with this fingerprint.
+     */
+    public var fingerprint: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
     public init(certFile: String?, keyFile: String?, caFile: String?, 
         /**
-         * Encrypt without verifying the server. Testing only.
-         */insecure: Bool) {
+         * Encrypt without verifying the server. Safe while pairing, where the code proves it.
+         */insecure: Bool, 
+        /**
+         * Accept only the certificate with this fingerprint.
+         */fingerprint: String?) {
         self.certFile = certFile
         self.keyFile = keyFile
         self.caFile = caFile
         self.insecure = insecure
+        self.fingerprint = fingerprint
     }
 
     
@@ -3808,7 +3830,8 @@ public struct FfiConverterTypePeerTlsFiles: FfiConverterRustBuffer {
                 certFile: FfiConverterOptionString.read(from: &buf), 
                 keyFile: FfiConverterOptionString.read(from: &buf), 
                 caFile: FfiConverterOptionString.read(from: &buf), 
-                insecure: FfiConverterBool.read(from: &buf)
+                insecure: FfiConverterBool.read(from: &buf), 
+                fingerprint: FfiConverterOptionString.read(from: &buf)
         )
     }
 
@@ -3817,6 +3840,7 @@ public struct FfiConverterTypePeerTlsFiles: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.keyFile, into: &buf)
         FfiConverterOptionString.write(value.caFile, into: &buf)
         FfiConverterBool.write(value.insecure, into: &buf)
+        FfiConverterOptionString.write(value.fingerprint, into: &buf)
     }
 }
 
@@ -6818,7 +6842,7 @@ public func renderPairingQr(text: String)throws  -> String  {
 /**
  * Save pairing credentials to `peers.json` in `state_dir`; returns its path.
  */
-public func savePeerCredentials(stateDir: String, host: String, port: UInt16, deviceId: String, token: String, serverName: String)throws  -> String  {
+public func savePeerCredentials(stateDir: String, host: String, port: UInt16, deviceId: String, token: String, serverName: String, fingerprint: String?)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
         uniffiCallStatus in
     uniffi_sync_engine_fn_func_save_peer_credentials(
@@ -6827,7 +6851,8 @@ public func savePeerCredentials(stateDir: String, host: String, port: UInt16, de
         FfiConverterUInt16.lower(port),
         FfiConverterString.lower(deviceId),
         FfiConverterString.lower(token),
-        FfiConverterString.lower(serverName),uniffiCallStatus
+        FfiConverterString.lower(serverName),
+        FfiConverterOptionString.lower(fingerprint),uniffiCallStatus
     )
 })
 }
@@ -6904,6 +6929,17 @@ public func deviceNodeId(stateDir: String)throws  -> String  {
 })
 }
 /**
+ * This device's own certificate, for a server started with [`crate::ffi::start_peer_server`].
+ */
+public func deviceTlsFiles(stateDir: String)throws  -> PeerTlsFiles  {
+    return try  FfiConverterTypePeerTlsFiles_lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_device_tls_files(
+        FfiConverterString.lower(stateDir),uniffiCallStatus
+    )
+})
+}
+/**
  * Files, their sync state and every device. Works offline.
  */
 public func folderOverview(root: String, stateDir: String)throws  -> Overview  {
@@ -6963,7 +6999,7 @@ public func isUsbConnected() -> Bool  {
 }
 /**
  * Pair with a device showing `code`, and return its id. Either side can then sync.
- * Without a `fingerprint` (code typed by hand) the certificate seen now is trusted.
+ * Without a `fingerprint` (code typed by hand) the code itself proves the certificate.
  */
 public func pairDevice(connection: PeerConnectionConfig, code: String, listenPort: UInt16, stateDir: String, fingerprint: String?)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
@@ -7127,7 +7163,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sync_engine_checksum_func_render_pairing_qr() != 5920) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_func_save_peer_credentials() != 57882) {
+    if (uniffi_sync_engine_checksum_func_save_peer_credentials() != 2474) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_start_discovery_responder() != 53111) {
@@ -7145,6 +7181,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sync_engine_checksum_func_device_node_id() != 31945) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sync_engine_checksum_func_device_tls_files() != 65482) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sync_engine_checksum_func_folder_overview() != 54662) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -7160,7 +7199,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sync_engine_checksum_func_is_usb_connected() != 47316) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_func_pair_device() != 3637) {
+    if (uniffi_sync_engine_checksum_func_pair_device() != 13884) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_pairing_fingerprint() != 11854) {

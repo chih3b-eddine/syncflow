@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::ffi::{
-    PeerConnectionConfig, PeerServerHandle, PeerSyncError, SyncCancelHandle, SyncProgressListener,
+    PeerConnectionConfig, PeerServerHandle, PeerSyncError, PeerTlsFiles, SyncCancelHandle,
+    SyncProgressListener,
 };
 use crate::folder::{self, Decision, Folder, FolderSyncOptions, FolderSyncReport, LocalFolder};
 use crate::folder_net::{self, Identity, RemoteFolder};
@@ -38,6 +39,20 @@ pub fn pairing_fingerprint(state_dir: String) -> FolderResult<String> {
     Ok(device_fingerprint(Path::new(&state_dir))?)
 }
 
+/// This device's own certificate, for a server started with [`crate::ffi::start_peer_server`].
+#[uniffi::export]
+pub fn device_tls_files(state_dir: String) -> FolderResult<PeerTlsFiles> {
+    let identity = device_identity(Path::new(&state_dir))?;
+    let text = |path: Option<std::path::PathBuf>| path.map(|p| p.to_string_lossy().into_owned());
+    Ok(PeerTlsFiles {
+        cert_file: text(identity.cert_file),
+        key_file: text(identity.key_file),
+        ca_file: None,
+        insecure: false,
+        fingerprint: None,
+    })
+}
+
 /// Answer paired devices, encrypted with this device's own certificate.
 #[uniffi::export]
 pub fn start_device_server(
@@ -57,7 +72,7 @@ pub fn start_device_server(
 }
 
 /// Pair with a device showing `code`, and return its id. Either side can then sync.
-/// Without a `fingerprint` (code typed by hand) the certificate seen now is trusted.
+/// Without a `fingerprint` (code typed by hand) the code itself proves the certificate.
 #[uniffi::export]
 pub fn pair_device(
     connection: PeerConnectionConfig,

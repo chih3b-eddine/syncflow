@@ -5,7 +5,7 @@
 
 use crate::storage::ensure_free_space;
 use crate::tls::{self, Stream};
-use crate::{folder, folder_net};
+use crate::{folder, folder_net, pake};
 use std::collections::BTreeMap;
 use std::fmt;
 use std::fs::{self, File, OpenOptions};
@@ -35,6 +35,8 @@ use crate::util;
 
 /// Wire protocol version.
 pub const PROTOCOL_VERSION: u32 = 1;
+/// The oldest version this one still talks to.
+const MIN_PROTOCOL_VERSION: u32 = 1;
 /// Default TCP port for peer sync.
 pub const DEFAULT_PEER_PORT: u16 = 49320;
 /// Default UDP port for discovery probes/announcements.
@@ -53,6 +55,8 @@ const SESSION_TIMEOUT: Duration = Duration::from_secs(120);
 const MAX_CONNECTIONS: usize = 32;
 /// Wrong codes accepted before the pairing code is withdrawn.
 const MAX_PAIRING_ATTEMPTS: u32 = 5;
+/// How long a pairing code can be used.
+const PAIRING_CODE_LIFETIME: Duration = Duration::from_secs(10 * 60);
 /// Limits how much memory a peer can make us allocate for one chunk.
 const MAX_CHUNK_BYTES: u64 = 8 * 1024 * 1024;
 
@@ -248,18 +252,6 @@ fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
         diff |= x ^ y;
     }
     diff == 0
-}
-
-/// Compare codes in constant time, ignoring formatting. Empty codes never match.
-pub fn pairing_codes_match(expected: &str, presented: &str) -> bool {
-    let normalize =
-        |code: &str| -> String { code.chars().filter(|ch| ch.is_ascii_digit()).collect() };
-    let expected = normalize(expected);
-    let presented = normalize(presented);
-    if expected.is_empty() || presented.is_empty() {
-        return false;
-    }
-    constant_time_eq(expected.as_bytes(), presented.as_bytes())
 }
 
 /// Salted hash of a token; the token itself is never stored.
@@ -515,6 +507,9 @@ pub struct PeerCredentials {
     pub server_name: String,
     #[serde(default)]
     pub paired_at: String,
+    /// The only certificate to accept; `None` when paired without encryption.
+    #[serde(default)]
+    pub fingerprint: Option<String>,
 }
 
 /// Store credentials issued at pairing in `peers.json` (mode `0600` on
@@ -525,6 +520,7 @@ pub fn save_peer_credentials(
     device_id: &str,
     token: &str,
     server_name: &str,
+    fingerprint: Option<&str>,
     state_dir: Option<&Path>,
 ) -> PeerResult<PathBuf> {
     let path = default_state_dir(state_dir)?.join("peers.json");
@@ -542,6 +538,7 @@ pub fn save_peer_credentials(
             token: token.to_string(),
             server_name: server_name.to_string(),
             paired_at: util::utc_now_iso(),
+            fingerprint: fingerprint.map(str::to_string),
         },
     );
     util::write_json_atomic(&path, &peers)?;
@@ -1178,11 +1175,37 @@ fn default_device_name() -> String {
     "SyncFlow device".to_string()
 }
 
-/// The pairing code on offer, and the wrong guesses made against it.
-#[derive(Debug, Default)]
+/// The pairing code on offer. It works once, for a while, and for a few wrong tries.
+#[derive(Debug)]
 struct PairingOffer {
     code: Option<String>,
     failures: u32,
+    since: Instant,
+}
+
+impl PairingOffer {
+    fn new(code: Option<String>) -> Self {
+        PairingOffer {
+            code,
+            failures: 0,
+            since: Instant::now(),
+        }
+    }
+
+    fn current(&self) -> Option<String> {
+        self.code
+            .clone()
+            .filter(|_| self.since.elapsed() < PAIRING_CODE_LIFETIME)
+    }
+
+    /// Count a try before its outcome is known, so that parallel or
+    /// abandoned tries count too. A right one withdraws the code anyway.
+    fn count_try(&mut self) {
+        self.failures += 1;
+        if self.failures >= MAX_PAIRING_ATTEMPTS {
+            self.code = None;
+        }
+    }
 }
 
 struct ServerState {
@@ -1191,6 +1214,8 @@ struct ServerState {
     registry: Mutex<DeviceRegistry>,
     name: String,
     pairing_code: Arc<Mutex<PairingOffer>>,
+    /// Of this server's certificate; `None` without encryption.
+    fingerprint: Option<String>,
     progress: Option<ProgressCallback>,
     /// Serialized writes: one sync session at a time.
     sync_lock: Mutex<()>,
@@ -1213,16 +1238,18 @@ impl PeerServer {
         let listener = TcpListener::bind(format!("{}:{}", config.host, config.port))?;
         listener.set_nonblocking(true)?;
         let port = listener.local_addr()?.port();
-        let pairing_code = Arc::new(Mutex::new(PairingOffer {
-            code: config.pairing_code.clone(),
-            failures: 0,
-        }));
+        let pairing_code = Arc::new(Mutex::new(PairingOffer::new(config.pairing_code.clone())));
+        let fingerprint = match config.tls.as_ref().and_then(|tls| tls.cert_file.as_ref()) {
+            Some(cert_file) => Some(tls::certificate_fingerprint(cert_file)?),
+            None => None,
+        };
         let state = Arc::new(ServerState {
             root: config.root.clone(),
             state_dir: config.state_dir.clone(),
             registry: Mutex::new(DeviceRegistry::new(config.state_dir.clone())),
             name: config.name.clone(),
             pairing_code: Arc::clone(&pairing_code),
+            fingerprint,
             progress: config.progress.clone(),
             sync_lock: Mutex::new(()),
         });
@@ -1283,14 +1310,11 @@ impl PeerServer {
 
     /// Allow pairing with this code, or stop allowing it. Only show the code on screen.
     pub fn set_pairing_code(&self, pairing_code: Option<String>) {
-        *lock(&self.pairing_code) = PairingOffer {
-            code: pairing_code,
-            failures: 0,
-        };
+        *lock(&self.pairing_code) = PairingOffer::new(pairing_code);
     }
 
     pub fn pairing_code(&self) -> Option<String> {
-        lock(&self.pairing_code).code.clone()
+        lock(&self.pairing_code).current()
     }
 
     pub fn stop(&mut self) {
@@ -1332,14 +1356,21 @@ fn handle_connection(
     let _ = serve_connection(state, &mut io, address.ip());
 }
 
+/// Whether a version both sides know exists. A side that names no oldest version knows only one.
+fn shares_protocol(message: &Value) -> bool {
+    let Some(newest) = msg_u64(message, "protocol") else {
+        return false;
+    };
+    let oldest = msg_u64(message, "min_protocol").unwrap_or(newest);
+    newest >= u64::from(MIN_PROTOCOL_VERSION) && oldest <= u64::from(PROTOCOL_VERSION)
+}
+
 fn serve_connection(state: &ServerState, io: &mut FrameIo, host: IpAddr) -> PeerResult<()> {
     let hello = io.recv_msg()?;
-    if msg_type(&hello) != "hello"
-        || hello.get("protocol").and_then(Value::as_u64) != Some(u64::from(PROTOCOL_VERSION))
-    {
+    if msg_type(&hello) != "hello" || !shares_protocol(&hello) {
         let _ = io.send_msg(&json!({
             "type": "rejected",
-            "reason": "unsupported protocol",
+            "reason": "unsupported protocol; update SyncFlow on both devices",
         }));
         return Ok(());
     }
@@ -1347,7 +1378,8 @@ fn serve_connection(state: &ServerState, io: &mut FrameIo, host: IpAddr) -> Peer
         "type": "hello_ack",
         "server_name": state.name,
         "protocol": PROTOCOL_VERSION,
-        "pairing_available": lock(&state.pairing_code).code.is_some(),
+        "min_protocol": MIN_PROTOCOL_VERSION,
+        "pairing_available": lock(&state.pairing_code).current().is_some(),
         "hash_algorithm": HASH_ALGORITHM,
         "node_id": folder::node_id(&state.state_dir).ok(),
     }))?;
@@ -1402,27 +1434,42 @@ fn serve_connection(state: &ServerState, io: &mut FrameIo, host: IpAddr) -> Peer
 fn authenticate(state: &ServerState, io: &mut FrameIo, host: IpAddr) -> PeerResult<Option<Device>> {
     let message = io.recv_msg()?;
     match msg_type(&message) {
-        "pair" => {
-            // Checked under the lock, so parallel guesses are counted too.
-            let refusal = {
+        "pair_start" => {
+            let code = {
                 let mut offer = lock(&state.pairing_code);
-                match offer.code.clone() {
-                    None => Some("pairing not offered"),
-                    Some(code) if pairing_codes_match(&code, msg_str(&message, "code")) => None,
-                    Some(_) => {
-                        offer.failures += 1;
-                        if offer.failures >= MAX_PAIRING_ATTEMPTS {
-                            offer.code = None;
-                            Some("wrong pairing code; too many tries, show a new code")
-                        } else {
-                            Some("wrong pairing code")
-                        }
-                    }
-                }
+                let code = offer.current();
+                offer.count_try();
+                code
             };
-            if let Some(reason) = refusal {
+            let Some(code) = code else {
+                io.send_msg(&json!({"type": "rejected", "reason": "pairing not offered"}))?;
+                return Ok(None);
+            };
+            let started = pake::start_server(&code, state.fingerprint.as_deref());
+            io.send_msg(&json!({"type": "pair_share", "share": pake::hex(&started.share)}))?;
+            let proofs = started.finish(&pake::unhex(msg_str(&message, "share"))?)?;
+            let message = io.recv_msg()?;
+            // The other device proves first, so a guess teaches it nothing.
+            if msg_type(&message) != "pair"
+                || !constant_time_eq(
+                    proofs.client.as_bytes(),
+                    msg_str(&message, "proof").as_bytes(),
+                )
+            {
+                let reason = if lock(&state.pairing_code).current().is_some() {
+                    "wrong pairing code"
+                } else {
+                    "wrong pairing code; too many tries, show a new code"
+                };
                 io.send_msg(&json!({"type": "rejected", "reason": reason}))?;
                 return Ok(None);
+            }
+            // A code pairs one device, unless a newer code was offered meanwhile.
+            {
+                let mut offer = lock(&state.pairing_code);
+                if offer.code.as_ref() == Some(&code) {
+                    offer.code = None;
+                }
             }
             let device_name = {
                 let name = msg_str(&message, "device_name");
@@ -1459,6 +1506,7 @@ fn authenticate(state: &ServerState, io: &mut FrameIo, host: IpAddr) -> PeerResu
                 "platform": std::env::consts::OS,
                 "device_id": device.id,
                 "token": token,
+                "proof": proofs.server,
             }))?;
             let mut event = PeerEvent::new("paired");
             event.device = Some(device.name.clone());
@@ -1487,6 +1535,14 @@ fn authenticate(state: &ServerState, io: &mut FrameIo, host: IpAddr) -> PeerResu
                 }))?;
                 Ok(None)
             }
+        }
+        "pair" => {
+            // Older versions sent the code itself.
+            io.send_msg(&json!({
+                "type": "rejected",
+                "reason": "update SyncFlow on this device to pair",
+            }))?;
+            Ok(None)
         }
         _ => {
             io.send_msg(&json!({
@@ -2132,6 +2188,8 @@ pub struct PairingResult {
     pub device_id: String,
     pub token: String,
     pub server_name: Option<String>,
+    /// The certificate proven by the code; `None` without encryption.
+    pub server_fingerprint: Option<String>,
 }
 
 /// The outcome for one file in a [`PeerSyncReport`].
@@ -2300,6 +2358,7 @@ impl PeerClient {
         io.send_msg(&json!({
             "type": "hello",
             "protocol": PROTOCOL_VERSION,
+            "min_protocol": MIN_PROTOCOL_VERSION,
             "device_name": self.config.device_name,
             "platform": self.config.platform,
             "hash_algorithm": HASH_ALGORITHM,
@@ -2344,29 +2403,64 @@ impl PeerClient {
     /// Pair using the short code shown by the server.
     pub fn pair(&self, code: &str) -> PeerResult<PairingResult> {
         let mut io = self.open()?;
-        io.send_msg(&json!({
-            "type": "pair",
-            "code": code,
-            "device_name": self.config.device_name,
-            "platform": self.config.platform,
-        }))?;
-        let reply = io.recv_msg()?;
-        if msg_type(&reply) != "paired" {
-            let reason = msg_str(&reply, "reason");
-            return Err(PeerError::Pairing(format!(
-                "pairing rejected: {}",
-                if reason.is_empty() {
-                    reply.to_string()
-                } else {
-                    reason.to_string()
-                }
-            )));
-        }
+        let reply = self.prove_code(
+            &mut io,
+            code,
+            json!({
+                "type": "pair",
+                "device_name": self.config.device_name,
+                "platform": self.config.platform,
+            }),
+        )?;
         Ok(PairingResult {
+            server_fingerprint: self.server_fingerprint(),
             device_id: msg_str(&reply, "device_id").to_string(),
             token: msg_str(&reply, "token").to_string(),
             server_name: self.server_name(),
         })
+    }
+
+    /// Pair by showing that both sides know `code`, then send `request`.
+    /// The answer is only returned once the other device has proven itself.
+    pub(crate) fn prove_code(
+        &self,
+        io: &mut FrameIo,
+        code: &str,
+        mut request: Value,
+    ) -> PeerResult<Value> {
+        let rejected = |reply: &Value| {
+            let reason = msg_str(reply, "reason");
+            let reason = if reason == "authentication required" {
+                "the other device needs a newer version of SyncFlow"
+            } else if reason.is_empty() {
+                "the other device gave no reason"
+            } else {
+                reason
+            };
+            PeerError::Pairing(format!("pairing rejected: {reason}"))
+        };
+        let started = pake::start_client(code, self.server_fingerprint().as_deref());
+        io.send_msg(&json!({"type": "pair_start", "share": pake::hex(&started.share)}))?;
+        let reply = io.recv_msg()?;
+        if msg_type(&reply) != "pair_share" {
+            return Err(rejected(&reply));
+        }
+        let proofs = started.finish(&pake::unhex(msg_str(&reply, "share"))?)?;
+        request["proof"] = json!(proofs.client);
+        io.send_msg(&request)?;
+        let reply = io.recv_msg()?;
+        if msg_type(&reply) != "paired" {
+            return Err(rejected(&reply));
+        }
+        if !constant_time_eq(
+            proofs.server.as_bytes(),
+            msg_str(&reply, "proof").as_bytes(),
+        ) {
+            return Err(PeerError::Pairing(
+                "pairing rejected: the other device does not know the code".to_string(),
+            ));
+        }
+        Ok(reply)
     }
 
     /// Sync `source_dir` with the peer, and record it in the local history if possible.
@@ -2762,11 +2856,6 @@ mod tests {
         assert_eq!(code.as_bytes()[3], b'-');
         assert!(code.chars().all(|ch| ch.is_ascii_digit() || ch == '-'));
         // Formatting is ignored.
-        assert!(pairing_codes_match("123-456", "123456"));
-        assert!(pairing_codes_match("123456", " 123 456 "));
-        assert!(!pairing_codes_match("123-456", "123-457"));
-        assert!(!pairing_codes_match("", ""));
-        assert!(!pairing_codes_match("123-456", ""));
     }
 
     #[test]
