@@ -425,7 +425,10 @@ impl Folder for LocalFolder {
     fn save(&mut self, other_id: &str, base: &LinkBase) -> PeerResult<()> {
         let mut base = base.clone();
         base.root = util::path_string(&self.endpoint.root);
-        save_base(&self.state_dir, other_id, &base)
+        save_base(&self.state_dir, other_id, &base)?;
+        // Only frees space; a failure can wait for the next sync.
+        let _ = crate::home::prune_old_copies(&self.endpoint.root);
+        Ok(())
     }
 }
 

@@ -272,10 +272,16 @@ fn list_files(directory: &Path, prefix: &str, out: &mut Vec<(String, u64)>) -> P
     Ok(())
 }
 
+/// Remove deleted and replaced files kept for more than 30 days.
+pub(crate) fn prune_old_copies(root: &Path) -> PeerResult<()> {
+    crate::retention::prune_preserved(root, None, Some(KEEP_DAYS), true, None, false)?;
+    Ok(())
+}
+
 /// Recently deleted files, newest first. Copies older than 30 days are
 /// removed for good here.
 pub fn list_trash(root: &Path, state_dir: &Path) -> PeerResult<Vec<TrashedFile>> {
-    crate::retention::prune_preserved(root, None, Some(KEEP_DAYS), true, None, false)?;
+    prune_old_copies(root)?;
     let trash = trash_dir(root, state_dir)?;
     let mut files = Vec::new();
     if trash.is_dir() {

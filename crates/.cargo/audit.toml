@@ -1,0 +1,7 @@
+[advisories]
+ignore = [
+    # curve25519-dalek, through spake2: only its AVX-512 code is wrong, which
+    # needs a nightly compiler or a special build flag. Releases use neither.
+    # Remove once spake2 uses curve25519-dalek 5.1 or later.
+    "RUSTSEC-2026-0620",
+]
