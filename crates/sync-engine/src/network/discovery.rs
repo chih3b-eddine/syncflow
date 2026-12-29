@@ -224,6 +224,7 @@ impl DiscoveryResponder {
     }
 
     /// The bound UDP port (useful when started with port 0).
+    #[cfg(test)]
     pub fn port(&self) -> u16 {
         self.port
     }

@@ -1,12 +1,7 @@
-# Python
-__pycache__/
-*.py[cod]
-*.egg-info/
-.venv/
-venv/
+# Release files and script caches
 dist/
 build/
-.pytest_cache/
+__pycache__/
 
 # SyncFlow runtime state / partial transfers (never commit user data)
 *.part
@@ -40,13 +35,6 @@ test-data/
 # Rust / Swift build output
 target/
 .build/
-
-# Staged native engine for the Python CLI (scripts/build-python-cli.py);
-# the checked-in _bindings/__init__.py placeholder stays tracked.
-syncflow_engine/native/libsync_engine.so
-syncflow_engine/native/libsync_engine.dylib
-syncflow_engine/native/sync_engine.dll
-syncflow_engine/_bindings/syncflow.py
 
 # Rust engine XCFramework for the macOS app (scripts/build-macos-engine.sh)
 apps/macos/Frameworks/*.xcframework/

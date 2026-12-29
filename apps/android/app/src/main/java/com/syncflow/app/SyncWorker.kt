@@ -117,7 +117,7 @@ suspend fun deviceDue(context: Context, stateDir: String): DeviceSummary? = with
 }
 
 fun connectionTo(host: String, port: Int, deviceName: String) =
-    PeerConnectionConfig(host, port.toUShort(), deviceName, "android", null)
+    PeerConnectionConfig(host, port.toUShort(), deviceName, "android")
 
 /** Runs syncs as a foreground service: one request, the daily drive sync, or whatever is due. */
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {

@@ -8,15 +8,16 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
+use crate::conflicts::conflict_relative_path;
 use crate::control::{CancellationToken, SyncProgress};
 use crate::lease::{acquire_lease, DestinationLease, DEFAULT_LEASE_TTL};
-use crate::model::{ActionKind, Direction, FileEntry, Manifest, PlanAction, SyncMode};
+use crate::local::{move_verified, LocalEndpoint};
+use crate::model::{ActionKind, Direction, FileEntry, Manifest, PlanAction};
 use crate::network::{apply_exclusions, is_excluded, PeerError, PeerResult};
 use crate::plan::{build_plan, detect_renames};
 use crate::scan::{scan_directory_with_cache, ScanCache};
-use crate::sync::{conflict_relative_path, move_verified, LocalEndpoint};
 use crate::transfer::{
-    copy_resumable_with_control, move_into_place, preserve_file, staging_paths, DEFAULT_CHUNK_SIZE,
+    copy_resumable, move_into_place, preserve_file, staging_paths, DEFAULT_CHUNK_SIZE,
 };
 use crate::util;
 
@@ -240,8 +241,8 @@ impl LocalFolder {
                 root.display()
             )));
         }
-        let endpoint = LocalEndpoint::new(root)?;
-        let metadata = endpoint.metadata_root()?;
+        let endpoint = LocalEndpoint::new(root);
+        let metadata = endpoint.metadata_root();
         for subdir in ["versions", "trash", "staging", "manifests"] {
             fs::create_dir_all(metadata.join(subdir))?;
         }
@@ -289,14 +290,23 @@ impl LocalFolder {
     /// until this value is dropped.
     pub(crate) fn lock(&mut self) -> PeerResult<()> {
         if self.lease.is_none() {
-            let lease = acquire_lease(&self.metadata, Some(&self.id), DEFAULT_LEASE_TTL)?;
+            let lease = acquire_lease(&self.metadata, DEFAULT_LEASE_TTL)?;
             self.lease = Some(lease);
         }
         Ok(())
     }
 
+    /// Refuse to change anything once another sync has taken over.
+    fn ensure_held(&self) -> PeerResult<()> {
+        match &self.lease {
+            Some(lease) => Ok(lease.ensure_held()?),
+            None => Ok(()),
+        }
+    }
+
     /// Move `source` to `path`, keeping what was there in `versions/`.
     pub(crate) fn replace(&self, path: &str, source: &Path) -> PeerResult<()> {
+        self.ensure_held()?;
         let target = self.resolve(path)?;
         if target.is_file() {
             let versions = self.metadata.join("versions").join(&self.stamp);
@@ -352,7 +362,7 @@ impl Folder for LocalFolder {
         let source = self.resolve(&entry.path)?;
         let sidecar = destination.with_extension("sidecar");
         let mut done = 0;
-        copy_resumable_with_control(
+        copy_resumable(
             &source,
             destination,
             &sidecar,
@@ -380,7 +390,7 @@ impl Folder for LocalFolder {
         crate::storage::ensure_free_space(&self.endpoint.root, entry.size)?;
         let (part, sidecar) = self.staging(&entry.path);
         let mut done = 0;
-        copy_resumable_with_control(
+        copy_resumable(
             source,
             &part,
             &sidecar,
@@ -401,6 +411,7 @@ impl Folder for LocalFolder {
     }
 
     fn remove(&mut self, entry: &FileEntry) -> PeerResult<()> {
+        self.ensure_held()?;
         let target = self.resolve(&entry.path)?;
         if !target.is_file() {
             return Ok(());
@@ -421,6 +432,7 @@ impl Folder for LocalFolder {
     }
 
     fn rename(&mut self, from: &str, to: &str, hash: &str) -> PeerResult<()> {
+        self.ensure_held()?;
         let source = self.resolve(from)?;
         self.resolve(to)?;
         if !move_verified(&self.endpoint, from, to, hash) {
@@ -432,6 +444,7 @@ impl Folder for LocalFolder {
     }
 
     fn save(&mut self, other_id: &str, base: &LinkBase) -> PeerResult<()> {
+        self.ensure_held()?;
         let mut base = base.clone();
         base.root = util::path_string(&self.endpoint.root);
         save_base(&self.state_dir, other_id, &base)?;
@@ -588,12 +601,12 @@ fn plan(
 ) -> Planned {
     let mine = apply_exclusions(mine, &options.exclusions);
     let theirs = apply_exclusions(theirs, &options.exclusions);
-    let checkpoint: BTreeMap<String, FileEntry> = base
+    let known: BTreeMap<String, FileEntry> = base
         .iter()
         .filter(|(path, _)| !is_excluded(path, &options.exclusions))
         .map(|(path, entry)| (path.clone(), entry.clone()))
         .collect();
-    let plan = build_plan(&mine, &theirs, SyncMode::TwoWay, Some(&checkpoint));
+    let actions = build_plan(&mine, &theirs, &known);
 
     // Carry the old base forward; only settled paths change below. Paths
     // gone from both sides are dropped.
@@ -609,8 +622,8 @@ fn plan(
     let mut handled: BTreeSet<String> = BTreeSet::new();
 
     // A rename loses nothing, so it needs no approval.
-    for (old, new) in detect_renames(&plan) {
-        let Some(removed) = plan.actions.iter().find(|a| a.path == old) else {
+    for (old, new) in detect_renames(&actions) {
+        let Some(removed) = actions.iter().find(|a| a.path == old) else {
             continue;
         };
         let step = match removed.direction {
@@ -630,7 +643,7 @@ fn plan(
         }
     }
 
-    for action in &plan.actions {
+    for action in &actions {
         if handled.contains(&action.path) {
             continue;
         }
@@ -773,7 +786,6 @@ pub fn sync_folders(
         current_path: None,
     };
     for step in &steps {
-        options.cancel.wait_while_paused();
         if options.cancel.is_cancelled() {
             report.cancelled = true;
             break;

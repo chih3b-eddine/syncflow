@@ -1,4 +1,4 @@
-//! Prunes old copies in `versions/` and `trash/`: after 30 days in the apps, when asked on the command line.
+//! Prunes old copies in `versions/` and `trash/`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
-use crate::sync::metadata_root_for;
+use crate::local::LocalEndpoint;
 use crate::util;
 
 /// What a prune removed (or would remove, for dry-run).
@@ -152,7 +152,7 @@ pub fn prune_preserved(
                 .to_string(),
         ));
     }
-    let metadata = metadata_root_for(directory)?;
+    let metadata = LocalEndpoint::new(directory).metadata_root();
     let cutoff = max_age_days.map(|days| util::epoch_now_secs() - days * 86_400.0);
     let mut report = PruneReport {
         dry_run,

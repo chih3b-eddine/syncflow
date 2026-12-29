@@ -282,7 +282,7 @@ final class AppModel: ObservableObject {
 
     private func connectionTo(host: String, port: UInt16) -> PeerConnectionConfig {
         PeerConnectionConfig(host: host, port: port, deviceName: deviceName,
-                             platform: "macos", tls: nil)
+                             platform: "macos")
     }
 
     func refresh(probe: Bool = true) {

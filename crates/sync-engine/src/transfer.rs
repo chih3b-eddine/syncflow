@@ -12,8 +12,7 @@ use crate::error::{Error, Result};
 use crate::hash::hash_bytes;
 use crate::util;
 
-/// Default transfer chunk size: 1 MiB. Benchmark before finalizing
-///; every chunk is fsynced and checkpointed in the sidecar.
+/// Bytes copied at a time.
 pub const DEFAULT_CHUNK_SIZE: usize = 1024 * 1024;
 
 /// Staging and destination are on different filesystems, so rename cannot work.
@@ -100,32 +99,9 @@ pub(crate) fn resume_offset(
 
 /// Copy `source_path` to the `.part` file and verify it. Returns the offset resumed from.
 /// On a wrong hash the partial copy is deleted.
-pub fn copy_resumable(
-    source_path: &Path,
-    part_path: &Path,
-    sidecar_path: &Path,
-    relative_path: &str,
-    expected_size: u64,
-    expected_hash: &str,
-    chunk_size: usize,
-) -> Result<u64> {
-    copy_resumable_with_control(
-        source_path,
-        part_path,
-        sidecar_path,
-        relative_path,
-        expected_size,
-        expected_hash,
-        chunk_size,
-        &CancellationToken::new(),
-        &mut |_| Ok(()),
-    )
-}
-
-/// [`copy_resumable`] with cancellation and progress.
 /// If cancelled, or if `on_bytes` fails, the partial copy can be resumed.
 #[allow(clippy::too_many_arguments)]
-pub fn copy_resumable_with_control(
+pub fn copy_resumable(
     source_path: &Path,
     part_path: &Path,
     sidecar_path: &Path,
@@ -201,7 +177,6 @@ pub fn copy_resumable_with_control(
         };
         let mut saved = offset;
         while offset < expected_size {
-            cancel.wait_while_paused();
             if cancel.is_cancelled() {
                 checkpoint(&part, offset)?;
                 return Err(Error::Cancelled(format!(
@@ -325,5 +300,48 @@ fn move_file(source_path: &Path, destination_path: &Path) -> Result<()> {
             Ok(())
         }
         Err(err) => Err(Error::Io(err)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Copy `content` onto a partial copy holding `partial`, all of it recorded as safe.
+    fn resume(content: &[u8], partial: &[u8]) -> (tempfile::TempDir, PathBuf, Result<u64>) {
+        let temp = tempfile::tempdir().unwrap();
+        let source = temp.path().join("source");
+        fs::write(&source, content).unwrap();
+        let (part, sidecar) = staging_paths(&temp.path().join("staging"), "a.bin");
+        fs::create_dir_all(part.parent().unwrap()).unwrap();
+        fs::write(&part, partial).unwrap();
+        let (size, hash) = (content.len() as u64, hash_bytes(content));
+        write_sidecar(&sidecar, "a.bin", size, &hash, partial.len() as u64).unwrap();
+        let copied = copy_resumable(
+            &source,
+            &part,
+            &sidecar,
+            "a.bin",
+            size,
+            &hash,
+            4,
+            &CancellationToken::new(),
+            &mut |_| Ok(()),
+        );
+        (temp, part, copied)
+    }
+
+    #[test]
+    fn a_copy_continues_where_it_stopped() {
+        let (_temp, part, copied) = resume(b"hello world", b"hello");
+        assert_eq!(copied.unwrap(), 5);
+        assert_eq!(fs::read(part).unwrap(), b"hello world");
+    }
+
+    #[test]
+    fn a_damaged_partial_copy_is_thrown_away() {
+        let (_temp, part, copied) = resume(b"hello world", b"HELLO");
+        assert!(matches!(copied, Err(Error::Integrity(_))));
+        assert!(!part.exists());
     }
 }

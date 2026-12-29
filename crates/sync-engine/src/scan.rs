@@ -22,7 +22,7 @@ pub const IGNORED_NAMES: [&str; 6] = [
     "desktop.ini",
 ];
 
-/// Metadata folders at the root: `SyncFlow` for a library, `.syncflow` for any other folder.
+/// Metadata folders at the root: `.syncflow`, or `SyncFlow` in folders marked by an older version.
 pub const ROOT_METADATA_DIRS: [&str; 2] = ["SyncFlow", ".syncflow"];
 
 /// True if `name` is OS noise (including AppleDouble `._*` files).
@@ -323,5 +323,36 @@ mod tests {
         assert!(!is_ignored_name("photo.jpg"));
         assert!(!is_ignored_name(".hidden"));
         assert!(!is_ignored_name("SyncFlow"));
+    }
+
+    #[test]
+    fn metadata_and_os_noise_are_skipped_but_not_user_folders_with_the_same_name() {
+        let temp = tempfile::tempdir().unwrap();
+        for path in [
+            "real.txt",
+            "nested/also-real.txt",
+            // Only metadata at the root is ours.
+            "nested/SyncFlow/kept.txt",
+            ".DS_Store",
+            "nested/.DS_Store",
+            "._real.txt",
+            ".Trashes/501/junk.txt",
+            "SyncFlow/library.json",
+            ".syncflow/trash/x/old.txt",
+        ] {
+            let file = temp.path().join(path);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, path).unwrap();
+        }
+        let manifest = scan_directory(temp.path()).unwrap();
+        let paths: Vec<&str> = manifest.entries.keys().map(String::as_str).collect();
+        assert_eq!(
+            paths,
+            [
+                "nested/SyncFlow/kept.txt",
+                "nested/also-real.txt",
+                "real.txt"
+            ]
+        );
     }
 }

@@ -109,8 +109,7 @@ pub(crate) fn glob_match(pattern: &str, value: &str) -> bool {
     previous[chars.len()]
 }
 
-/// True if a path matches any exclusion glob (path or basename match),
-/// as in `sync.py::is_excluded`.
+/// True if a path matches any exclusion glob (path or basename match).
 pub(crate) fn is_excluded(relative_path: &str, exclusions: &[String]) -> bool {
     let name = relative_path.rsplit('/').next().unwrap_or(relative_path);
     exclusions
@@ -127,18 +126,6 @@ pub(crate) fn apply_exclusions(manifest: &Manifest, exclusions: &[String]) -> Ma
         .entries
         .retain(|path, _| !is_excluded(path, exclusions));
     filtered
-}
-
-pub(super) fn filtered_checkpoint(
-    checkpoint: Option<BTreeMap<String, crate::model::FileEntry>>,
-    exclusions: &[String],
-) -> Option<BTreeMap<String, crate::model::FileEntry>> {
-    checkpoint.map(|entries| {
-        entries
-            .into_iter()
-            .filter(|(path, _)| !is_excluded(path, exclusions))
-            .collect()
-    })
 }
 
 /// Validate a path sent by a peer. Our own metadata folders are refused.

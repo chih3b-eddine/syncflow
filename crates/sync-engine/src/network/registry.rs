@@ -1,4 +1,4 @@
-//! Devices this one lets in, and the credentials it uses with others.
+//! Devices this one lets in.
 
 use super::*;
 
@@ -34,48 +34,6 @@ pub(super) fn default_trust() -> String {
     TRUST_PENDING.to_string()
 }
 
-/// The state directory: `override_dir`, else `$SYNCFLOW_HOME`, else `~/.syncflow`.
-pub fn default_state_dir(override_dir: Option<&Path>) -> PeerResult<PathBuf> {
-    let path = if let Some(dir) = override_dir {
-        expand_tilde(dir)?
-    } else if let Ok(home) = std::env::var("SYNCFLOW_HOME") {
-        if home.is_empty() {
-            home_dir()?.join(".syncflow")
-        } else {
-            expand_tilde(Path::new(&home))?
-        }
-    } else {
-        home_dir()?.join(".syncflow")
-    };
-    fs::create_dir_all(&path)?;
-    Ok(path)
-}
-
-/// Expand a leading `~/` to the home directory.
-pub(super) fn expand_tilde(path: &Path) -> PeerResult<PathBuf> {
-    let text = path.to_string_lossy();
-    if text == "~" {
-        return home_dir();
-    }
-    if let Some(rest) = text.strip_prefix("~/") {
-        return Ok(home_dir()?.join(rest));
-    }
-    Ok(path.to_path_buf())
-}
-
-pub(super) fn home_dir() -> PeerResult<PathBuf> {
-    std::env::var_os("HOME")
-        .filter(|home| !home.is_empty())
-        .map(PathBuf::from)
-        .ok_or_else(|| {
-            PeerError::InvalidInput(
-                "cannot resolve state directory: pass one explicitly or set \
-                 SYNCFLOW_HOME/HOME"
-                    .to_string(),
-            )
-        })
-}
-
 /// Known devices, in `devices.json`.
 /// Read on every use, so revoking a device takes effect at once.
 #[derive(Debug, Clone)]
@@ -88,10 +46,6 @@ impl DeviceRegistry {
         DeviceRegistry {
             state_dir: state_dir.into(),
         }
-    }
-
-    pub fn state_dir(&self) -> &Path {
-        &self.state_dir
     }
 
     fn path(&self) -> PathBuf {
@@ -155,10 +109,6 @@ impl DeviceRegistry {
         Ok(device)
     }
 
-    pub fn list(&self) -> PeerResult<Vec<Device>> {
-        self.load()
-    }
-
     /// Look up by exact id, exact name, or unique id prefix.
     pub fn get(&self, id_or_name: &str) -> PeerResult<Device> {
         let devices = self.load()?;
@@ -177,13 +127,6 @@ impl DeviceRegistry {
         Err(PeerError::InvalidInput(format!(
             "no device matching {id_or_name:?}"
         )))
-    }
-
-    pub fn rename(&self, id_or_name: &str, new_name: &str) -> PeerResult<Device> {
-        let mut device = self.get(id_or_name)?;
-        device.name = new_name.to_string();
-        self.replace(&device)?;
-        Ok(device)
     }
 
     /// Revoke trust and invalidate the device's pairing token.
@@ -231,73 +174,4 @@ impl DeviceRegistry {
         self.replace(&device)?;
         Ok(true)
     }
-}
-
-/// Credentials issued at pairing, stored with `0600` permissions.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PeerCredentials {
-    pub host: String,
-    pub port: u16,
-    pub device_id: String,
-    pub token: String,
-    #[serde(default)]
-    pub server_name: String,
-    #[serde(default)]
-    pub paired_at: String,
-    /// The only certificate to accept; `None` when paired without encryption.
-    #[serde(default)]
-    pub fingerprint: Option<String>,
-}
-
-/// Store credentials issued at pairing in `peers.json` (mode `0600` on
-/// Unix). Returns the file path.
-pub fn save_peer_credentials(
-    host: &str,
-    port: u16,
-    device_id: &str,
-    token: &str,
-    server_name: &str,
-    fingerprint: Option<&str>,
-    state_dir: Option<&Path>,
-) -> PeerResult<PathBuf> {
-    let path = default_state_dir(state_dir)?.join("peers.json");
-    let mut peers: BTreeMap<String, PeerCredentials> = if path.is_file() {
-        serde_json::from_str(&fs::read_to_string(&path)?)?
-    } else {
-        BTreeMap::new()
-    };
-    peers.insert(
-        format!("{host}:{port}"),
-        PeerCredentials {
-            host: host.to_string(),
-            port,
-            device_id: device_id.to_string(),
-            token: token.to_string(),
-            server_name: server_name.to_string(),
-            paired_at: util::utc_now_iso(),
-            fingerprint: fingerprint.map(str::to_string),
-        },
-    );
-    util::write_json_atomic(&path, &peers)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o600))?;
-    }
-    Ok(path)
-}
-
-/// Load previously saved credentials for `host:port`, if any.
-pub fn load_peer_credentials(
-    host: &str,
-    port: u16,
-    state_dir: Option<&Path>,
-) -> PeerResult<Option<PeerCredentials>> {
-    let path = default_state_dir(state_dir)?.join("peers.json");
-    if !path.is_file() {
-        return Ok(None);
-    }
-    let peers: BTreeMap<String, PeerCredentials> =
-        serde_json::from_str(&fs::read_to_string(&path)?)?;
-    Ok(peers.get(&format!("{host}:{port}")).cloned())
 }

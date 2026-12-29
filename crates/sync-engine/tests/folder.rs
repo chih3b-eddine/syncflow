@@ -4,12 +4,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use sync_engine::{
-    add_drive, device_fingerprint, device_identity, link_status, list_partners, list_replaced,
-    list_trash, load_base, note_auto_sync, overview, pair_partner, remove_drive, remove_duplicates,
-    resolve_two_versions, restore_replaced, restore_trashed, sync_folders, unpair,
-    CancellationToken, Decision, Folder, FolderSyncOptions, FolderSyncReport, Identity,
-    KeepVersion, LocalFolder, PeerClientConfig, PeerServer, PeerServerConfig, PeerTlsConfig,
-    RemoteFolder, Side, Transfer,
+    add_drive, device_identity, link_status, list_partners, list_replaced, list_trash, load_base,
+    note_auto_sync, overview, pair_partner, remove_drive, remove_duplicates, resolve_two_versions,
+    restore_replaced, restore_trashed, sync_folders, unpair, CancellationToken, Decision, Folder,
+    FolderSyncOptions, FolderSyncReport, Identity, KeepVersion, LocalFolder, PeerClientConfig,
+    PeerServer, PeerServerConfig, RemoteFolder, ServerCheck, Side, Transfer,
 };
 
 struct Device {
@@ -67,12 +66,22 @@ fn decide(path: &str, decision: Decision) -> FolderSyncOptions<'static> {
 
 /// Every non-metadata file below `root`, as `(path, contents)`.
 fn contents(root: &Path) -> Vec<(String, String)> {
-    sync_engine::scan_directory(root)
-        .unwrap()
-        .entries
-        .keys()
-        .map(|path| (path.clone(), fs::read_to_string(root.join(path)).unwrap()))
-        .collect()
+    fn walk(directory: &Path, prefix: &str, found: &mut Vec<(String, String)>) {
+        for child in fs::read_dir(directory).unwrap() {
+            let child = child.unwrap().path();
+            let name = child.file_name().unwrap().to_str().unwrap();
+            if child.is_file() {
+                let text = fs::read_to_string(&child).unwrap();
+                found.push((format!("{prefix}{name}"), text));
+            } else if name != ".syncflow" {
+                walk(&child, &format!("{prefix}{name}/"), found);
+            }
+        }
+    }
+    let mut found = Vec::new();
+    walk(root, "", &mut found);
+    found.sort();
+    found
 }
 
 #[test]
@@ -406,21 +415,31 @@ fn paired_apps_talk_encrypted_and_pin_each_other() {
     };
     let pinned = |fingerprint: String| {
         let mut config = client_config(mac_server.port());
-        config.tls = Some(PeerTlsConfig {
-            fingerprint: Some(fingerprint),
-            ..PeerTlsConfig::default()
-        });
+        config.tls = Some(ServerCheck::Fingerprint(fingerprint));
         config
     };
-    let wrong = pinned(device_fingerprint(&phone.state).unwrap());
+    // Neither without encryption nor with another certificate.
+    let plain = client_config(mac_server.port());
+    assert!(pair_partner(plain, "123456", &identity, &phone.state).is_err());
+    let wrong = pinned(
+        device_identity(&phone.state)
+            .unwrap()
+            .fingerprint()
+            .unwrap(),
+    );
     assert!(pair_partner(wrong, "123456", &identity, &phone.state).is_err());
 
-    let right = pinned(device_fingerprint(&mac.state).unwrap());
+    let right = pinned(device_identity(&mac.state).unwrap().fingerprint().unwrap());
     let partner = pair_partner(right, "123456", &identity, &phone.state).unwrap();
     let back = list_partners(&mac.state).unwrap().remove(0);
     assert_eq!(
         back.fingerprint,
-        Some(device_fingerprint(&phone.state).unwrap())
+        Some(
+            device_identity(&phone.state)
+                .unwrap()
+                .fingerprint()
+                .unwrap()
+        )
     );
 
     mac.write("a.txt", "secret");
@@ -451,6 +470,27 @@ fn a_folder_takes_one_sync_at_a_time() {
     assert!(second.is_err());
     drop(busy);
     sync(&c, &a);
+}
+
+#[test]
+fn a_sync_stops_changing_a_folder_that_another_one_took_over() {
+    let (a, b) = (Device::new(), Device::new());
+    a.write("notes.txt", "one");
+    sync(&a, &b);
+    let mut slept = b.folder();
+    let (files, _) = slept.open(a.folder().id()).unwrap();
+    // As after a long sleep: the lock ran out and someone else holds it now.
+    let lock = b.root.join(".syncflow/lease.json");
+    let text = fs::read_to_string(&lock).unwrap();
+    let mut other: serde_json::Value = serde_json::from_str(&text).unwrap();
+    other["owner_id"] = "someone-else".into();
+    fs::write(&lock, other.to_string()).unwrap();
+
+    let entry = &files.entries["notes.txt"];
+    assert!(slept.remove(entry).is_err());
+    assert!(slept.rename("notes.txt", "b.txt", &entry.hash).is_err());
+    assert!(slept.save(a.folder().id(), &Default::default()).is_err());
+    assert_eq!(b.read("notes.txt"), "one");
 }
 
 #[test]

@@ -6,7 +6,7 @@ use std::path::Path;
 
 use crate::error::Result;
 
-/// Hash algorithm name recorded in manifests and checkpoints.
+/// Hash algorithm name recorded in manifests.
 pub const HASH_ALGORITHM: &str = "blake3";
 
 const READ_CHUNK: usize = 1024 * 1024;

@@ -86,32 +86,20 @@ fn read_lease(metadata_root: &Path) -> Option<LeaseFile> {
 pub struct DestinationLease {
     metadata_root: PathBuf,
     owner_id: String,
-    lost: Arc<AtomicBool>,
     stop: Arc<AtomicBool>,
     heartbeat_thread: Option<JoinHandle<()>>,
 }
 
 impl DestinationLease {
-    pub fn owner_id(&self) -> &str {
-        &self.owner_id
-    }
-
-    /// True once another owner has taken the lease; the sync must then stop.
-    pub fn is_lost(&self) -> bool {
-        self.lost.load(Ordering::SeqCst)
-    }
-
-    /// Error if the lease has been lost; used by the sync loop between
-    /// files and chunks.
+    /// Error once another sync has taken over, which can happen after this one slept too long.
+    /// Asked before every change to the folder.
     pub(crate) fn ensure_held(&self) -> Result<()> {
-        if self.is_lost() {
-            return Err(Error::LeaseHeld(format!(
-                "lease for {} was taken over by another sync after expiry; \
-                 aborting before further writes",
-                self.metadata_root.display()
-            )));
+        match read_lease(&self.metadata_root) {
+            Some(current) if current.owner_id == self.owner_id => Ok(()),
+            _ => Err(Error::LeaseHeld(
+                "another sync took over this folder, so this one stopped; sync again".to_string(),
+            )),
         }
-        Ok(())
     }
 }
 
@@ -139,21 +127,15 @@ impl Drop for DestinationLease {
 }
 
 /// Acquire the lease, or fail with [`Error::LeaseHeld`] if another holder is alive.
-/// `owner_id` defaults to a new UUID.
-pub fn acquire_lease(
-    metadata_root: &Path,
-    owner_id: Option<&str>,
-    ttl: Duration,
-) -> Result<DestinationLease> {
+pub fn acquire_lease(metadata_root: &Path, ttl: Duration) -> Result<DestinationLease> {
     if ttl.is_zero() {
         return Err(Error::InvalidInput(
             "lease ttl must be greater than zero".to_string(),
         ));
     }
     fs::create_dir_all(metadata_root)?;
-    let owner_id = owner_id
-        .map(str::to_string)
-        .unwrap_or_else(util::generate_uuid_v4);
+    // New each time: a drive has the same id on every computer.
+    let owner_id = util::generate_uuid_v4();
     let now = util::epoch_now_secs();
 
     // Creating the file is the claim. If it exists, refuse when live, or move it aside and retry.
@@ -177,13 +159,8 @@ pub fn acquire_lease(
                 let expiry = effective_expiry(metadata_root, &existing);
                 if util::epoch_now_secs() < expiry {
                     return Err(Error::LeaseHeld(format!(
-                        "destination {} is being synced by owner {} (pid {}, host {:?}); \
-                         lease expires in {:.0}s — wait for that sync to finish or \
-                         for the lease to expire",
-                        metadata_root.display(),
-                        existing.owner_id,
-                        existing.pid,
-                        existing.hostname,
+                        "this folder is already being synced; try again when that is done, \
+                         or in {:.0} seconds if it was interrupted",
                         (expiry - util::epoch_now_secs()).max(0.0),
                     )));
                 }
@@ -277,9 +254,7 @@ fn write_heartbeat(metadata_root: &Path, owner_id: &str, ttl: Duration) -> Resul
 /// Write a heartbeat now and then regularly, checking ownership each time.
 fn start_heartbeat(metadata_root: &Path, owner_id: String, ttl: Duration) -> DestinationLease {
     let _ = write_heartbeat(metadata_root, &owner_id, ttl);
-    let lost = Arc::new(AtomicBool::new(false));
     let stop = Arc::new(AtomicBool::new(false));
-    let thread_lost = Arc::clone(&lost);
     let thread_stop = Arc::clone(&stop);
     let thread_root = metadata_root.to_path_buf();
     let thread_owner = owner_id.clone();
@@ -302,22 +277,16 @@ fn start_heartbeat(metadata_root: &Path, owner_id: String, ttl: Duration) -> Des
             match read_lease(&thread_root) {
                 Some(current) if current.owner_id == thread_owner => {
                     if write_heartbeat(&thread_root, &thread_owner, ttl).is_err() {
-                        // Without a heartbeat the lease expires, so stop the sync.
-                        thread_lost.store(true, Ordering::SeqCst);
                         return;
                     }
                 }
-                _ => {
-                    thread_lost.store(true, Ordering::SeqCst);
-                    return;
-                }
+                _ => return,
             }
         }
     });
     DestinationLease {
         metadata_root: metadata_root.to_path_buf(),
         owner_id,
-        lost,
         stop,
         heartbeat_thread: Some(handle),
     }
@@ -344,21 +313,16 @@ mod tests {
     #[test]
     fn contention_refused_and_release_frees() {
         let root = temp_metadata("contention");
-        let lease = acquire_lease(&root, Some("owner-a"), Duration::from_secs(60)).unwrap();
+        let lease = acquire_lease(&root, Duration::from_secs(60)).unwrap();
         assert!(lease_path(&root).is_file());
         assert!(heartbeat_path(&root).is_file());
-        let refused = acquire_lease(&root, Some("owner-b"), Duration::from_secs(60));
-        match refused {
-            Err(Error::LeaseHeld(message)) => {
-                assert!(message.contains("owner-a"), "message: {message}");
-            }
-            other => panic!("expected LeaseHeld, got {other:?}"),
-        }
+        let refused = acquire_lease(&root, Duration::from_secs(60));
+        assert!(matches!(refused, Err(Error::LeaseHeld(_))));
+        assert!(lease.ensure_held().is_ok());
         drop(lease);
         assert!(!lease_path(&root).exists());
         assert!(!heartbeat_path(&root).exists());
-        let lease = acquire_lease(&root, Some("owner-b"), Duration::from_secs(60)).unwrap();
-        assert_eq!(lease.owner_id(), "owner-b");
+        let lease = acquire_lease(&root, Duration::from_secs(60)).unwrap();
         drop(lease);
         let _ = fs::remove_dir_all(&root);
     }
@@ -375,8 +339,8 @@ mod tests {
             expires_at_epoch: util::epoch_now_secs() - 3600.0,
         };
         create_lease_file(&root, &stale).unwrap();
-        let lease = acquire_lease(&root, Some("new-owner"), Duration::from_secs(60)).unwrap();
-        assert_eq!(read_lease(&root).unwrap().owner_id, "new-owner");
+        let lease = acquire_lease(&root, Duration::from_secs(60)).unwrap();
+        assert!(lease.ensure_held().is_ok());
         drop(lease);
         let _ = fs::remove_dir_all(&root);
     }
@@ -385,7 +349,7 @@ mod tests {
     fn fresh_corrupt_lease_refuses() {
         let root = temp_metadata("corrupt");
         fs::write(lease_path(&root), b"{\"owner_id\":").unwrap();
-        let refused = acquire_lease(&root, Some("owner-b"), Duration::from_secs(60));
+        let refused = acquire_lease(&root, Duration::from_secs(60));
         assert!(matches!(refused, Err(Error::LeaseHeld(_))));
         let _ = fs::remove_dir_all(&root);
     }

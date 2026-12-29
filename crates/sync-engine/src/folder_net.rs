@@ -15,10 +15,10 @@ use crate::folder::{self, Folder, LinkBase, LocalFolder, StoredBase, Transfer};
 use crate::model::{FileEntry, Manifest};
 use crate::network::{
     discover_peers, msg_str, msg_type, msg_u64, validate_peer_manifest, DeviceRegistry, FrameIo,
-    PeerClient, PeerClientConfig, PeerError, PeerResult, PeerTlsConfig, DEFAULT_DISCOVERY_PORT,
+    PeerClient, PeerClientConfig, PeerError, PeerResult, DEFAULT_DISCOVERY_PORT,
     NETWORK_CHUNK_SIZE,
 };
-use crate::tls::device_fingerprint;
+use crate::tls::{device_identity, ServerCheck};
 use crate::transfer::{resume_offset, write_sidecar, CHECKPOINT_BYTES};
 use crate::{usb, util};
 
@@ -134,7 +134,7 @@ pub fn pair_partner(
     let registered = registry.register(&server_name, "partner")?;
     let token = registry.issue_token(&registered.id)?;
     let fingerprint = if encrypted {
-        Some(device_fingerprint(state_dir)?)
+        Some(device_identity(state_dir)?.fingerprint()?)
     } else {
         None
     };
@@ -183,7 +183,7 @@ pub(crate) fn accept_partner(
     local_device_id: &str,
 ) -> PeerResult<()> {
     let Some(partner) = request.get("partner") else {
-        return Ok(()); // A one-way (command line) client.
+        return Ok(()); // An old client that is never synced with from here.
     };
     let port = msg_u64(partner, "port")
         .and_then(|port| u16::try_from(port).ok())
@@ -260,10 +260,7 @@ impl RemoteFolder {
             config.host = host.to_string();
             config.port = port;
             if let Some(fingerprint) = &partner.fingerprint {
-                config.tls = Some(PeerTlsConfig {
-                    fingerprint: Some(fingerprint.clone()),
-                    ..PeerTlsConfig::default()
-                });
+                config.tls = Some(ServerCheck::Fingerprint(fingerprint.clone()));
             }
             Self::authenticate(config, &partner, state_dir)
         };

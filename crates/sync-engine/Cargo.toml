@@ -2,7 +2,7 @@
 name = "sync-engine"
 version = "0.0.0"
 edition = "2021"
-description = "SyncFlow shared synchronization engine: manifests, planning, resumable verified transfers, conflicts, duplicates and the portable library."
+description = "SyncFlow's sync engine, shared by the Mac and Android apps."
 publish = false
 
 [lib]
@@ -28,7 +28,6 @@ blake3 = "1"
 libc = "0.2"
 mdns-sd = "0.13"
 rcgen = "0.13"
-qrcode = { version = "0.14", default-features = false }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 spake2 = "0.4"
 serde = { version = "1", features = ["derive"] }
