@@ -30,7 +30,7 @@ pub fn is_ignored_name(name: &str) -> bool {
 }
 
 /// List every file under `root`.
-/// Symlinks and empty folders are skipped; a non-UTF-8 name is an error.
+/// Symlinks, empty folders and names that are not UTF-8 are skipped.
 pub fn scan_directory(root: &Path) -> Result<Manifest> {
     if !root.is_dir() {
         return Err(Error::InvalidInput(format!(
@@ -115,6 +115,15 @@ pub fn scan_directory_with_cache(root: &Path, cache: &mut ScanCache) -> Result<M
     Ok(manifest)
 }
 
+/// `None` when the file no longer exists.
+fn unless_gone<T>(result: std::io::Result<T>) -> Result<Option<T>> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(err.into()),
+    }
+}
+
 fn scan_into(
     dir: &Path,
     relative_prefix: &str,
@@ -133,17 +142,16 @@ fn scan_into(
         let file_name = child.file_name();
         let name = match file_name.to_str() {
             Some(name) => name.to_string(),
-            None => {
-                return Err(Error::InvalidInput(format!(
-                    "file name is not valid UTF-8 and cannot be represented in a manifest: {}",
-                    child.path().display()
-                )));
-            }
+            // Such a name cannot be sent to another device, so the file is left out.
+            None => continue,
         };
         if is_ignored_name(&name) {
             continue;
         }
-        let file_type = child.file_type()?;
+        // A file deleted during the scan is simply not listed.
+        let Some(file_type) = unless_gone(child.file_type())? else {
+            continue;
+        };
         if file_type.is_symlink() {
             continue;
         }
@@ -164,7 +172,9 @@ fn scan_into(
                 cache.as_deref_mut(),
             )?;
         } else if file_type.is_file() {
-            let metadata = child.metadata()?;
+            let Some(metadata) = unless_gone(child.metadata())? else {
+                continue;
+            };
             let size = metadata.len();
             let mtime = util::mtime_seconds(&metadata);
             let file_identity = identity(&metadata);
@@ -175,7 +185,11 @@ fn scan_into(
             });
             let hash = match known {
                 Some(record) => record.hash.clone(),
-                None => hash_file(&child.path())?,
+                None => match hash_file(&child.path()) {
+                    Ok(hash) => hash,
+                    Err(Error::Io(err)) if err.kind() == std::io::ErrorKind::NotFound => continue,
+                    Err(err) => return Err(err),
+                },
             };
             if let Some(run) = cache.as_deref_mut() {
                 run.new.insert(

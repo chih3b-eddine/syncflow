@@ -124,13 +124,47 @@ pub(crate) fn move_verified(side: &LocalEndpoint, old: &str, new: &str, hash: &s
     let (Ok(from), Ok(to)) = (side.resolve(old), side.resolve(new)) else {
         return false;
     };
-    if to.exists() || hash_file(&from).ok().as_deref() != Some(hash) {
+    // On a disk that ignores case, `Photo.jpg` "exists" when `photo.jpg` does.
+    let case_only =
+        to.exists() && old.to_lowercase() == new.to_lowercase() && same_file(&from, &to);
+    if (to.exists() && !case_only) || hash_file(&from).ok().as_deref() != Some(hash) {
         return false;
     }
     if to.parent().is_some_and(|p| fs::create_dir_all(p).is_err()) {
         return false;
     }
-    fs::rename(&from, &to).is_ok()
+    if !case_only {
+        return fs::rename(&from, &to).is_ok();
+    }
+    // Some disks ignore a rename that only changes case, so go through another name.
+    let between = from.with_file_name(format!(".syncflow-rename-{}", util::unique_suffix()));
+    if fs::rename(&from, &between).is_err() {
+        return false;
+    }
+    if fs::rename(&between, &to).is_ok() {
+        return true;
+    }
+    let _ = fs::rename(&between, &from);
+    false
+}
+
+/// Whether two paths name one file.
+fn same_file(first: &Path, second: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        match (fs::metadata(first), fs::metadata(second)) {
+            (Ok(a), Ok(b)) => a.dev() == b.dev() && a.ino() == b.ino(),
+            _ => false,
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        match (fs::canonicalize(first), fs::canonicalize(second)) {
+            (Ok(a), Ok(b)) => a == b,
+            _ => false,
+        }
+    }
 }
 
 /// Whether `path` is inside `selection` (empty selects everything).

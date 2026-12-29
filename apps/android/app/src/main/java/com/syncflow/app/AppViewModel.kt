@@ -407,9 +407,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         preferences.theme = choice
     }
 
+    private var renaming: Job? = null
+
     fun rename(name: String) {
         deviceName = name
         preferences.deviceName = name.ifBlank { android.os.Build.MODEL }
+        // Other devices see the new name once typing has stopped.
+        renaming?.cancel()
+        renaming = viewModelScope.launch {
+            delay(1_500)
+            if (running == null) restartServer()
+        }
     }
 
     fun updateReachable(value: Boolean) {
