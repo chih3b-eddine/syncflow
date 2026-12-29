@@ -23,7 +23,7 @@ is debug-signed, named `-debug`, and cannot be updated in place.
 
 ## Versioning: one source of truth
 
-The **release tag** sets the version. The repo-root `VERSION` file and its
+The **release tag** (or the version entered for a manual run) sets the version. The repo-root `VERSION` file and its
 copies stay at the placeholder `0.0.0`; the release workflow writes the
 tag's version into them before building and never commits it. A build from
 a plain checkout therefore reports `0.0.0`, and its update check offers
@@ -40,7 +40,7 @@ Every consumer derives from `VERSION` at build time:
 | Python package | `syncflow_engine/_version.py` reads `../../VERSION` in a checkout; installed builds use a generated fallback constant (the release tarball ships `VERSION` beside the package, so it reads that). `pyproject.toml` uses setuptools' dynamic `file` version. `syncflow --version` prints it. |
 | Rust crate | `crates/sync-engine/build.rs` reads `../../VERSION` and exposes it as `sync_engine::VERSION` (falling back to the Cargo.toml version outside the repo). The literal versions in Cargo.toml and Cargo.lock are synced. |
 | macOS app | SwiftPM can't read files outside the package at build time, so `apps/macos/Sources/SyncFlow/Version.swift` (`SyncFlowVersion.current`) is a checked-in generated copy; the `Info.plist` template's `CFBundleShortVersionString` is synced too. |
-| Release workflow | Each job runs `sync-version.py --set` with the version from the tag. Fails if the tag is not `vX.Y.Z` (optionally with a `-prerelease` suffix). |
+| Release workflow | Each job runs `sync-version.py --set` with the version from the tag, or the one entered for a manual run. Fails if it is not `vX.Y.Z` (optionally with a `-prerelease` suffix). |
 
 To stamp a version locally, for example before packaging by hand:
 
@@ -58,7 +58,7 @@ python3 scripts/sync-version.py --set 0.0.0    # back to the placeholder
 2. **Dry-run (recommended).** Actions → Release → *Run workflow* with
    `dry_run` checked (the default). Every artifact is built and
    uploaded as workflow artifacts; nothing is published. On a branch
-   they are versioned `0.0.0`. Download and sanity-check them.
+   they are versioned `0.0.0` unless you enter a version. Download and sanity-check them.
 3. **Tag and push.**
    ```sh
    git tag vX.Y.Z
@@ -68,8 +68,13 @@ python3 scripts/sync-version.py --set 0.0.0    # back to the placeholder
    from the tag, runs the Python CLI tests (building/staging the Rust engine first), builds all artifacts,
    generates `SHA256SUMS` and release notes, and publishes a GitHub
    release via `softprops/action-gh-release`.
-   (A manual *Run workflow* with `dry_run` unchecked also publishes,
-   but only when run on a tag.)
+
+   **Or release from the Actions tab**, without tagging: Actions →
+   Release → *Run workflow*, pick `main`, enter the version (`1.2.3`) and
+   uncheck `dry_run`. The run publishes the release and creates the
+   `vX.Y.Z` tag on the commit it built. It refuses a version whose tag
+   already exists; to publish an existing tag, pick that tag instead of
+   `main` and leave the version empty.
 
 ### First-time setup: workflow files must be pushed by the owner
 

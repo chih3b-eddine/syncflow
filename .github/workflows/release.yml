@@ -4,8 +4,9 @@
 # The tag is the version: each job writes it to VERSION and its copies
 # before building, and nothing is committed back. Manual runs default to
 # dry-run: every artifact is built and uploaded as a workflow artifact,
-# but no GitHub release is published. On a branch they build the
-# placeholder version in VERSION; publishing needs a tag.
+# but no GitHub release is published. To release by hand, enter a version
+# and untick dry-run: the run publishes and creates the tag on the commit
+# it was started from.
 #
 # NOTE: the GitHub App used by automation has no `workflows` permission,
 # so this file must be pushed by the repository owner personally.
@@ -16,6 +17,10 @@ on:
     tags: ["v*"]
   workflow_dispatch:
     inputs:
+      version:
+        description: "Version to release, e.g. 1.2.3 (ignored when run on a tag; needed to publish from a branch)"
+        type: string
+        default: ""
       dry_run:
         description: "Build artifacts only; do not publish a release"
         type: boolean
@@ -35,15 +40,24 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Take the version from the tag
+      - name: Take the version from the tag or the manual input
         id: version
         env:
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then
             python3 scripts/sync-version.py --set "$GITHUB_REF_NAME"
+          elif [ -n "$INPUT_VERSION" ]; then
+            python3 scripts/sync-version.py --set "$INPUT_VERSION"
+            tag="v$(cat VERSION)"
+            existing="$(git ls-remote --tags origin "refs/tags/$tag")"
+            if [ "$DRY_RUN" != "true" ] && [ -n "$existing" ]; then
+              echo "::error::tag $tag already exists; pick a new version, or run this workflow on that tag"
+              exit 1
+            fi
           elif [ "$DRY_RUN" != "true" ]; then
-            echo "::error::publishing needs a vX.Y.Z tag; run this workflow on a tag"
+            echo "::error::enter a version to publish from a branch"
             exit 1
           fi
           python3 scripts/sync-version.py --check
@@ -210,6 +224,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ needs.verify.outputs.version }}
+          # Where a manual run creates the tag; ignored if it exists.
+          target_commitish: ${{ github.sha }}
           name: SyncFlow ${{ needs.verify.outputs.version }}
           body_path: release-notes.md
           files: dist/*
