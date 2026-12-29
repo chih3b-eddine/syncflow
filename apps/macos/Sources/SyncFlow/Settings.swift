@@ -6,8 +6,20 @@ struct Preferences {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        Self.adoptOldSettings(into: defaults)
         defaults.register(defaults: ["reachable": true, "vibrate": true,
                                      "theme": ThemeChoice.system.rawValue])
+    }
+
+    /// Before there was an app bundle, settings were stored under the program's name.
+    private static func adoptOldSettings(into defaults: UserDefaults) {
+        guard defaults === UserDefaults.standard, Bundle.main.bundleIdentifier != nil,
+              !defaults.bool(forKey: "adoptedOldSettings") else { return }
+        for (key, value) in defaults.persistentDomain(forName: "SyncFlow") ?? [:]
+        where defaults.object(forKey: key) == nil {
+            defaults.set(value, forKey: key)
+        }
+        defaults.set(true, forKey: "adoptedOldSettings")
     }
 
     var folder: String {
