@@ -36,6 +36,10 @@ enum Sheet: Equatable {
     /// Files with two versions; read from the overview, so it follows each choice.
     case conflicts
     case failed([FailedFile])
+    /// How a sync the user started went.
+    case finished(SyncResult)
+    /// Asks before the settings go back to their defaults.
+    case reset
     /// A file of the sync folder; `duplicate` when opened from Duplicates.
     case preview(path: String, duplicate: Duplicate?)
     /// A deleted or replaced file, and the list to go back to.
@@ -45,6 +49,13 @@ enum Sheet: Equatable {
     /// Asks before a limit deletes `frees` bytes of old copies.
     case limitCopies(UInt64?, frees: UInt64)
     case checked(AvailableUpdate?, failed: Bool)
+}
+
+struct SyncResult: Equatable {
+    let name: String
+    let text: String
+    var failed = false
+    var conflicts = false
 }
 
 /// A copy marked to be removed or kept, and whether that may change.
@@ -257,7 +268,7 @@ final class AppModel: ObservableObject {
             guard let last = ISO8601DateFormatter().date(from: device.syncedAt) else { return true }
             return last < dayAgo
         }
-        if let stale { sync(stale) }
+        if let stale { sync(stale, asked: false) }
     }
 
     private func restartServer() {
@@ -392,8 +403,9 @@ final class AppModel: ObservableObject {
 
     // MARK: Syncing
 
-    /// `auto` syncs were not asked for, so they do not interrupt.
-    func sync(_ device: DeviceSummary, decisions: [String: Decision] = [:], auto: Bool = false) {
+    /// `auto` syncs do not interrupt; one that was `asked` for says how it went.
+    func sync(_ device: DeviceSummary, decisions: [String: Decision] = [:], auto: Bool = false,
+              asked: Bool = true) {
         guard running == nil else { return }
         if !auto {
             message = ""
@@ -438,33 +450,45 @@ final class AppModel: ObservableObject {
                                                    cancel: handle)
                 }
                 note(finished: !report.cancelled)
-                finished(report, with: device, auto: auto)
+                finished(report, with: device, auto: auto, asked: asked)
             } catch {
                 note(finished: false)
                 // An automatic sync tries again by itself.
-                if !auto { message = describe(error) }
+                if !auto { failed(error, with: device, asked: asked) }
             }
         }
     }
 
-    private func finished(_ report: FolderSyncReport, with device: DeviceSummary, auto: Bool) {
-        if let failure = report.failed.first {
-            message = "\(count(report.failed.count, "file")) could not be synced: \(failure.error)"
-        } else if !report.conflicts.isEmpty {
-            message = conflictMessage(report.conflictCopies, here: "this Mac", there: device.name)
-        } else if report.cancelled {
-            message = "Paused."
+    private func failed(_ error: Error, with device: DeviceSummary, asked: Bool) {
+        if asked && sheet == nil {
+            sheet = .finished(SyncResult(name: device.name, text: describe(error), failed: true))
+        } else {
+            message = describe(error)
         }
+    }
+
+    private func finished(_ report: FolderSyncReport, with device: DeviceSummary, auto: Bool,
+                          asked: Bool) {
         let pending = report.pendingDeletions
         if auto {
-            guard !pending.isEmpty else { return }
-            message = "\(count(pending.count, "deletion")) to review: press Sync on \(device.name)."
-            notify("Sync with \(device.name)", message)
+            if !pending.isEmpty {
+                message = "\(count(pending.count, "deletion")) to review: "
+                    + "press Sync on \(device.name)."
+                notify("Sync with \(device.name)", message)
+            } else if let failure = report.failed.first {
+                message = "\(count(report.failed.count, "file")) could not be synced: "
+                    + failure.error
+            }
         } else if !pending.isEmpty {
             sheet = .approve(Approval(deviceId: device.id, deviceName: device.name,
                                       pending: pending))
-        } else if report.failed.count > 1 {
+        } else if !report.failed.isEmpty {
             sheet = .failed(report.failed)
+        } else if asked && !report.cancelled && sheet == nil {
+            // A paused device says so on its card.
+            let text = syncSummary(report, here: "this Mac", there: device.name)
+            sheet = .finished(SyncResult(name: device.name, text: text,
+                                         conflicts: !report.conflicts.isEmpty))
         }
     }
 
@@ -704,6 +728,23 @@ final class AppModel: ObservableObject {
                 message = describe(error)
             }
         }
+    }
+
+    /// The folder, the devices and all files stay as they are.
+    func resetSettings(_ updates: UpdateChecker) {
+        close()
+        preferences.reset()
+        theme = preferences.theme
+        vibrate = preferences.vibrate
+        usbPhones = preferences.usbPhones
+        autoSync = preferences.autoSync
+        dailyDriveSync = preferences.dailyDriveSync
+        ignored = preferences.ignored
+        deviceName = preferences.deviceName
+        // Turning it on restarts the server, which would cut off a device that is syncing.
+        if !reachable { reachable = preferences.reachable }
+        updates.checkEnabled = true
+        if copies?.limit != nil { applyLimit(nil) }
     }
 
     func applyLimit(_ limit: UInt64?) {

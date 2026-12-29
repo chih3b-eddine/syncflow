@@ -49,6 +49,8 @@ final class FolderSyncTests: XCTestCase {
                                              listener: nil, cancel: nil)
 
         XCTAssertEqual(report.sent, ["note.txt"])
+        XCTAssertEqual(syncSummary(report, here: "this Mac", there: "SSD"),
+                       "1 file copied to SSD.")
         XCTAssertEqual(
             try String(contentsOf: drive.appendingPathComponent("note.txt"), encoding: .utf8),
             "hello")

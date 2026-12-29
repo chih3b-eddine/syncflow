@@ -59,6 +59,21 @@ extension SortBy {
     }
 }
 
+/// What a finished sync with `there` did.
+func syncSummary(_ report: FolderSyncReport, here: String, there: String) -> String {
+    let deleted = report.deletedHere.count + report.deletedThere.count
+    var lines: [String] = []
+    if !report.sent.isEmpty { lines.append("\(count(report.sent.count, "file")) copied to \(there).") }
+    if !report.received.isEmpty {
+        lines.append("\(count(report.received.count, "file")) copied to \(here).")
+    }
+    if deleted > 0 { lines.append("\(count(deleted, "file")) deleted.") }
+    if !report.conflictCopies.isEmpty {
+        lines.append(conflictMessage(report.conflictCopies, here: here, there: there))
+    }
+    return lines.isEmpty ? "Nothing had changed." : lines.joined(separator: "\n")
+}
+
 /// Which version kept its name, and what the other one is called now.
 func conflictMessage(_ conflicts: [ConflictCopy], here: String, there: String) -> String {
     func fileName(_ path: String) -> String { String(path.split(separator: "/").last ?? "") }

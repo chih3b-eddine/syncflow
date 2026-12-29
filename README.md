@@ -15,7 +15,7 @@ Files move directly between your devices. There is no cloud.
 - **Edited on both sides**: both versions are kept, and you choose one in the app
 - **Safe copies**: resumable, and checked before they replace anything
 - **Pairing** by QR code or typed code; connections are encrypted
-- **In the apps**: file previews, search and filters, duplicate cleaning, statistics, recently deleted files, daily SSD sync, update check
+- **In the apps**: file previews (pictures, music, videos, PDF), search and filters, duplicate cleaning, statistics, recently deleted files, daily SSD sync, update check
 
 ## To do
 
