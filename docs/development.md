@@ -10,8 +10,8 @@ The apps and the command line use two different kinds of sync:
 
 | | Code | Used by |
 |---|---|---|
-| One folder per device, two-way | `folder.rs`, `folder_net.rs`, `home.rs` | Apps |
-| Source to destination: backup, mirror, two-way | `plan.rs`, `sync.rs`, `network.rs` | Command line |
+| One folder per device, two-way | `folder.rs`, `folder_net.rs`, `home.rs`, `auto.rs` | Apps |
+| Source to destination: backup, mirror, two-way | `plan.rs`, `sync.rs`, `network/` | Command line |
 
 Rules that must hold:
 
@@ -43,6 +43,7 @@ protocol through Android's accessory mode (`usb.rs`, `usb_host.rs`).
 | `links/<id>.json` | What both sides held after the last sync |
 | `partners.json`, `devices.json` | Paired devices: tokens to use, and hashes of tokens given out |
 | `drives.json`, `approved-deletions.json` | Drives; deletions approved but not yet done |
+| `auto-sync.json` | The last automatic sync with each device, so it is not repeated at once |
 | `tls/` | This device's certificate and key |
 
 ### Protocol
@@ -97,7 +98,7 @@ python3 -m unittest discover -s tests
 (cd apps/android && ./gradlew testDebugUnitTest)
 ```
 
-After changing the engine's interface (`ffi.rs`, `ffi_folder.rs` or any exported
+After changing the engine's interface (`ffi/`, `ffi_folder.rs` or any exported
 type), run `crates/generate-bindings.sh` and commit the result. CI fails if the
 bindings are out of date.
 
