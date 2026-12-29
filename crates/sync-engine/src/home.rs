@@ -205,9 +205,8 @@ fn summary(
     }
 }
 
-/// Move duplicate copies to the trash, and approve deleting them on
-/// `also_on` at their next sync. Refuses to remove the last copy of
-/// anything.
+/// Move duplicates to the trash and approve deleting them on `also_on` at the next sync.
+/// Refuses to remove the last copy.
 pub fn remove_duplicates(
     root: &Path,
     state_dir: &Path,

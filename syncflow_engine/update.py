@@ -1,16 +1,4 @@
-"""Update checking against GitHub Releases (see ``docs/releasing.md``).
-
-Privacy: a check sends only an unauthenticated GET to the GitHub API for
-the latest release of ``chih3b-eddine/syncflow`` — no telemetry, no
-identifiers beyond the HTTP User-Agent naming the app and its version.
-Nothing is downloaded or installed without explicit user confirmation,
-and an update is only ever *staged* to a directory the user chooses;
-SyncFlow never silently replaces itself.
-
-Standard library only. All network access goes through injectable
-``opener`` callables so the parsing/comparison logic is unit-testable
-offline (``tests/test_update.py``).
-"""
+"""Check GitHub for updates and download them. Never replaces the running copy."""
 
 from __future__ import annotations
 
@@ -34,21 +22,15 @@ LATEST_RELEASE_URL = (
 USER_AGENT = f"syncflow/{__version__} (+https://github.com/{GITHUB_REPO})"
 DEFAULT_TIMEOUT = 10.0
 
-# Release asset naming, shared with scripts/package-release.py and
-# .github/workflows/release.yml. The Python CLI wraps the Rust engine's
-# native library (docs/adr/0003-rust-source-of-truth.md), so its
-# tarball is per-platform: `syncflow update` stages the asset matching
-# the platform it is running on (e.g. `-python-macos-arm64.tar.gz`).
+# File names must match scripts/package-release.py.
 PYTHON_ASSET_SUFFIX_TEMPLATE = "-python-{platform}.tar.gz"
 CHECKSUMS_ASSET = "SHA256SUMS"
 
 
 def current_platform() -> Optional[str]:
-    """Release platform label for this machine, e.g. ``macos-arm64``.
+    """Platform label, e.g. ``macos-arm64``, or None if there are no releases for it.
 
-    Must agree with ``scripts/package-release.py``'s ``host_platform``.
-    Returns None on a platform with no release-asset naming, so update
-    staging can refuse plainly instead of guessing an asset.
+    Must match ``host_platform`` in scripts/package-release.py.
     """
     machine = _platform.machine().lower()
     arch = {"x86_64": "x86_64", "amd64": "x86_64",
@@ -78,11 +60,7 @@ def python_asset_suffix(platform_label: Optional[str] = None) -> str:
 
 
 def extracted_dir_name(asset_name: str) -> str:
-    """Top-level directory inside a Python CLI tarball asset.
-
-    ``syncflow-v0.3.0-python-macos-arm64.tar.gz`` extracts to
-    ``syncflow-0.3.0-python-macos-arm64/`` (see package-release.py).
-    """
+    """The folder a release tarball extracts to."""
     name = Path(asset_name).name
     if name.endswith(".tar.gz"):
         name = name[:-len(".tar.gz")]
@@ -97,9 +75,7 @@ class UpdateError(Exception):
     """Update check/download failed (offline, bad payload, mismatch...)."""
 
 
-# --------------------------------------------------------------------------
-# Semver
-# --------------------------------------------------------------------------
+# --- Semver ---
 
 _SEMVER_RE = re.compile(
     r"^v?(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)"
@@ -135,10 +111,7 @@ class Version:
         return base
 
     def _key(self):
-        # Semver precedence: a prerelease sorts before its release;
-        # numeric identifiers compare numerically and sort before
-        # alphanumeric ones; a shorter identifier list sorts first when
-        # it is a prefix of the longer one.
+        # A prerelease sorts before its release; numbers sort before text.
         if not self.prerelease:
             pre_key: tuple = (1,)
         else:
@@ -166,9 +139,7 @@ def is_newer(candidate: str, current: str = __version__) -> bool:
     return Version.parse(candidate) > Version.parse(current)
 
 
-# --------------------------------------------------------------------------
-# GitHub release payload
-# --------------------------------------------------------------------------
+# --- GitHub release payload ---
 
 
 @dataclass(frozen=True)
@@ -197,11 +168,7 @@ class Release:
     def python_asset(
         self, platform_label: Optional[str] = None,
     ) -> Optional[ReleaseAsset]:
-        """The Python CLI tarball for ``platform_label`` (default: here).
-
-        Raises UpdateError when this machine has no known platform
-        label and none was given.
-        """
+        """The CLI tarball for a platform (default: this one)."""
         suffix = python_asset_suffix(platform_label)
         for asset in self.assets:
             if asset.name.endswith(suffix):
@@ -210,11 +177,7 @@ class Release:
 
 
 def parse_release(payload: object) -> Release:
-    """Parse a GitHub ``/releases/latest`` JSON payload, defensively.
-
-    Unknown/missing optional fields are tolerated; a payload without a
-    usable ``tag_name`` raises :class:`UpdateError`.
-    """
+    """Parse GitHub's latest release; optional fields may be missing."""
     if not isinstance(payload, dict):
         raise UpdateError("unexpected release payload (not a JSON object)")
     tag = payload.get("tag_name")
@@ -286,9 +249,7 @@ def fetch_latest_release(
     return parse_release(payload)
 
 
-# --------------------------------------------------------------------------
-# Checksums
-# --------------------------------------------------------------------------
+# --- Checksums ---
 
 
 def parse_sha256sums(text: str) -> dict:
@@ -321,9 +282,7 @@ def verify_sha256(path: Path, expected: str) -> bool:
     return sha256_of(path) == expected.strip().lower()
 
 
-# --------------------------------------------------------------------------
-# Download + stage (never self-replace)
-# --------------------------------------------------------------------------
+# --- Download + stage (never self-replace) ---
 
 
 def stage_update(
@@ -333,16 +292,7 @@ def stage_update(
     opener: Opener = urllib.request.urlopen,
     platform_label: Optional[str] = None,
 ) -> Path:
-    """Download this platform's Python CLI tarball and verify it.
-
-    The asset matching ``platform_label`` (default: the running
-    machine, e.g. ``macos-arm64``) is downloaded into ``dest_dir`` and
-    verified against the release's ``SHA256SUMS`` asset; on any
-    mismatch the staged file is removed and UpdateError raised.
-    Returns the staged tarball path. Extracting/installing it is left
-    to the user — see the instructions the CLI prints; SyncFlow never
-    replaces the copy that is running.
-    """
+    """Download the CLI tarball and verify its checksum. Returns its path."""
     suffix = python_asset_suffix(platform_label)
     asset = release.python_asset(platform_label)
     if asset is None:

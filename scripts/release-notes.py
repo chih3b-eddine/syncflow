@@ -1,33 +1,13 @@
 #!/usr/bin/env python3
-"""Print release notes for a version (used by .github/workflows/release.yml).
-
-Prefers the matching ``## [x.y.z]`` section of CHANGELOG.md; falls back
-to commit subjects since the previous ``v*`` tag (or all history).
-Usage: python3 scripts/release-notes.py [version]   # default: VERSION
-"""
+"""Print release notes: the commits since the previous tag."""
 
 from __future__ import annotations
 
-import re
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-
-
-def changelog_section(version: str) -> str | None:
-    changelog = ROOT / "CHANGELOG.md"
-    if not changelog.is_file():
-        return None
-    text = changelog.read_text(encoding="utf-8")
-    match = re.search(
-        rf"^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## \[|\Z)",
-        text, flags=re.MULTILINE | re.DOTALL,
-    )
-    if match and match.group(1).strip():
-        return match.group(1).strip()
-    return None
 
 
 def commit_log(version: str) -> str:
@@ -48,15 +28,14 @@ def main(argv: list[str]) -> int:
                (ROOT / "VERSION").read_text(encoding="utf-8").strip())
     version = version.lstrip("v")
     print(f"## SyncFlow {version}\n")
-    print(changelog_section(version) or commit_log(version))
+    print(commit_log(version))
     print("\n---\n")
-    print("Artifacts: Python CLI tarball for macOS arm64 "
-          "(`-python-macos-arm64.tar.gz`; thin wrapper bundling the "
-          "Rust engine's native library — extract and run "
-          "`./syncflow`), and an **unsigned** macOS arm64 app build "
-          "(see `docs/releasing.md`), and an Android arm64 APK (a `-debug` "
-          "suffix means it is not signed with a release key). Verify "
-          "downloads against `SHA256SUMS`.")
+    print("- `-python-macos-arm64.tar.gz`: command line; extract and run "
+          "`./syncflow` (needs Python 3.11+)\n"
+          "- `-macos-arm64-unsigned.tar.gz`: macOS app, unsigned\n"
+          "- `-android-arm64.apk`: Android app; `-debug` means it is not "
+          "signed with a release key\n"
+          "- `SHA256SUMS`: checksums of the files above")
     return 0
 
 

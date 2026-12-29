@@ -1,17 +1,5 @@
-//! Chunked, resumable, hash-verified file transfer (plan §9).
-//!
-//! A transfer never writes directly to the destination path. Bytes land in
-//! a staging `.part` file with a JSON checkpoint sidecar recording which
-//! source content (size + hash) the partial bytes belong to and how many
-//! bytes are durable. If the process dies or the SSD is unplugged, the
-//! next run finds the `.part` + sidecar and resumes from the offset
-//! instead of restarting.
-//!
-//! Only after the completed `.part` file's hash matches the expected
-//! source hash is it atomically renamed into place. A hash mismatch
-//! discards the partial file and raises [`Error::Integrity`] — the
-//! destination keeps its previous content and the file is never marked
-//! synced. Mirrors `transfer.py` in the Python reference engine.
+//! Resumable copies: data goes to a `.part` file, is verified, then renamed into place.
+//! A sidecar file records how many bytes are safely on disk.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -25,12 +13,10 @@ use crate::hash::{hash_bytes, hash_file};
 use crate::util;
 
 /// Default transfer chunk size: 1 MiB. Benchmark before finalizing
-/// (plan §16); every chunk is fsynced and checkpointed in the sidecar.
+///; every chunk is fsynced and checkpointed in the sidecar.
 pub const DEFAULT_CHUNK_SIZE: usize = 1024 * 1024;
 
-/// `EXDEV`: staging and destination are on different filesystems, so a
-/// plain rename cannot work and the copy-then-rename fallback is needed.
-/// The numeric value is 18 on Linux, macOS and Android.
+/// Staging and destination are on different filesystems, so rename cannot work.
 const EXDEV: i32 = 18;
 
 /// JSON sidecar written next to a staging `.part` file.
@@ -43,9 +29,7 @@ pub(crate) struct TransferSidecar {
     pub(crate) updated_at: String,
 }
 
-/// Return the `(.part, sidecar)` paths for a transfer of `relative_path`
-/// inside `staging_dir`. The file name is keyed by a hash of the relative
-/// path so same-named files in different folders never collide in staging.
+/// The `(.part, sidecar)` paths for a file, named by a hash of its path to avoid clashes.
 pub fn staging_paths(staging_dir: &Path, relative_path: &str) -> (PathBuf, PathBuf) {
     let hash = hash_bytes(relative_path.as_bytes());
     let key = &hash[..16];
@@ -107,21 +91,12 @@ pub(crate) fn resume_offset(
     if part_len > expected_size {
         return 0;
     }
-    // Trust only bytes the sidecar checkpointed as durable. A crash
-    // between writing a chunk and updating the sidecar can leave a torn
-    // tail beyond `bytes_written`; resuming past it would append after
-    // garbage and fail verification, discarding the whole partial. The
-    // caller truncates the `.part` back to this offset.
+    // A crash can leave extra bytes that were never recorded, so do not trust them.
     part_len.min(sidecar.bytes_written)
 }
 
-/// Copy `source_path` into the staging `.part` file, resuming if possible.
-///
-/// Returns the offset resumed from (0 for a fresh transfer). On success
-/// the `.part` file is complete and hash-verified, ready for
-/// [`move_into_place`]. Raises [`Error::Integrity`] if the completed
-/// content does not match `expected_hash`; the partial file is then
-/// discarded and the destination is left untouched.
+/// Copy `source_path` to the `.part` file and verify it. Returns the offset resumed from.
+/// On a wrong hash the partial copy is deleted.
 pub fn copy_resumable(
     source_path: &Path,
     part_path: &Path,
@@ -144,16 +119,8 @@ pub fn copy_resumable(
     )
 }
 
-/// [`copy_resumable`] with cooperative cancellation and byte progress.
-///
-/// `cancel` is checked before the first chunk, between chunks, and
-/// before hash verification. When cancelled this returns
-/// [`Error::Cancelled`] and leaves the `.part` + sidecar exactly as
-/// checkpointed after the last durable chunk, so the next run resumes;
-/// nothing is renamed into place. `on_bytes` is called with the durable
-/// byte count for this file (starting with the resumed offset, then
-/// after each chunk); returning an error from it (e.g. lease lost)
-/// aborts the transfer the same way, leaving staging resumable.
+/// [`copy_resumable`] with cancellation and progress.
+/// If cancelled, or if `on_bytes` fails, the partial copy can be resumed.
 #[allow(clippy::too_many_arguments)]
 pub fn copy_resumable_with_control(
     source_path: &Path,
@@ -260,13 +227,7 @@ pub fn copy_resumable_with_control(
     Ok(resumed_from)
 }
 
-/// Atomically rename a verified `.part` file onto its destination.
-///
-/// Falls back to copy-into-target-directory + rename when staging and
-/// destination are on different filesystems (e.g. two-way sync writing
-/// back to the source device). The caller preserves any existing
-/// destination file first (see [`preserve_file`]), so the target path is
-/// normally absent here.
+/// Rename a verified `.part` file into place, copying first if it is on another filesystem.
 pub fn move_into_place(part_path: &Path, target_path: &Path) -> Result<()> {
     if let Some(parent) = target_path
         .parent()
@@ -307,12 +268,7 @@ pub fn move_into_place(part_path: &Path, target_path: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Move `existing_path` under `preserve_root`, keeping its relative path.
-///
-/// Used for overwritten files (`versions/`) and deletions (`trash/`):
-/// SyncFlow never silently discards user data (plan §4, §10, §11). If the
-/// preserve destination already exists, a unique suffix is added instead
-/// of overwriting an earlier preserved copy.
+/// Move a file under `preserve_root` instead of deleting it. Earlier copies are never overwritten.
 pub fn preserve_file(
     existing_path: &Path,
     preserve_root: &Path,

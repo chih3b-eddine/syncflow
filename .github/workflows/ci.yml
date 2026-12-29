@@ -13,9 +13,7 @@ concurrency:
 
 jobs:
   python-cli:
-    # The Python CLI is a thin wrapper over the Rust engine
-    # (docs/adr/0003-rust-source-of-truth.md), so these tests need the
-    # native library built and staged first (debug: faster to compile).
+    # The CLI tests need the native engine library built first.
     name: Python CLI tests (py${{ matrix.python-version }})
     runs-on: ubuntu-latest
     strategy:

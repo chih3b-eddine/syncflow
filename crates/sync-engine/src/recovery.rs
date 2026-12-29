@@ -1,31 +1,6 @@
-//! Crash-recovery replay for interrupted sync runs.
-//!
-//! Every run writes its journal as `in_progress` before touching files
-//! and finalizes it at the end, so a crash, kill or SSD unplug leaves
-//! an `in_progress` journal behind as a recovery marker. Recovery — run
-//! automatically at the start of every sync (under the destination
-//! lease, so a live run's journal is never mistaken for a crashed one)
-//! and on demand via [`crate::sync::recover_destination`] — replays
-//! that marker:
-//!
-//! 1. Each `in_progress` journal is marked `recovered` (with a
-//!    `recovered_at` timestamp and a staging summary). The checkpoint
-//!    is *not* touched: the interrupted run never advanced it, so the
-//!    next plan re-derives everything from scans, and files that were
-//!    verified and renamed before the crash simply re-plan as
-//!    unchanged.
-//! 2. Staging sidecars are validated against their `.part` files. A
-//!    `.part` longer than the sidecar's durable `bytes_written` has a
-//!    torn tail (crash between chunk write and sidecar update) and is
-//!    truncated back to the checkpointed offset so resume appends after
-//!    trustworthy bytes. A `.part` shorter than claimed has its sidecar
-//!    corrected down to the actual length. Corrupt sidecars and orphan
-//!    `.part` files are reported as not resumable and left in place —
-//!    the next transfer of that path restarts it from scratch, and
-//!    nothing is deleted on suspicion.
-//!
-//! Recovery never moves user files and never advances a checkpoint; it
-//! only makes the interrupted state explicit and safe to resume from.
+//! Repairs what an interrupted sync left behind: marks its journal `recovered` and checks partial
+//! copies.
+//! User files and the checkpoint are never touched.
 
 use std::fs::{self, OpenOptions};
 use std::path::{Path, PathBuf};
@@ -64,9 +39,7 @@ pub struct RecoveryReport {
     pub recovered_journals: Vec<String>,
     /// Transaction IDs of those journals, in the same order.
     pub recovered_transaction_ids: Vec<String>,
-    /// Staging validation results; only populated when at least one
-    /// journal was recovered (staging left by a *cancelled* run is
-    /// intentionally resumable and is not touched).
+    /// Partial copies that were checked; empty if no journal was recovered.
     pub staging: Vec<StagingRecovery>,
     /// Always true: recovery never advances or rewrites a checkpoint.
     /// Reported explicitly so callers can surface it.
@@ -89,9 +62,7 @@ impl RecoveryReport {
     }
 }
 
-/// Recover interrupted runs under `metadata_root`. The caller must hold
-/// the destination lease (or otherwise know no sync is running):
-/// recovery assumes any `in_progress` journal belongs to a dead run.
+/// Recover interrupted runs. The caller must hold the destination lease.
 pub(crate) fn recover_metadata_root(metadata_root: &Path) -> Result<RecoveryReport> {
     let journal_dir = metadata_root.join("journal");
     if !journal_dir.is_dir() {
@@ -108,9 +79,7 @@ pub(crate) fn recover_metadata_root(metadata_root: &Path) -> Result<RecoveryRepo
 
     let mut interrupted: Vec<(PathBuf, Value)> = Vec::new();
     for path in journal_paths {
-        // Unreadable/corrupt journals are skipped, like history loading:
-        // recovery must not fail a sync over one damaged record, and the
-        // file stays on disk for a human to inspect.
+        // One damaged journal must not stop a sync, so skip it.
         if let Ok(text) = fs::read_to_string(&path) {
             if let Ok(record) = serde_json::from_str::<Value>(&text) {
                 if record.get("status").and_then(Value::as_str) == Some("in_progress") {
@@ -242,9 +211,7 @@ fn validate_pair(part_path: &Path, sidecar_path: &Path) -> Result<StagingRecover
         ));
     }
     if part_bytes > sidecar.bytes_written {
-        // Torn tail: bytes beyond the durable checkpoint cannot be
-        // trusted. Truncate so resume appends after verified-durable
-        // bytes (the final hash check still gates the rename).
+        // Bytes past the recorded offset cannot be trusted.
         OpenOptions::new()
             .write(true)
             .open(part_path)?

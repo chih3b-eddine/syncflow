@@ -1,22 +1,5 @@
-//! Sync planning: classify every path before touching anything.
-//!
-//! Planning is a pure function of (source manifest, destination manifest,
-//! mode, last checkpoint). The checkpoint is the manifest of the last
-//! *verified* successful sync for the relationship; it is what lets
-//! two-way mode tell "changed on one side" apart from "changed on both
-//! sides" (a conflict).
-//!
-//! Mode semantics (plan §4), identical to `planning.py` in the Python
-//! reference engine:
-//!
-//! - **Backup** (send-only): source wins; a destination-only file is kept,
-//!   never deleted, even if it disappeared from the source.
-//! - **Mirror**: destination reflects source; destination-only files are
-//!   deleted (execution moves them to trash, never hard-deletes).
-//! - **Two-way**: changes flow both directions; deletions propagate; a
-//!   path changed on both sides since the checkpoint — or deleted on one
-//!   side and modified on the other — is a conflict, never silently
-//!   resolved.
+//! Classifies every path before anything is touched.
+//! The checkpoint (state after the last good sync) tells one-sided changes from conflicts.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -60,9 +43,8 @@ pub fn build_plan(
     }
 }
 
-/// Pair each planned deletion with an addition of identical content on the
-/// same side: a rename or move. Returns `(old_path, new_path)` pairs; each
-/// path is used at most once. Empty files are never paired.
+/// Pair deletions with additions of the same content: `(old_path, new_path)` renames.
+/// Empty files are never paired.
 pub fn detect_renames(plan: &SyncPlan) -> Vec<(String, String)> {
     let mut used: BTreeSet<&str> = BTreeSet::new();
     let mut renames = Vec::new();

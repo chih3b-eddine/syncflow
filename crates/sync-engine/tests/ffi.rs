@@ -1,8 +1,4 @@
-//! Smoke tests for the UniFFI surface in `sync_engine::ffi` — the exact
-//! types and methods the generated Swift/Kotlin bindings call. These run
-//! the adapter in-process; the generated bindings themselves are verified
-//! by generating them (CI) and by calling through the Python bindings
-//! against the compiled cdylib during development.
+//! Tests for the UniFFI interface that the apps and the CLI call.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -155,9 +151,7 @@ fn ffi_parse_mode_hash_and_error_mapping() {
     ));
 }
 
-/// Listener that records every snapshot and cancels the run once
-/// `cancel_after_files` files are done, like a UI cancel button wired
-/// to a progress threshold.
+/// Records progress, and cancels after `cancel_after_files` files.
 struct RecordingListener {
     events: Arc<Mutex<Vec<SyncProgress>>>,
     handle: Arc<SyncCancelHandle>,
@@ -457,7 +451,7 @@ fn ffi_sync_history_records() {
 }
 
 #[test]
-fn ffi_queue_pause_resume_mirror_python_cli_semantics() {
+fn ffi_queue_pause_resume_report_state() {
     let state = TempDir::new("queue-state");
     let source = TempDir::new("queue-src");
     let dest = TempDir::new("queue-dst");
@@ -478,7 +472,7 @@ fn ffi_queue_pause_resume_mirror_python_cli_semantics() {
     assert!(job.counts.is_none());
 
     // In-process-only controls: a stateless call reports the state
-    // unchanged, exactly like the Python CLI (see ffi docs).
+    // unchanged.
     let paused = engine
         .pause_queue_job(state.string(), job.id.clone())
         .unwrap();
@@ -556,5 +550,5 @@ fn ffi_default_state_dir_honours_syncflow_home() {
     }
     let resolved = resolved.unwrap();
     assert_eq!(Path::new(&resolved), nested.as_path());
-    assert!(nested.is_dir(), "state dir is created, like Python");
+    assert!(nested.is_dir(), "state dir is created");
 }

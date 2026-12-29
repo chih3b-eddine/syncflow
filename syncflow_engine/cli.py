@@ -1,30 +1,7 @@
-"""Command-line interface: ``python -m syncflow_engine <command>``.
+"""Command line: ``python -m syncflow_engine <command>``.
 
-This is a thin presentation wrapper over the Rust sync engine, which is
-the single source of truth for sync semantics (see
-``docs/adr/0003-rust-source-of-truth.md``). Every engine operation goes
-through the generated UniFFI Python bindings loaded by
-:mod:`syncflow_engine._native`; Python keeps only argument parsing,
-output formatting, confirmations, and the update checker.
-
-The native library is loaded lazily, on first engine use, so
-``--version``, ``--help``, ``check-update``, ``update`` and
-``encryption-status`` work without it. Engine commands without a
-staged library fail with an error naming the fix
-(``python3 scripts/build-python-cli.py``).
-
-Exit codes: 0 = success, 1 = sync finished with failures or unresolved
-conflicts (or a plan containing conflicts), 2 = usage error / aborted /
-invalid input. Mirror mode prints a warning and requires confirmation
-(``--yes`` or an interactive prompt) before it will delete anything.
-
-Breaking changes from the former pure-Python engine:
-
-- Hash algorithm is BLAKE3 (was BLAKE2b-256): manifest/checkpoint
-  hashes differ from the old Python engine, so the first Rust-engine
-  sync re-plans against old checkpoints as if files changed.
-- Peer sync uses TLS when --cert/--key (serve) or --cafile (pair,
-  peer-sync) are given.
+Exit codes: 0 success, 1 failures or unresolved conflicts, 2 usage error or
+aborted.
 """
 
 from __future__ import annotations
@@ -51,9 +28,7 @@ from .update import (
     stage_update,
 )
 
-# Mirrors DEFAULT_PEER_PORT / DEFAULT_DISCOVERY_PORT in the Rust
-# engine's network module; duplicated here only so --help and argument
-# defaults do not require loading the native library.
+# Same as in the Rust engine; repeated so --help works without it.
 DEFAULT_PEER_PORT = 49320
 DEFAULT_DISCOVERY_PORT = 49321
 
@@ -82,9 +57,7 @@ def format_bytes(count: int) -> str:
     return f"{value:.1f} TiB"
 
 
-# ---------------------------------------------------------------------------
-# Engine access / presentation helpers
-# ---------------------------------------------------------------------------
+# --- Engine access / presentation helpers ---
 
 def _load():
     """(bindings module, SyncEngine) -- loads the native lib on first use."""
@@ -97,12 +70,7 @@ def _path(value: str) -> str:
 
 
 def _state_dir(engine, args: argparse.Namespace) -> str:
-    """Resolve --state-dir in Python; default via the engine.
-
-    An explicit override is ``expanduser``-ed (and created, as the old
-    Python ``default_state_dir`` did); without one the engine's
-    ``default_state_dir()`` applies ``$SYNCFLOW_HOME`` or ``~/.syncflow``.
-    """
+    """The state directory: --state-dir if given, else the engine's default."""
     if args.state_dir:
         path = Path(args.state_dir).expanduser()
         path.mkdir(parents=True, exist_ok=True)
@@ -251,9 +219,7 @@ def _print_sync_result(result, mode_cli_name: str, verbose: bool = False) -> int
     return 0
 
 
-# ---------------------------------------------------------------------------
-# Commands
-# ---------------------------------------------------------------------------
+# --- Commands ---
 
 def _cmd_init_library(args: argparse.Namespace) -> int:
     _module, engine = _load()
@@ -502,8 +468,7 @@ def _cmd_queue(args: argparse.Namespace) -> int:
         print(f"Queued job {job.id[:8]}: {job.label}")
         return 0
     if args.action == "enqueue":
-        # Resolve now, as the old Python queue did, so the job still
-        # points at the same directories when run from another cwd.
+        # Resolve now, so the job works from any directory.
         source = str(Path(args.source).expanduser().resolve())
         destination = str(Path(args.destination).expanduser().resolve())
         if not _confirm_mirror(module, engine, source, destination,
@@ -524,9 +489,7 @@ def _cmd_queue(args: argparse.Namespace) -> int:
             print(f"{job.id[:8]}  {job.state:9} {job.label}  {job.detail}")
         return 0
     if args.action == "run":
-        # The FFI run_queue has no per-file progress callback, so only
-        # the per-job summary lines are printed (the old CLI also
-        # streamed each applied file).
+        # The engine reports no per-file progress for queues.
         jobs = engine.run_queue(state_dir)
         failed = [j for j in jobs if j.state == "failed"]
         for job in jobs:
@@ -578,8 +541,6 @@ def _cmd_conflicts(args: argparse.Namespace) -> int:
                   f"  conflict copy: {conflict.conflict_copy}")
         return 1 if conflicts else 0
     if args.action == "resolve":
-        # The FFI returns only the resulting path; the preserved-copy
-        # and history-record lines the old CLI printed are not exposed.
         resulting_path = engine.resolve_conflict(
             _path(args.path), args.copy, args.resolution)
         match = _CONFLICT_COPY_RE.match(args.copy)
@@ -734,12 +695,9 @@ def _cmd_peer_sync(args: argparse.Namespace) -> int:
 
 
 def _cmd_encryption_status(args: argparse.Namespace) -> int:
-    # Static text (no engine needed): encryption at rest is a pending
-    # decision, not something to fake. See the ADR.
     status = {
-        "at_rest": "not implemented (decision pending, plan §19)",
+        "at_rest": "not implemented",
         "provider": "none (plaintext)",
-        "adr": "docs/adr/0001-encryption-at-rest.md",
         "in_transit": "optional TLS (--cert/--key, --cafile); "
                       "plaintext unless requested",
     }
@@ -820,9 +778,7 @@ def _cmd_update(args: argparse.Namespace) -> int:
     return 0
 
 
-# ---------------------------------------------------------------------------
-# Argument parsing
-# ---------------------------------------------------------------------------
+# --- Argument parsing ---
 
 def _port(value: str) -> int:
     port = int(value)
@@ -1026,11 +982,10 @@ def build_parser() -> argparse.ArgumentParser:
         p.set_defaults(func=func)
 
     p = sub.add_parser("encryption-status",
-                       help="encryption-at-rest status and ADR pointer")
+                       help="show what is and is not encrypted")
     p.set_defaults(func=_cmd_encryption_status)
 
-    # Updates (GitHub Releases; docs/releasing.md). Check-only by
-    # default; `update` stages a verified download, never self-replaces.
+    # Updates (GitHub Releases).
     p = sub.add_parser("check-update",
                        help="check GitHub Releases for a newer SyncFlow")
     p.add_argument("--json", action="store_true")
@@ -1054,13 +1009,9 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-# ---------------------------------------------------------------------------
-# Error mapping
-# ---------------------------------------------------------------------------
+# --- Error mapping ---
 
-# The generated bindings raise variant subclasses (SyncError.Io, ...)
-# whose str() is "detail='...'"; reconstruct the Rust Display shape
-# ("io error: ...") from the variant name and .detail.
+# The bindings only say "detail='...'", so rebuild the engine's message.
 _ENGINE_ERROR_PREFIXES = {
     "Io": "io error",
     "Json": "json error",
@@ -1086,9 +1037,7 @@ def _is_engine_error(exc: BaseException) -> bool:
 def _format_engine_error(exc: BaseException) -> str:
     prefix = _ENGINE_ERROR_PREFIXES.get(type(exc).__name__)
     message = getattr(exc, "detail", str(exc))
-    # PeerSyncError.LeaseHeld displays as "lease held", SyncError's as
-    # "destination lease held"; both are acceptable here, but keep the
-    # peer wording when the base class says so.
+    # The two LeaseHeld errors are worded differently.
     if type(exc).__name__ == "LeaseHeld" and any(
         base.__name__ == "PeerSyncError" for base in type(exc).__mro__
     ):

@@ -1,11 +1,4 @@
-//! Core data model: file entries, manifests, plans and sync results.
-//!
-//! These types are the Rust equivalent of the shared schemas the plan puts
-//! in `shared/schemas/` (§18) and mirror `models.py` in the Python
-//! reference engine field-for-field. Manifests are plain versioned JSON so
-//! any client (Rust engine, Android, macOS) can read them; the one
-//! deliberate difference is the hash algorithm (`blake3` here,
-//! `blake2b-256` in the Python prototype — see `crates/README.md`).
+//! Core types: file entries, manifests, plans and results.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -41,9 +34,7 @@ pub struct FileEntry {
     pub hash: String,
 }
 
-/// A snapshot of a directory tree: relative path -> [`FileEntry`].
-/// Entries are kept in a `BTreeMap` so serialization is sorted and stable,
-/// exactly like the Python reference's sorted JSON output.
+/// A snapshot of a folder: relative path to [`FileEntry`], sorted.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Manifest {
     #[serde(default = "default_schema_version")]
@@ -76,7 +67,7 @@ impl Manifest {
         self.entries.values().map(|entry| entry.size).sum()
     }
 
-    /// Write this manifest to `path` as JSON, atomically (plan §6.4).
+    /// Write this manifest to `path` as JSON, atomically.
     pub fn save(&self, path: &Path) -> Result<()> {
         util::write_json_atomic(path, self)
     }
@@ -89,7 +80,7 @@ impl Manifest {
     }
 }
 
-/// Synchronization modes from plan §4, configured per relationship.
+/// Synchronization modes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SyncMode {
@@ -99,14 +90,12 @@ pub enum SyncMode {
     /// Destination reflects source; destination-only files are deleted
     /// (execution moves them to trash, never hard-deletes).
     Mirror,
-    /// Both directions; deletions propagate; a path changed on both sides
-    /// since the checkpoint — or deleted on one side and modified on the
-    /// other — is a conflict, never silently resolved.
+    /// Changes and deletions go both ways; a path changed on both sides is a conflict.
     TwoWay,
 }
 
 impl SyncMode {
-    /// Storage value, matching the Python reference (`two_way`).
+    /// Name used in stored files (`two_way`).
     pub fn as_str(&self) -> &'static str {
         match self {
             SyncMode::Backup => "backup",
@@ -124,8 +113,7 @@ impl SyncMode {
         }
     }
 
-    /// Parse a mode string (`backup` | `mirror` | `two-way` | `two_way`),
-    /// case-insensitively, like the Python reference's `from_cli`.
+    /// Parse a mode string (`backup` | `mirror` | `two-way` | `two_way`), ignoring case.
     pub fn parse(value: &str) -> Result<Self> {
         let normalized = value.trim().to_lowercase().replace('-', "_");
         match normalized.as_str() {
@@ -182,8 +170,7 @@ impl fmt::Display for ActionKind {
     }
 }
 
-/// Direction an action flows. Serialized values match the Python
-/// reference exactly (`destination` / `source` for deletions).
+/// Direction an action flows. For deletions, the side that loses the file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Direction {
     #[serde(rename = "source_to_destination")]
@@ -304,9 +291,7 @@ pub enum ActionStatus {
     Unchanged,
     Conflict,
     Failed,
-    /// Not executed (or stopped mid-transfer) because the caller
-    /// cancelled the run. A stopped transfer's partial file remains in
-    /// staging, resumable by the next run.
+    /// Not done because the run was cancelled; a partial copy can be resumed.
     Cancelled,
 }
 
@@ -369,9 +354,7 @@ pub struct SyncResult {
     pub checkpoint_path: Option<String>,
     pub journal_path: Option<String>,
     pub history_path: Option<String>,
-    /// True when the caller cancelled the run. A cancelled run never
-    /// advances the checkpoint; files verified before cancellation stay
-    /// in place and re-plan as unchanged next run.
+    /// The run was cancelled, so the checkpoint did not advance.
     #[serde(default)]
     pub cancelled: bool,
     /// Recovery replay performed at sync start, when an interrupted
@@ -402,9 +385,7 @@ impl SyncResult {
             .collect()
     }
 
-    /// True only if nothing failed, no conflict is unresolved and the
-    /// run was not cancelled. This is the gate for advancing the
-    /// checkpoint.
+    /// True only if nothing failed, conflicted or was cancelled; the checkpoint then advances.
     pub fn success(&self) -> bool {
         !self.cancelled && self.failures().is_empty() && self.conflicts().is_empty()
     }
@@ -461,7 +442,7 @@ mod tests {
         assert_eq!(value["hash_algorithm"], "blake3");
         assert_eq!(value["root"], "/data");
         assert_eq!(value["entries"]["a.txt"]["size"], 3);
-        // Defaults fill in for a minimal document, like the Python loader.
+        // Defaults fill in for a minimal document.
         let minimal: Manifest = serde_json::from_str(r#"{"root": "/x"}"#).unwrap();
         assert_eq!(minimal.schema_version, MANIFEST_SCHEMA_VERSION);
         assert_eq!(minimal.hash_algorithm, "blake3");

@@ -1,6 +1,4 @@
-//! Integration tests for progress + cancellation, crash-recovery replay
-//! and the destination lease. Same std-only temp-dir approach as
-//! `sync_engine.rs`.
+//! Tests for progress, cancellation, crash recovery and the destination lease.
 
 use std::cell::RefCell;
 use std::fs;
@@ -264,9 +262,7 @@ fn cancel_mid_transfer_leaves_resumable_partial_and_no_rename() {
     assert!(!sidecar_path.exists());
 }
 
-/// Seed a destination as a crashed run would leave it: in_progress
-/// journal, staging partial with a torn tail beyond the sidecar's
-/// durable offset, and a pre-existing checkpoint that must not change.
+/// Leave a destination as a crashed run would.
 fn seed_crashed_run(source: &Path, dest: &Path) -> (Vec<u8>, PathBuf, PathBuf, PathBuf) {
     let contents: Vec<u8> = (0..10_000u32).map(|i| (i % 251) as u8).collect();
     write_file(source, "big.bin", &contents);

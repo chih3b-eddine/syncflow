@@ -1,23 +1,5 @@
-//! Benchmark driver for the Rust engine, used by `scripts/benchmark.py`.
-//!
-//! Each subcommand times one engine operation with `std::time::Instant`
-//! *inside* this process (so process start-up is never measured) and prints
-//! exactly one JSON object on stdout. Errors go to stderr with exit code 1;
-//! usage errors exit with code 2.
-//!
-//! ```text
-//! bench scan <dir>
-//! bench plan <source> <dest> [mode]            # plan_directories (scans both sides)
-//! bench plan-pure <source> <dest> [mode] [repetitions]
-//!                                               # build_plan only, per-call seconds;
-//!                                               # scans are untimed setup
-//! bench sync <source> <dest> <chunk_bytes> [mode]
-//! bench hash <file> [repetitions]              # hash_file, best repetition reported
-//! ```
-//!
-//! `mode` is `backup` (default), `mirror` or `two-way`. Build with
-//! `cargo build --release --example bench` from `crates/`; never benchmark
-//! a debug build. See `docs/performance.md` for methodology and results.
+//! Times one engine operation and prints it as JSON. Build with `--release`.
+//! Usage: bench scan|plan|plan-pure|sync|hash <paths> [options]
 
 use std::path::Path;
 use std::process::ExitCode;

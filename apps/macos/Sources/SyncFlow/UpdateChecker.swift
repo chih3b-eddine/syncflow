@@ -1,14 +1,7 @@
 import Foundation
 import SwiftUI
 
-// Auto-update check against GitHub Releases (docs/releasing.md).
-//
-// Privacy: at most once a day, and only if the user has not opted out,
-// the app sends one unauthenticated GET to the GitHub API for the latest
-// release of chih3b-eddine/syncflow. No telemetry or identifiers are
-// sent. Nothing is downloaded automatically: when a newer version
-// exists, Settings links to the release page and the user installs it
-// manually. The opt-out toggle lives in Settings.
+// Asks GitHub for the latest release at most once a day; never downloads anything.
 
 /// A newer release worth telling the user about.
 struct AvailableUpdate: Equatable {
@@ -67,11 +60,8 @@ final class UpdateChecker: ObservableObject {
         self.checkEnabled = defaults.bool(forKey: Keys.enabled)
     }
 
-    /// Check if enabled and the last check was over a day ago.
-    /// Failures (offline, rate-limited, malformed payload) are silent:
-    /// the next launch simply tries again after the throttle window.
-    /// `force` is the "check now" button: it ignores the opt-out and the
-    /// daily limit. Returns false if GitHub could not be asked.
+    /// `force` ignores the opt-out and the daily limit. Returns false if GitHub could not be
+    /// asked.
     @discardableResult
     func checkIfNeeded(now: Date = Date(), force: Bool = false) async -> Bool {
         if !force {

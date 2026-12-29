@@ -71,9 +71,8 @@ private fun Modifier.glow(amount: () -> Float, corner: Dp) = drawWithContent {
 private const val LINGER_MILLIS = 150L
 
 /**
- * Clickable with the shrink, glow and buzz used by every control. [linger] is
- * for controls that replace the screen under the finger: they act a moment
- * later, so that even a light tap is seen.
+ * Clickable with press feedback; [linger] delays the action so a light tap is seen before the
+ * screen changes.
  */
 @Composable
 fun Modifier.bounce(

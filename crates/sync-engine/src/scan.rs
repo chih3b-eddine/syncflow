@@ -1,10 +1,4 @@
-//! Directory scanning/indexing into a manifest.
-//!
-//! Scanning is the reconciliation source of truth (plan §9): filesystem
-//! events may hint that something changed, but a scan decides what is
-//! actually there. Operating-system noise is ignored, and SyncFlow's own
-//! metadata directory is never indexed as user data when scanning a
-//! library root. Mirrors `scanning.py` in the Python reference engine.
+//! Lists a folder's files and hashes. OS noise and SyncFlow's own metadata are skipped.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -17,7 +11,7 @@ use crate::hash::{hash_file, HASH_ALGORITHM};
 use crate::model::{FileEntry, Manifest};
 use crate::util;
 
-/// Names that are OS noise wherever they appear (plan §9).
+/// Names that are OS noise wherever they appear.
 pub const IGNORED_NAMES: [&str; 6] = [
     ".DS_Store",
     ".Spotlight-V100",
@@ -27,9 +21,7 @@ pub const IGNORED_NAMES: [&str; 6] = [
     "desktop.ini",
 ];
 
-/// Metadata directory names at a scanned root that are never user data:
-/// `SyncFlow` for a portable library (plan §6.2), `.syncflow` for the
-/// metadata a plain (non-library) destination accumulates.
+/// Metadata folders at the root: `SyncFlow` for a library, `.syncflow` for any other folder.
 pub const ROOT_METADATA_DIRS: [&str; 2] = ["SyncFlow", ".syncflow"];
 
 /// True if `name` is OS noise (including AppleDouble `._*` files).
@@ -37,14 +29,8 @@ pub fn is_ignored_name(name: &str) -> bool {
     IGNORED_NAMES.contains(&name) || name.starts_with("._")
 }
 
-/// Index every regular file under `root` into a [`Manifest`].
-///
-/// Relative paths use POSIX separators. Symlinks are not followed or
-/// indexed (same limitation as the Python prototype; symlink semantics
-/// must be decided explicitly before they can be synced safely). Empty
-/// directories are not tracked. File names must be valid UTF-8, since
-/// manifest paths are strings on every platform; a non-UTF-8 name is a
-/// visible error rather than a silently skipped file.
+/// List every file under `root`.
+/// Symlinks and empty folders are skipped; a non-UTF-8 name is an error.
 pub fn scan_directory(root: &Path) -> Result<Manifest> {
     if !root.is_dir() {
         return Err(Error::InvalidInput(format!(
@@ -60,10 +46,7 @@ pub fn scan_directory(root: &Path) -> Result<Manifest> {
     Ok(manifest)
 }
 
-/// Hashes remembered between runs so unchanged files are not re-read.
-/// A record is reused only when size, mtime, and (on Unix) inode and
-/// change time all still match; ctime moves on any content write, even
-/// one that restores mtime. Deleting the cache forces a full re-hash.
+/// Hashes kept between runs, reused only if size, mtime, inode and ctime all match.
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct ScanCache {
     #[serde(default)]
@@ -143,7 +126,7 @@ fn scan_into(
     for child in fs::read_dir(dir)? {
         children.push(child?);
     }
-    // Deterministic traversal order, like the Python reference's sorted walk.
+    // Always visit files in the same order.
     children.sort_by_key(|child| child.file_name());
 
     for child in children {

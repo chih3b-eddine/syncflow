@@ -56,11 +56,8 @@ pub fn start_device_server(
     Ok(PeerServerHandle::wrap(PeerServer::start(config)?))
 }
 
-/// Pair with a device showing `code`; afterwards either side can sync.
-/// `fingerprint` comes from its QR code; without one (typed by hand) the
-/// certificate seen now is trusted.
-/// `listen_port` is where this device's own server answers. Returns the
-/// new device's id.
+/// Pair with a device showing `code`, and return its id. Either side can then sync.
+/// Without a `fingerprint` (code typed by hand) the certificate seen now is trusted.
 #[uniffi::export]
 pub fn pair_device(
     connection: PeerConnectionConfig,

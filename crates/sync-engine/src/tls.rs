@@ -1,11 +1,5 @@
-//! TLS for peer sync (rustls, ring provider). Certificates are PEM files
-//! supplied by the user. The client verifies the server against `ca_file`:
-//! a certificate identical to one in the file is accepted as pinned (which
-//! covers self-signed certificates), otherwise normal chain and name
-//! validation applies. There is no plaintext fallback.
-//!
-//! The apps need no certificate files: each device makes its own
-//! ([`device_identity`]) and partners pin its fingerprint at pairing.
+//! TLS for peer sync. A certificate in `ca_file` is pinned; others need a valid chain and name.
+//! The apps create their own certificate and pin each other's fingerprint at pairing.
 
 use std::fs;
 use std::io::{Read, Write};

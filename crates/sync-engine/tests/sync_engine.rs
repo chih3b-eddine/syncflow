@@ -1,11 +1,4 @@
-//! Integration tests for the SyncFlow engine, mirroring the behavioral
-//! specification in the Python reference engine's test suite
-//! (`tests/test_sync_modes.py`, `tests/test_library_and_scan.py`,
-//! `tests/test_transfer_and_cli.py` in the repository root).
-//!
-//! No `tempfile` crate: the engine's dependency surface stays at
-//! blake3 + serde + serde_json, tests included. Each test gets a unique
-//! directory under `std::env::temp_dir()` that is removed on drop.
+//! Tests for sync modes, libraries, scanning and transfers.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -120,7 +113,7 @@ fn backup_never_propagates_deletions() {
     let second = sync_directories(&source, &dest, SyncMode::Backup).unwrap();
     assert!(second.success());
     // The destination copy survives the source deletion. This is the
-    // defining backup-mode rule (plan §4).
+    // defining backup-mode rule.
     assert_eq!(read_file(&dest, "remove-from-source.txt"), b"precious");
 }
 
@@ -314,10 +307,7 @@ fn corrupt_partial_is_discarded_and_destination_untouched() {
     let contents = b"the real contents of the file".to_vec();
     write_file(&source, "doc.txt", &contents);
     write_file(&dest, "doc.txt", b"previous destination contents!!");
-    // Destination differs from source, so an update is planned; staging
-    // holds same-length garbage whose sidecar claims to belong to the
-    // source content. Resume trusts the offset, verification must fail,
-    // and the destination keeps its previous content.
+    // A corrupt partial copy must fail verification and leave the destination untouched.
     let staging = dest.join(".syncflow").join("staging");
     fs::create_dir_all(&staging).unwrap();
     let (part_path, sidecar_path) = staging_paths(&staging, "doc.txt");

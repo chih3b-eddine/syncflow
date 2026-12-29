@@ -1,15 +1,4 @@
-# Release packaging (docs/releasing.md).
-#
-# Triggered by pushing a vX.Y.Z tag, or manually via workflow_dispatch.
-# The tag is the version: each job writes it to VERSION and its copies
-# before building, and nothing is committed back. Manual runs default to
-# dry-run: every artifact is built and uploaded as a workflow artifact,
-# but no GitHub release is published. To release by hand, enter a version
-# and untick dry-run: the run publishes and creates the tag on the commit
-# it was started from.
-#
-# NOTE: the GitHub App used by automation has no `workflows` permission,
-# so this file must be pushed by the repository owner personally.
+# Builds and publishes a release from a vX.Y.Z tag or a manual run; see docs/development.md.
 name: Release
 
 on:
@@ -123,10 +112,7 @@ jobs:
           workspaces: crates
       - name: Stamp the release version
         run: python3 scripts/sync-version.py --set "$VERSION"
-      # Unsigned SwiftPM executable tarball, clearly labeled. The Rust
-      # engine is statically linked (package-release.py builds the
-      # XCFramework first). Signing + notarization hooks are TODO
-      # pending Apple Developer certs; see docs/releasing.md.
+      # Unsigned executable; signing needs an Apple Developer certificate.
       - run: >-
           python3 scripts/package-release.py --only macos-app
           --macos-arch ${{ matrix.arch }}
@@ -137,8 +123,7 @@ jobs:
           if-no-files-found: error
 
   android:
-    # Signed with your key when the ANDROID_KEYSTORE_* secrets exist
-    # (docs/releasing.md); otherwise a clearly named debug-signed APK.
+    # Debug-signed unless the ANDROID_KEYSTORE_* secrets exist.
     name: Android APK (arm64)
     needs: verify
     runs-on: ubuntu-latest
@@ -198,7 +183,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0  # tags + history for release notes fallback
+          fetch-depth: 0  # tags and history, for the release notes
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

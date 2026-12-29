@@ -1224,13 +1224,13 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
-    if ((lib.uniffi_sync_engine_checksum_func_discover_peers() and 0xFFFF) != 8596) {
+    if ((lib.uniffi_sync_engine_checksum_func_discover_peers() and 0xFFFF) != 36644) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_func_generate_pairing_code() and 0xFFFF) != 43205) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_load_peer_credentials() and 0xFFFF) != 65173) {
+    if ((lib.uniffi_sync_engine_checksum_func_load_peer_credentials() and 0xFFFF) != 43786) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_func_pair_with_peer() and 0xFFFF) != 14133) {
@@ -1239,16 +1239,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sync_engine_checksum_func_render_pairing_qr() and 0xFFFF) != 5920) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_save_peer_credentials() and 0xFFFF) != 17057) {
+    if ((lib.uniffi_sync_engine_checksum_func_save_peer_credentials() and 0xFFFF) != 57882) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_func_start_discovery_responder() and 0xFFFF) != 53111) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_start_peer_server() and 0xFFFF) != 21957) {
+    if ((lib.uniffi_sync_engine_checksum_func_start_peer_server() and 0xFFFF) != 34477) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_sync_with_peer() and 0xFFFF) != 38415) {
+    if ((lib.uniffi_sync_engine_checksum_func_sync_with_peer() and 0xFFFF) != 50042) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_func_add_sync_drive() and 0xFFFF) != 23141) {
@@ -1272,7 +1272,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sync_engine_checksum_func_is_usb_connected() and 0xFFFF) != 47316) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_pair_device() and 0xFFFF) != 20126) {
+    if ((lib.uniffi_sync_engine_checksum_func_pair_device() and 0xFFFF) != 3637) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_func_pairing_fingerprint() and 0xFFFF) != 11854) {
@@ -1338,7 +1338,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_create_relationship() and 0xFFFF) != 2805) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_default_state_dir() and 0xFFFF) != 27268) {
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_default_state_dir() and 0xFFFF) != 45207) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_delete_relationship() and 0xFFFF) != 10146) {
@@ -1356,7 +1356,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_find_name_collisions() and 0xFFFF) != 59909) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_get_relationship() and 0xFFFF) != 62994) {
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_get_relationship() and 0xFFFF) != 8366) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_hash_file() and 0xFFFF) != 10533) {
@@ -1383,10 +1383,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_parse_sync_mode() and 0xFFFF) != 47248) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_pause_queue_job() and 0xFFFF) != 18530) {
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_pause_queue_job() and 0xFFFF) != 42916) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_plan_directories() and 0xFFFF) != 38967) {
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_plan_directories() and 0xFFFF) != 3369) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_prune_preserved() and 0xFFFF) != 44852) {
@@ -1395,7 +1395,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_recognize_library() and 0xFFFF) != 47292) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_recover_destination() and 0xFFFF) != 58366) {
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_recover_destination() and 0xFFFF) != 23659) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_register_device() and 0xFFFF) != 23835) {
@@ -1404,7 +1404,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_rename_device() and 0xFFFF) != 14505) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_resolve_conflict() and 0xFFFF) != 25650) {
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_resolve_conflict() and 0xFFFF) != 13907) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_resume_queue_job() and 0xFFFF) != 9237) {
@@ -1428,13 +1428,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_storage_info() and 0xFFFF) != 37601) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_sync_directories() and 0xFFFF) != 46772) {
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_sync_directories() and 0xFFFF) != 58101) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_sync_directories_with_progress() and 0xFFFF) != 55949) {
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_sync_directories_with_progress() and 0xFFFF) != 22006) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_method_syncengine_sync_history() and 0xFFFF) != 6881) {
+    if ((lib.uniffi_sync_engine_checksum_method_syncengine_sync_history() and 0xFFFF) != 11020) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_method_syncengine_sync_selection() and 0xFFFF) != 3981) {
@@ -2542,10 +2542,7 @@ public object FfiConverterTypePeerServerHandle: FfiConverter<PeerServerHandle, L
 
 
 /**
- * Cancellation handle for one sync run. Create it, pass it to
- * [`SyncEngine::sync_directories_with_progress`], and call `cancel()`
- * from any thread to stop the run at the next file/chunk boundary.
- * One-shot: create a fresh handle per run.
+ * Cancels or pauses one sync run, from any thread. Use a new handle per run.
  */
 public interface SyncCancelHandleInterface {
     
@@ -2566,10 +2563,7 @@ public interface SyncCancelHandleInterface {
 }
 
 /**
- * Cancellation handle for one sync run. Create it, pass it to
- * [`SyncEngine::sync_directories_with_progress`], and call `cancel()`
- * from any thread to stop the run at the next file/chunk boundary.
- * One-shot: create a fresh handle per run.
+ * Cancels or pauses one sync run, from any thread. Use a new handle per run.
  */
 open class SyncCancelHandle: Disposable, AutoCloseable, SyncCancelHandleInterface
 {
@@ -2885,9 +2879,7 @@ public object FfiConverterTypeSyncCancelHandle: FfiConverter<SyncCancelHandle, L
 
 
 /**
- * The engine facade exposed to Swift/Kotlin/Python. Stateless: each call is one
- * scan/plan/sync operation against local directories, mirroring the free
- * functions in this crate.
+ * Stateless entry point to the engine: each call is one operation.
  */
 public interface SyncEngineInterface {
     
@@ -2896,11 +2888,7 @@ public interface SyncEngineInterface {
     fun `createRelationship`(`stateDir`: kotlin.String, `name`: kotlin.String, `source`: kotlin.String, `destination`: kotlin.String, `mode`: SyncMode, `exclusions`: List<kotlin.String>, `schedule`: kotlin.String?): Relationship
     
     /**
-     * The default device-local state directory: `$SYNCFLOW_HOME`
-     * when set (a leading `~/` is expanded), else `~/.syncflow`.
-     * Created if needed, like Python `state.default_state_dir`.
-     * Callers with an explicit `--state-dir` override pass that
-     * path to the other state-directory calls instead.
+     * The state directory: `$SYNCFLOW_HOME`, else `~/.syncflow`. Created if needed.
      */
     fun `defaultStateDir`(): kotlin.String
     
@@ -2915,9 +2903,7 @@ public interface SyncEngineInterface {
     fun `findNameCollisions`(`manifest`: Manifest): List<NameCollision>
     
     /**
-     * Look up one relationship by exact id, unique id prefix, or
-     * name — e.g. to read mode/source/destination/exclusions for
-     * mirror confirmation before `run_relationship`.
+     * Find a relationship by id, unique id prefix or name.
      */
     fun `getRelationship`(`stateDir`: kotlin.String, `idOrName`: kotlin.String): Relationship
     
@@ -2948,27 +2934,14 @@ public interface SyncEngineInterface {
     fun `parseSyncMode`(`value`: kotlin.String): SyncMode
     
     /**
-     * Pause a queue job. Pause/resume are in-process controls: they
-     * act only on a queue running in this same process (library
-     * use), exactly like the Python `TransferQueue.pause`. This
-     * stateless call therefore mirrors the Python CLI: it reports
-     * the job's state unchanged (a queued job stays queued; a job
-     * persisted as `running`/`paused` by a dead process is re-queued
-     * on load) rather than pausing a sync owned by another process.
-     * Use [`SyncCancelHandle::pause`] to pause a sync this process
-     * is running via `sync_directories_with_progress`.
+     * Reports the job unchanged: only a queue running in this process can be paused.
+     * To pause a running sync, use [`SyncCancelHandle::pause`].
      */
     fun `pauseQueueJob`(`stateDir`: kotlin.String, `jobId`: kotlin.String): QueueJob
     
     /**
-     * Dry-run classification; modifies nothing. `exclusions` are
-     * fnmatch globs (path or basename match): matching paths are
-     * invisible to planning on both sides, so a mirror plan never
-     * proposes deleting an excluded destination file. Pass the same
-     * exclusions the following sync will use (mirror confirmation).
-     *
-     * Breaking change: `exclusions` was added after `mode`; bindings
-     * are regenerated and no app consumed the old signature yet.
+     * Preview a sync without changing anything.
+     * Pass the same `exclusions` to the sync that follows.
      */
     fun `planDirectories`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode, `exclusions`: List<kotlin.String>): SyncPlan
     
@@ -2977,10 +2950,7 @@ public interface SyncEngineInterface {
     fun `recognizeLibrary`(`root`: kotlin.String): LibraryInfo?
     
     /**
-     * Replay crash recovery for a destination without syncing: mark
-     * interrupted (`in_progress`) journals recovered and validate
-     * staging for resume. Refused with `LeaseHeld` while a sync is
-     * running against the destination.
+     * Repair what an interrupted sync left behind, without syncing.
      */
     fun `recoverDestination`(`destDir`: kotlin.String): RecoveryReport
     
@@ -2996,9 +2966,8 @@ public interface SyncEngineInterface {
     fun `renameDevice`(`stateDir`: kotlin.String, `target`: kotlin.String, `name`: kotlin.String): Device
     
     /**
-     * Resolve one conflict copy (`keep-both` / `keep-source` /
-     * `keep-destination`); returns the resulting relative path.
-     * Nothing is hard-deleted; the decision is recorded in history.
+     * Resolve a conflict copy: `keep-both`, `keep-source` or `keep-destination`.
+     * Returns the resulting path.
      */
     fun `resolveConflict`(`directory`: kotlin.String, `conflictCopy`: kotlin.String, `resolution`: kotlin.String): kotlin.String
     
@@ -3029,33 +2998,18 @@ public interface SyncEngineInterface {
     fun `storageInfo`(`path`: kotlin.String): StorageInfo
     
     /**
-     * Execute a sync; the checkpoint advances only on a fully
-     * successful run. `exclusions` behave as in
-     * [`SyncEngine::plan_directories`].
-     *
-     * Breaking change: `exclusions` was added after `mode`; bindings
-     * are regenerated and no app consumed the old signature yet.
+     * Run a sync. `exclusions` are globs, ignored on both sides.
      */
     fun `syncDirectories`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode, `exclusions`: List<kotlin.String>): SyncResult
     
     /**
-     * Execute a sync with progress callbacks and cooperative
-     * cancellation. Either argument may be `None`. A cancelled run
-     * returns a result with `cancelled == true` (not an error): the
-     * checkpoint does not advance and partial transfers stay resumable
-     * in staging. Refused with `LeaseHeld` while another sync holds
-     * the destination lease. `exclusions` behave as in
-     * [`SyncEngine::plan_directories`].
-     *
-     * Breaking change: `exclusions` was added after `mode`; bindings
-     * are regenerated and no app consumed the old signature yet.
+     * Run a sync with progress and cancellation.
+     * A cancelled run returns `cancelled == true`, not an error, and can be resumed.
      */
     fun `syncDirectoriesWithProgress`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode, `exclusions`: List<kotlin.String>, `listener`: SyncProgressListener?, `cancelHandle`: SyncCancelHandle?): SyncResult
     
     /**
-     * Recorded sync runs for a destination/library, newest first.
-     * Empty when no history exists yet; unreadable or corrupt
-     * records are skipped, as in the Python reference.
+     * Recorded sync runs, newest first. Unreadable records are skipped.
      */
     fun `syncHistory`(`destination`: kotlin.String): List<HistoryRecord>
     
@@ -3069,9 +3023,7 @@ public interface SyncEngineInterface {
 }
 
 /**
- * The engine facade exposed to Swift/Kotlin/Python. Stateless: each call is one
- * scan/plan/sync operation against local directories, mirroring the free
- * functions in this crate.
+ * Stateless entry point to the engine: each call is one operation.
  */
 open class SyncEngine: Disposable, AutoCloseable, SyncEngineInterface
 {
@@ -3226,11 +3178,7 @@ open class SyncEngine: Disposable, AutoCloseable, SyncEngineInterface
 
     
     /**
-     * The default device-local state directory: `$SYNCFLOW_HOME`
-     * when set (a leading `~/` is expanded), else `~/.syncflow`.
-     * Created if needed, like Python `state.default_state_dir`.
-     * Callers with an explicit `--state-dir` override pass that
-     * path to the other state-directory calls instead.
+     * The state directory: `$SYNCFLOW_HOME`, else `~/.syncflow`. Created if needed.
      */
     @Throws(SyncException::class)override fun `defaultStateDir`(): kotlin.String {
             return FfiConverterString.lift(
@@ -3328,9 +3276,7 @@ open class SyncEngine: Disposable, AutoCloseable, SyncEngineInterface
 
     
     /**
-     * Look up one relationship by exact id, unique id prefix, or
-     * name — e.g. to read mode/source/destination/exclusions for
-     * mirror confirmation before `run_relationship`.
+     * Find a relationship by id, unique id prefix or name.
      */
     @Throws(SyncException::class)override fun `getRelationship`(`stateDir`: kotlin.String, `idOrName`: kotlin.String): Relationship {
             return FfiConverterTypeRelationship.lift(
@@ -3480,15 +3426,8 @@ open class SyncEngine: Disposable, AutoCloseable, SyncEngineInterface
 
     
     /**
-     * Pause a queue job. Pause/resume are in-process controls: they
-     * act only on a queue running in this same process (library
-     * use), exactly like the Python `TransferQueue.pause`. This
-     * stateless call therefore mirrors the Python CLI: it reports
-     * the job's state unchanged (a queued job stays queued; a job
-     * persisted as `running`/`paused` by a dead process is re-queued
-     * on load) rather than pausing a sync owned by another process.
-     * Use [`SyncCancelHandle::pause`] to pause a sync this process
-     * is running via `sync_directories_with_progress`.
+     * Reports the job unchanged: only a queue running in this process can be paused.
+     * To pause a running sync, use [`SyncCancelHandle::pause`].
      */
     @Throws(SyncException::class)override fun `pauseQueueJob`(`stateDir`: kotlin.String, `jobId`: kotlin.String): QueueJob {
             return FfiConverterTypeQueueJob.lift(
@@ -3507,14 +3446,8 @@ open class SyncEngine: Disposable, AutoCloseable, SyncEngineInterface
 
     
     /**
-     * Dry-run classification; modifies nothing. `exclusions` are
-     * fnmatch globs (path or basename match): matching paths are
-     * invisible to planning on both sides, so a mirror plan never
-     * proposes deleting an excluded destination file. Pass the same
-     * exclusions the following sync will use (mirror confirmation).
-     *
-     * Breaking change: `exclusions` was added after `mode`; bindings
-     * are regenerated and no app consumed the old signature yet.
+     * Preview a sync without changing anything.
+     * Pass the same `exclusions` to the sync that follows.
      */
     @Throws(SyncException::class)override fun `planDirectories`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode, `exclusions`: List<kotlin.String>): SyncPlan {
             return FfiConverterTypeSyncPlan.lift(
@@ -3570,10 +3503,7 @@ open class SyncEngine: Disposable, AutoCloseable, SyncEngineInterface
 
     
     /**
-     * Replay crash recovery for a destination without syncing: mark
-     * interrupted (`in_progress`) journals recovered and validate
-     * staging for resume. Refused with `LeaseHeld` while a sync is
-     * running against the destination.
+     * Repair what an interrupted sync left behind, without syncing.
      */
     @Throws(SyncException::class)override fun `recoverDestination`(`destDir`: kotlin.String): RecoveryReport {
             return FfiConverterTypeRecoveryReport.lift(
@@ -3632,9 +3562,8 @@ open class SyncEngine: Disposable, AutoCloseable, SyncEngineInterface
 
     
     /**
-     * Resolve one conflict copy (`keep-both` / `keep-source` /
-     * `keep-destination`); returns the resulting relative path.
-     * Nothing is hard-deleted; the decision is recorded in history.
+     * Resolve a conflict copy: `keep-both`, `keep-source` or `keep-destination`.
+     * Returns the resulting path.
      */
     @Throws(SyncException::class)override fun `resolveConflict`(`directory`: kotlin.String, `conflictCopy`: kotlin.String, `resolution`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
@@ -3778,12 +3707,7 @@ open class SyncEngine: Disposable, AutoCloseable, SyncEngineInterface
 
     
     /**
-     * Execute a sync; the checkpoint advances only on a fully
-     * successful run. `exclusions` behave as in
-     * [`SyncEngine::plan_directories`].
-     *
-     * Breaking change: `exclusions` was added after `mode`; bindings
-     * are regenerated and no app consumed the old signature yet.
+     * Run a sync. `exclusions` are globs, ignored on both sides.
      */
     @Throws(SyncException::class)override fun `syncDirectories`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode, `exclusions`: List<kotlin.String>): SyncResult {
             return FfiConverterTypeSyncResult.lift(
@@ -3804,16 +3728,8 @@ open class SyncEngine: Disposable, AutoCloseable, SyncEngineInterface
 
     
     /**
-     * Execute a sync with progress callbacks and cooperative
-     * cancellation. Either argument may be `None`. A cancelled run
-     * returns a result with `cancelled == true` (not an error): the
-     * checkpoint does not advance and partial transfers stay resumable
-     * in staging. Refused with `LeaseHeld` while another sync holds
-     * the destination lease. `exclusions` behave as in
-     * [`SyncEngine::plan_directories`].
-     *
-     * Breaking change: `exclusions` was added after `mode`; bindings
-     * are regenerated and no app consumed the old signature yet.
+     * Run a sync with progress and cancellation.
+     * A cancelled run returns `cancelled == true`, not an error, and can be resumed.
      */
     @Throws(SyncException::class)override fun `syncDirectoriesWithProgress`(`sourceDir`: kotlin.String, `destDir`: kotlin.String, `mode`: SyncMode, `exclusions`: List<kotlin.String>, `listener`: SyncProgressListener?, `cancelHandle`: SyncCancelHandle?): SyncResult {
             return FfiConverterTypeSyncResult.lift(
@@ -3836,9 +3752,7 @@ open class SyncEngine: Disposable, AutoCloseable, SyncEngineInterface
 
     
     /**
-     * Recorded sync runs for a destination/library, newest first.
-     * Empty when no history exists yet; unreadable or corrupt
-     * records are skipped, as in the Python reference.
+     * Recorded sync runs, newest first. Unreadable records are skipped.
      */
     @Throws(SyncException::class)override fun `syncHistory`(`destination`: kotlin.String): List<HistoryRecord> {
             return FfiConverterSequenceTypeHistoryRecord.lift(
@@ -4313,10 +4227,7 @@ public object FfiConverterTypeConflictInfo: FfiConverterRustBuffer<ConflictInfo>
 
 
 /**
- * A known peer device and its trust status (see `network.rs` device
- * registry). Token material is never exposed: the registry stores
- * only a salted hash, and neither it nor the salt crosses the FFI.
- * `trust` is `"trusted"` / `"pending"` / `"revoked"`.
+ * A known device. `trust` is `"trusted"`, `"pending"` or `"revoked"`.
  */
 data class Device (
     var `id`: kotlin.String
@@ -4884,12 +4795,7 @@ public object FfiConverterTypeFolderSyncReport: FfiConverterRustBuffer<FolderSyn
 
 
 /**
- * One recorded sync run from a destination's history (see
- * `sync.rs::load_history`). `mode` is the CLI name (`backup` /
- * `mirror` / `two-way`) as stored; `counts` keys are result status
- * names (`applied`/`unchanged`/`conflict`/`failed`/`cancelled`).
- * The per-action detail stored in the history file is not exposed;
- * callers needing it read the file under the metadata root.
+ * One recorded sync run. `counts` is keyed by result status.
  */
 data class HistoryRecord (
     var `transactionId`: kotlin.String
@@ -5520,9 +5426,7 @@ public object FfiConverterTypePeerConnectionConfig: FfiConverterRustBuffer<PeerC
 
 
 /**
- * Client-side credentials issued at pairing, as persisted in the
- * state directory's `peers.json` (see [`save_peer_credentials`]).
- * `server_name` is empty when the server did not report one.
+ * Credentials issued at pairing. `server_name` may be empty.
  */
 data class PeerCredentials (
     var `host`: kotlin.String
@@ -5583,9 +5487,7 @@ public object FfiConverterTypePeerCredentials: FfiConverterRustBuffer<PeerCreden
 
 
 /**
- * Completion report of a peer sync. `success` is the server's
- * checkpoint gate: true only when nothing failed and no conflict is
- * unresolved.
+ * Result of a peer sync. `success` means nothing failed or conflicted.
  */
 data class PeerSyncReport (
     var `success`: kotlin.Boolean
@@ -5951,9 +5853,7 @@ public object FfiConverterTypeQueueJob: FfiConverterRustBuffer<QueueJob> {
 
 
 /**
- * Outcome of crash-recovery replay for a destination: interrupted
- * journals marked `recovered`, staging validated for resume, and the
- * checkpoint explicitly untouched.
+ * What crash recovery found and repaired.
  */
 data class RecoveryReport (
     var `recoveredJournals`: List<kotlin.String>
@@ -6272,12 +6172,8 @@ public object FfiConverterTypeSyncPlan: FfiConverterRustBuffer<SyncPlan> {
 
 
 /**
- * Progress snapshot pushed to a [`SyncProgressListener`] during
- * [`SyncEngine::sync_directories_with_progress`]. `files_total` counts
- * actionable plan entries (unchanged paths excluded); `bytes_total`
- * sums sender sizes for add/update actions and `bytes_done` includes
- * resumed staging bytes. `current_path` is `None` in the initial and
- * final snapshots of a completed run.
+ * Progress of a running sync.
+ * Unchanged files are not counted; `bytes_done` includes resumed bytes.
  */
 data class SyncProgress (
     var `filesDone`: kotlin.ULong
@@ -6351,9 +6247,7 @@ data class SyncResult (
     var `results`: List<ActionResult>
     , 
     /**
-     * Count of results per status name (`applied`/`unchanged`/
-     * `conflict`/`failed`/`cancelled`); every status is present,
-     * even at 0.
+     * Number of results per status; every status is present.
      */
     var `counts`: Map<kotlin.String, kotlin.ULong>
     , 
@@ -6364,9 +6258,7 @@ data class SyncResult (
     var `historyPath`: kotlin.String?
     , 
     /**
-     * Derived in Rust: true only when nothing failed, no conflict is
-     * unresolved and the run was not cancelled — the gate for
-     * advancing the checkpoint.
+     * True only if nothing failed, conflicted or was cancelled.
      */
     var `success`: kotlin.Boolean
     , 
@@ -6706,10 +6598,7 @@ public object FfiConverterTypeDirection: FfiConverterRustBuffer<Direction> {
 
 
 /**
- * Error type for peer operations, preserving the distinctions native
- * UIs need (re-pair on `Authentication`, show the code again on
- * `Pairing`, ...). Separate from [`SyncError`] so the local-sync
- * contract above does not change.
+ * Peer sync error; the kinds let apps ask to pair again or re-enter the code.
  */
 sealed class PeerSyncException: kotlin.Exception() {
     
@@ -7000,9 +6889,7 @@ public object FfiConverterTypeSide: FfiConverterRustBuffer<Side> {
 
 
 /**
- * Error type crossing the FFI boundary. Mirrors [`crate::Error`] with the
- * message preserved; the original error kinds stay distinguishable so
- * native UIs can react differently to e.g. integrity failures.
+ * Engine error, as seen by the apps and the CLI.
  */
 sealed class SyncException: kotlin.Exception() {
     
@@ -7174,7 +7061,7 @@ public object FfiConverterTypeSyncError : FfiConverterRustBuffer<SyncException> 
 
 
 /**
- * Synchronization modes from plan §4.
+ * Synchronization modes.
  */
 
 enum class SyncMode {
@@ -7252,13 +7139,8 @@ public object FfiConverterTypeUsbPhone: FfiConverterRustBuffer<UsbPhone> {
 
 
 /**
- * Foreign-implemented progress callback. Called on the thread running
- * the sync, after planning, before each actionable file, after each
- * transfer chunk, after each file, and once at the end. Implementations
- * must be quick, must not throw/raise, and must not call back into the
- * engine; hop to the UI thread to update views. Calling `cancel()` on the run's
- * [`SyncCancelHandle`] from inside the callback is supported and is
- * the usual way to stop after a progress threshold.
+ * Progress callback, called on the sync thread.
+ * It must be quick, must not throw, and may only call `cancel()`.
  */
 public interface SyncProgressListener {
     
@@ -8409,9 +8291,7 @@ public object FfiConverterMapStringTypeDecision: FfiConverterRustBuffer<Map<kotl
     }
 }
         /**
-         * Broadcast a discovery probe to `target` (`255.255.255.255` for the
-         * LAN, or a specific host) and collect announcements for
-         * `timeout_ms`. Blocks for the timeout.
+         * Look for peers for `timeout_ms`. `target` is a broadcast address or one host.
          */
     @Throws(PeerSyncException::class) fun `discoverPeers`(`timeoutMs`: kotlin.ULong, `port`: kotlin.UShort, `target`: kotlin.String): List<DiscoveredPeer> {
             return FfiConverterSequenceTypeDiscoveredPeer.lift(
@@ -8443,9 +8323,7 @@ public object FfiConverterMapStringTypeDecision: FfiConverterRustBuffer<Map<kotl
     
 
         /**
-         * Load credentials previously saved for `host:port` under
-         * `state_dir`, or `None` when this peer was never paired (or its
-         * entry was removed). Mirrors Python `load_peer_credentials`.
+         * Load the credentials saved for `host:port`, or `None`.
          */
     @Throws(PeerSyncException::class) fun `loadPeerCredentials`(`stateDir`: kotlin.String, `host`: kotlin.String, `port`: kotlin.UShort): PeerCredentials? {
             return FfiConverterOptionalTypePeerCredentials.lift(
@@ -8494,11 +8372,7 @@ public object FfiConverterMapStringTypeDecision: FfiConverterRustBuffer<Map<kotl
     
 
         /**
-         * Persist credentials issued at pairing under `state_dir`
-         * (`peers.json`, mode `0600` on Unix, keyed by `host:port`; an
-         * existing entry for the same peer is replaced). Returns the file
-         * path. Native apps should prefer the platform key store; this is
-         * the headless/CLI store, mirroring Python `save_peer_credentials`.
+         * Save pairing credentials to `peers.json` in `state_dir`; returns its path.
          */
     @Throws(PeerSyncException::class) fun `savePeerCredentials`(`stateDir`: kotlin.String, `host`: kotlin.String, `port`: kotlin.UShort, `deviceId`: kotlin.String, `token`: kotlin.String, `serverName`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
@@ -8537,9 +8411,7 @@ public object FfiConverterMapStringTypeDecision: FfiConverterRustBuffer<Map<kotl
     
 
         /**
-         * Start serving `root` to paired peers. `state_dir` holds the device
-         * registry (device-local state, never library metadata). While
-         * `pairing_code` is set, new devices may pair by presenting it.
+         * Serve `root` to paired peers. New devices can pair while `pairing_code` is set.
          */
     @Throws(PeerSyncException::class) fun `startPeerServer`(`root`: kotlin.String, `stateDir`: kotlin.String, `host`: kotlin.String, `port`: kotlin.UShort, `name`: kotlin.String, `pairingCode`: kotlin.String?, `tls`: PeerTlsFiles?): PeerServerHandle {
             return FfiConverterTypePeerServerHandle.lift(
@@ -8560,9 +8432,7 @@ public object FfiConverterMapStringTypeDecision: FfiConverterRustBuffer<Map<kotl
     
 
         /**
-         * Sync `source_dir` with a paired peer. The server holds the
-         * checkpoint/journal/history; files flow in whichever direction the
-         * plan requires, resumable and hash-verified.
+         * Sync `source_dir` with a paired peer.
          */
     @Throws(PeerSyncException::class) fun `syncWithPeer`(`connection`: PeerConnectionConfig, `sourceDir`: kotlin.String, `mode`: SyncMode, `deviceId`: kotlin.String, `token`: kotlin.String, `exclusions`: List<kotlin.String>): PeerSyncReport {
             return FfiConverterTypePeerSyncReport.lift(
@@ -8689,11 +8559,8 @@ public object FfiConverterMapStringTypeDecision: FfiConverterRustBuffer<Map<kotl
     
 
         /**
-         * Pair with a device showing `code`; afterwards either side can sync.
-         * `fingerprint` comes from its QR code; without one (typed by hand) the
-         * certificate seen now is trusted.
-         * `listen_port` is where this device's own server answers. Returns the
-         * new device's id.
+         * Pair with a device showing `code`, and return its id. Either side can then sync.
+         * Without a `fingerprint` (code typed by hand) the certificate seen now is trusted.
          */
     @Throws(PeerSyncException::class) fun `pairDevice`(`connection`: PeerConnectionConfig, `code`: kotlin.String, `listenPort`: kotlin.UShort, `stateDir`: kotlin.String, `fingerprint`: kotlin.String?): kotlin.String {
             return FfiConverterString.lift(

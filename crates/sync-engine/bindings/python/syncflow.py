@@ -1456,7 +1456,7 @@ def _uniffi_check_api_checksums(lib):
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_device_node_id() != 31945:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_discover_peers() != 8596:
+    if lib.uniffi_sync_engine_checksum_func_discover_peers() != 36644:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_folder_overview() != 54662:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
@@ -1470,9 +1470,9 @@ def _uniffi_check_api_checksums(lib):
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_is_usb_connected() != 47316:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_load_peer_credentials() != 65173:
+    if lib.uniffi_sync_engine_checksum_func_load_peer_credentials() != 43786:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_pair_device() != 20126:
+    if lib.uniffi_sync_engine_checksum_func_pair_device() != 3637:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_pair_with_peer() != 14133:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
@@ -1488,13 +1488,13 @@ def _uniffi_check_api_checksums(lib):
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_restore_deleted() != 597:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_save_peer_credentials() != 17057:
+    if lib.uniffi_sync_engine_checksum_func_save_peer_credentials() != 57882:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_start_device_server() != 16367:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_start_discovery_responder() != 53111:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_start_peer_server() != 21957:
+    if lib.uniffi_sync_engine_checksum_func_start_peer_server() != 34477:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_start_usb_link() != 34580:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
@@ -1502,7 +1502,7 @@ def _uniffi_check_api_checksums(lib):
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_func_sync_folder_with_drive() != 45376:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_func_sync_with_peer() != 38415:
+    if lib.uniffi_sync_engine_checksum_func_sync_with_peer() != 50042:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_method_discoveryresponderhandle_port() != 65448:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
@@ -1530,7 +1530,7 @@ def _uniffi_check_api_checksums(lib):
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_method_syncengine_create_relationship() != 2805:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_syncengine_default_state_dir() != 27268:
+    if lib.uniffi_sync_engine_checksum_method_syncengine_default_state_dir() != 45207:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_method_syncengine_delete_relationship() != 10146:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
@@ -1542,7 +1542,7 @@ def _uniffi_check_api_checksums(lib):
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_method_syncengine_find_name_collisions() != 59909:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_syncengine_get_relationship() != 62994:
+    if lib.uniffi_sync_engine_checksum_method_syncengine_get_relationship() != 8366:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_method_syncengine_hash_file() != 10533:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
@@ -1560,21 +1560,21 @@ def _uniffi_check_api_checksums(lib):
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_method_syncengine_parse_sync_mode() != 47248:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_syncengine_pause_queue_job() != 18530:
+    if lib.uniffi_sync_engine_checksum_method_syncengine_pause_queue_job() != 42916:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_syncengine_plan_directories() != 38967:
+    if lib.uniffi_sync_engine_checksum_method_syncengine_plan_directories() != 3369:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_method_syncengine_prune_preserved() != 44852:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_method_syncengine_recognize_library() != 47292:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_syncengine_recover_destination() != 58366:
+    if lib.uniffi_sync_engine_checksum_method_syncengine_recover_destination() != 23659:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_method_syncengine_register_device() != 23835:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_method_syncengine_rename_device() != 14505:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_syncengine_resolve_conflict() != 25650:
+    if lib.uniffi_sync_engine_checksum_method_syncengine_resolve_conflict() != 13907:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_method_syncengine_resume_queue_job() != 9237:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
@@ -1590,11 +1590,11 @@ def _uniffi_check_api_checksums(lib):
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_method_syncengine_storage_info() != 37601:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_syncengine_sync_directories() != 46772:
+    if lib.uniffi_sync_engine_checksum_method_syncengine_sync_directories() != 58101:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_syncengine_sync_directories_with_progress() != 55949:
+    if lib.uniffi_sync_engine_checksum_method_syncengine_sync_directories_with_progress() != 22006:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    if lib.uniffi_sync_engine_checksum_method_syncengine_sync_history() != 6881:
+    if lib.uniffi_sync_engine_checksum_method_syncengine_sync_history() != 11020:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_method_syncengine_sync_selection() != 3981:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
@@ -2162,10 +2162,7 @@ class _UniffiFfiConverterTypeConflictInfo(_UniffiConverterRustBuffer):
 @dataclass
 class Device:
     """
-    A known peer device and its trust status (see `network.rs` device
-    registry). Token material is never exposed: the registry stores
-    only a salted hash, and neither it nor the salt crosses the FFI.
-    `trust` is `"trusted"` / `"pending"` / `"revoked"`.
+    A known device. `trust` is `"trusted"`, `"pending"` or `"revoked"`.
 """
     def __init__(self, *, id:str, name:str, platform:str, trust:str, created_at:str, last_seen_at:typing.Optional[str]):
         self.id = id
@@ -3058,12 +3055,7 @@ class _UniffiFfiConverterMapStringUInt64(_UniffiConverterRustBuffer):
 @dataclass
 class HistoryRecord:
     """
-    One recorded sync run from a destination's history (see
-    `sync.rs::load_history`). `mode` is the CLI name (`backup` /
-    `mirror` / `two-way`) as stored; `counts` keys are result status
-    names (`applied`/`unchanged`/`conflict`/`failed`/`cancelled`).
-    The per-action detail stored in the history file is not exposed;
-    callers needing it read the file under the metadata root.
+    One recorded sync run. `counts` is keyed by result status.
 """
     def __init__(self, *, transaction_id:str, mode:str, source:str, destination:str, started_at:str, finished_at:str, success:bool, cancelled:bool, counts:dict[str, int], checkpoint_updated:bool, recovered_journals:typing.List[str]):
         self.transaction_id = transaction_id
@@ -3857,9 +3849,7 @@ class _UniffiFfiConverterTypePeerConnectionConfig(_UniffiConverterRustBuffer):
 @dataclass
 class PeerCredentials:
     """
-    Client-side credentials issued at pairing, as persisted in the
-    state directory's `peers.json` (see [`save_peer_credentials`]).
-    `server_name` is empty when the server did not report one.
+    Credentials issued at pairing. `server_name` may be empty.
 """
     def __init__(self, *, host:str, port:int, device_id:str, token:str, server_name:str, paired_at:str):
         self.host = host
@@ -3945,9 +3935,7 @@ class _UniffiFfiConverterSequenceTypePeerActionResult(_UniffiConverterRustBuffer
 @dataclass
 class PeerSyncReport:
     """
-    Completion report of a peer sync. `success` is the server's
-    checkpoint gate: true only when nothing failed and no conflict is
-    unresolved.
+    Result of a peer sync. `success` means nothing failed or conflicted.
 """
     def __init__(self, *, success:bool, counts:dict[str, int], results:typing.List[PeerActionResult], transaction_id:typing.Optional[str], server_name:typing.Optional[str]):
         self.success = success
@@ -4296,9 +4284,7 @@ class _UniffiFfiConverterSequenceTypeStagingRecovery(_UniffiConverterRustBuffer)
 @dataclass
 class RecoveryReport:
     """
-    Outcome of crash-recovery replay for a destination: interrupted
-    journals marked `recovered`, staging validated for resume, and the
-    checkpoint explicitly untouched.
+    What crash recovery found and repaired.
 """
     def __init__(self, *, recovered_journals:typing.List[str], recovered_transaction_ids:typing.List[str], staging:typing.List[StagingRecovery], checkpoint_untouched:bool):
         self.recovered_journals = recovered_journals
@@ -4353,7 +4339,7 @@ class _UniffiFfiConverterTypeRecoveryReport(_UniffiConverterRustBuffer):
 
 class SyncMode(enum.Enum):
     """
-    Synchronization modes from plan §4.
+    Synchronization modes.
 """
     
     BACKUP = 0
@@ -4636,12 +4622,8 @@ class _UniffiFfiConverterTypeSyncPlan(_UniffiConverterRustBuffer):
 @dataclass
 class SyncProgress:
     """
-    Progress snapshot pushed to a [`SyncProgressListener`] during
-    [`SyncEngine::sync_directories_with_progress`]. `files_total` counts
-    actionable plan entries (unchanged paths excluded); `bytes_total`
-    sums sender sizes for add/update actions and `bytes_done` includes
-    resumed staging bytes. `current_path` is `None` in the initial and
-    final snapshots of a completed run.
+    Progress of a running sync.
+    Unchanged files are not counted; `bytes_done` includes resumed bytes.
 """
     def __init__(self, *, files_done:int, files_total:int, bytes_done:int, bytes_total:int, current_path:typing.Optional[str]):
         self.files_done = files_done
@@ -4915,10 +4897,7 @@ class _UniffiFfiConverterTypeTrashedFile(_UniffiConverterRustBuffer):
 # namespace.
 class PeerSyncError(Exception):
     """
-    Error type for peer operations, preserving the distinctions native
-    UIs need (re-pair on `Authentication`, show the code again on
-    `Pairing`, ...). Separate from [`SyncError`] so the local-sync
-    contract above does not change.
+    Peer sync error; the kinds let apps ask to pair again or re-enter the code.
 """
     pass
 
@@ -4926,10 +4905,7 @@ _UniffiTempPeerSyncError = PeerSyncError
 
 class PeerSyncError:  # type: ignore
     """
-    Error type for peer operations, preserving the distinctions native
-    UIs need (re-pair on `Authentication`, show the code again on
-    `Pairing`, ...). Separate from [`SyncError`] so the local-sync
-    contract above does not change.
+    Peer sync error; the kinds let apps ask to pair again or re-enter the code.
 """
     
     class Io(_UniffiTempPeerSyncError):
@@ -5169,9 +5145,7 @@ class _UniffiFfiConverterTypePeerSyncError(_UniffiConverterRustBuffer):
 # namespace.
 class SyncError(Exception):
     """
-    Error type crossing the FFI boundary. Mirrors [`crate::Error`] with the
-    message preserved; the original error kinds stay distinguishable so
-    native UIs can react differently to e.g. integrity failures.
+    Engine error, as seen by the apps and the CLI.
 """
     pass
 
@@ -5179,9 +5153,7 @@ _UniffiTempSyncError = SyncError
 
 class SyncError:  # type: ignore
     """
-    Error type crossing the FFI boundary. Mirrors [`crate::Error`] with the
-    message preserved; the original error kinds stay distinguishable so
-    native UIs can react differently to e.g. integrity failures.
+    Engine error, as seen by the apps and the CLI.
 """
     
     class Io(_UniffiTempSyncError):
@@ -5614,10 +5586,7 @@ class _UniffiFfiConverterTypePeerServerHandle:
 
 class SyncCancelHandleProtocol(typing.Protocol):
     """
-    Cancellation handle for one sync run. Create it, pass it to
-    [`SyncEngine::sync_directories_with_progress`], and call `cancel()`
-    from any thread to stop the run at the next file/chunk boundary.
-    One-shot: create a fresh handle per run.
+    Cancels or pauses one sync run, from any thread. Use a new handle per run.
 """
     
     def cancel(self, ) -> None:
@@ -5636,10 +5605,7 @@ class SyncCancelHandleProtocol(typing.Protocol):
 
 class SyncCancelHandle(SyncCancelHandleProtocol):
     """
-    Cancellation handle for one sync run. Create it, pass it to
-    [`SyncEngine::sync_directories_with_progress`], and call `cancel()`
-    from any thread to stop the run at the next file/chunk boundary.
-    One-shot: create a fresh handle per run.
+    Cancels or pauses one sync run, from any thread. Use a new handle per run.
 """
     
     _handle: ctypes.c_uint64
@@ -5981,13 +5947,8 @@ class _UniffiFfiConverterSequenceTypeFileEntry(_UniffiConverterRustBuffer):
 
 class SyncProgressListener(typing.Protocol):
     """
-    Foreign-implemented progress callback. Called on the thread running
-    the sync, after planning, before each actionable file, after each
-    transfer chunk, after each file, and once at the end. Implementations
-    must be quick, must not throw/raise, and must not call back into the
-    engine; hop to the UI thread to update views. Calling `cancel()` on the run's
-    [`SyncCancelHandle`] from inside the callback is supported and is
-    the usual way to stop after a progress threshold.
+    Progress callback, called on the sync thread.
+    It must be quick, must not throw, and may only call `cancel()`.
 """
     
     def on_progress(self, progress: SyncProgress) -> None:
@@ -6112,9 +6073,7 @@ class _UniffiFfiConverterSequenceTypeHistoryRecord(_UniffiConverterRustBuffer):
 
 class SyncEngineProtocol(typing.Protocol):
     """
-    The engine facade exposed to Swift/Kotlin/Python. Stateless: each call is one
-    scan/plan/sync operation against local directories, mirroring the free
-    functions in this crate.
+    Stateless entry point to the engine: each call is one operation.
 """
     
     def cancel_queue_job(self, state_dir: str,job_id: str) -> QueueJob:
@@ -6123,11 +6082,7 @@ class SyncEngineProtocol(typing.Protocol):
         raise NotImplementedError
     def default_state_dir(self, ) -> str:
         """
-        The default device-local state directory: `$SYNCFLOW_HOME`
-        when set (a leading `~/` is expanded), else `~/.syncflow`.
-        Created if needed, like Python `state.default_state_dir`.
-        Callers with an explicit `--state-dir` override pass that
-        path to the other state-directory calls instead.
+        The state directory: `$SYNCFLOW_HOME`, else `~/.syncflow`. Created if needed.
 """
         raise NotImplementedError
     def delete_relationship(self, state_dir: str,id_or_name: str) -> Relationship:
@@ -6142,9 +6097,7 @@ class SyncEngineProtocol(typing.Protocol):
         raise NotImplementedError
     def get_relationship(self, state_dir: str,id_or_name: str) -> Relationship:
         """
-        Look up one relationship by exact id, unique id prefix, or
-        name — e.g. to read mode/source/destination/exclusions for
-        mirror confirmation before `run_relationship`.
+        Find a relationship by id, unique id prefix or name.
 """
         raise NotImplementedError
     def hash_file(self, path: str) -> str:
@@ -6175,27 +6128,14 @@ class SyncEngineProtocol(typing.Protocol):
         raise NotImplementedError
     def pause_queue_job(self, state_dir: str,job_id: str) -> QueueJob:
         """
-        Pause a queue job. Pause/resume are in-process controls: they
-        act only on a queue running in this same process (library
-        use), exactly like the Python `TransferQueue.pause`. This
-        stateless call therefore mirrors the Python CLI: it reports
-        the job's state unchanged (a queued job stays queued; a job
-        persisted as `running`/`paused` by a dead process is re-queued
-        on load) rather than pausing a sync owned by another process.
-        Use [`SyncCancelHandle::pause`] to pause a sync this process
-        is running via `sync_directories_with_progress`.
+        Reports the job unchanged: only a queue running in this process can be paused.
+        To pause a running sync, use [`SyncCancelHandle::pause`].
 """
         raise NotImplementedError
     def plan_directories(self, source_dir: str,dest_dir: str,mode: SyncMode,exclusions: typing.List[str]) -> SyncPlan:
         """
-        Dry-run classification; modifies nothing. `exclusions` are
-        fnmatch globs (path or basename match): matching paths are
-        invisible to planning on both sides, so a mirror plan never
-        proposes deleting an excluded destination file. Pass the same
-        exclusions the following sync will use (mirror confirmation).
-
-        Breaking change: `exclusions` was added after `mode`; bindings
-        are regenerated and no app consumed the old signature yet.
+        Preview a sync without changing anything.
+        Pass the same `exclusions` to the sync that follows.
 """
         raise NotImplementedError
     def prune_preserved(self, directory: str,max_versions_per_file: typing.Optional[int],max_age_days: typing.Optional[float],include_trash: bool,max_total_bytes: typing.Optional[int],dry_run: bool) -> PruneReport:
@@ -6204,10 +6144,7 @@ class SyncEngineProtocol(typing.Protocol):
         raise NotImplementedError
     def recover_destination(self, dest_dir: str) -> RecoveryReport:
         """
-        Replay crash recovery for a destination without syncing: mark
-        interrupted (`in_progress`) journals recovered and validate
-        staging for resume. Refused with `LeaseHeld` while a sync is
-        running against the destination.
+        Repair what an interrupted sync left behind, without syncing.
 """
         raise NotImplementedError
     def register_device(self, state_dir: str,name: str,platform: str) -> Device:
@@ -6223,9 +6160,8 @@ class SyncEngineProtocol(typing.Protocol):
         raise NotImplementedError
     def resolve_conflict(self, directory: str,conflict_copy: str,resolution: str) -> str:
         """
-        Resolve one conflict copy (`keep-both` / `keep-source` /
-        `keep-destination`); returns the resulting relative path.
-        Nothing is hard-deleted; the decision is recorded in history.
+        Resolve a conflict copy: `keep-both`, `keep-source` or `keep-destination`.
+        Returns the resulting path.
 """
         raise NotImplementedError
     def resume_queue_job(self, state_dir: str,job_id: str) -> QueueJob:
@@ -6256,33 +6192,18 @@ class SyncEngineProtocol(typing.Protocol):
         raise NotImplementedError
     def sync_directories(self, source_dir: str,dest_dir: str,mode: SyncMode,exclusions: typing.List[str]) -> SyncResult:
         """
-        Execute a sync; the checkpoint advances only on a fully
-        successful run. `exclusions` behave as in
-        [`SyncEngine::plan_directories`].
-
-        Breaking change: `exclusions` was added after `mode`; bindings
-        are regenerated and no app consumed the old signature yet.
+        Run a sync. `exclusions` are globs, ignored on both sides.
 """
         raise NotImplementedError
     def sync_directories_with_progress(self, source_dir: str,dest_dir: str,mode: SyncMode,exclusions: typing.List[str],listener: typing.Optional[SyncProgressListener],cancel_handle: typing.Optional[SyncCancelHandle]) -> SyncResult:
         """
-        Execute a sync with progress callbacks and cooperative
-        cancellation. Either argument may be `None`. A cancelled run
-        returns a result with `cancelled == true` (not an error): the
-        checkpoint does not advance and partial transfers stay resumable
-        in staging. Refused with `LeaseHeld` while another sync holds
-        the destination lease. `exclusions` behave as in
-        [`SyncEngine::plan_directories`].
-
-        Breaking change: `exclusions` was added after `mode`; bindings
-        are regenerated and no app consumed the old signature yet.
+        Run a sync with progress and cancellation.
+        A cancelled run returns `cancelled == true`, not an error, and can be resumed.
 """
         raise NotImplementedError
     def sync_history(self, destination: str) -> typing.List[HistoryRecord]:
         """
-        Recorded sync runs for a destination/library, newest first.
-        Empty when no history exists yet; unreadable or corrupt
-        records are skipped, as in the Python reference.
+        Recorded sync runs, newest first. Unreadable records are skipped.
 """
         raise NotImplementedError
     def sync_selection(self, source_dir: str,dest_dir: str,mode: SyncMode,exclusions: typing.List[str],selection: typing.List[str],listener: typing.Optional[SyncProgressListener],cancel_handle: typing.Optional[SyncCancelHandle]) -> SyncResult:
@@ -6294,9 +6215,7 @@ class SyncEngineProtocol(typing.Protocol):
 
 class SyncEngine(SyncEngineProtocol):
     """
-    The engine facade exposed to Swift/Kotlin/Python. Stateless: each call is one
-    scan/plan/sync operation against local directories, mirroring the free
-    functions in this crate.
+    Stateless entry point to the engine: each call is one operation.
 """
     
     _handle: ctypes.c_uint64
@@ -6382,11 +6301,7 @@ class SyncEngine(SyncEngineProtocol):
         return _uniffi_lift_return(_uniffi_ffi_result)
     def default_state_dir(self, ) -> str:
         """
-        The default device-local state directory: `$SYNCFLOW_HOME`
-        when set (a leading `~/` is expanded), else `~/.syncflow`.
-        Created if needed, like Python `state.default_state_dir`.
-        Callers with an explicit `--state-dir` override pass that
-        path to the other state-directory calls instead.
+        The state directory: `$SYNCFLOW_HOME`, else `~/.syncflow`. Created if needed.
 """
         _uniffi_lowered_args = (
             self._uniffi_clone_handle(),
@@ -6500,9 +6415,7 @@ class SyncEngine(SyncEngineProtocol):
         return _uniffi_lift_return(_uniffi_ffi_result)
     def get_relationship(self, state_dir: str,id_or_name: str) -> Relationship:
         """
-        Look up one relationship by exact id, unique id prefix, or
-        name — e.g. to read mode/source/destination/exclusions for
-        mirror confirmation before `run_relationship`.
+        Find a relationship by id, unique id prefix or name.
 """
         
         _UniffiFfiConverterString.check_lower(state_dir)
@@ -6656,15 +6569,8 @@ class SyncEngine(SyncEngineProtocol):
         return _uniffi_lift_return(_uniffi_ffi_result)
     def pause_queue_job(self, state_dir: str,job_id: str) -> QueueJob:
         """
-        Pause a queue job. Pause/resume are in-process controls: they
-        act only on a queue running in this same process (library
-        use), exactly like the Python `TransferQueue.pause`. This
-        stateless call therefore mirrors the Python CLI: it reports
-        the job's state unchanged (a queued job stays queued; a job
-        persisted as `running`/`paused` by a dead process is re-queued
-        on load) rather than pausing a sync owned by another process.
-        Use [`SyncCancelHandle::pause`] to pause a sync this process
-        is running via `sync_directories_with_progress`.
+        Reports the job unchanged: only a queue running in this process can be paused.
+        To pause a running sync, use [`SyncCancelHandle::pause`].
 """
         
         _UniffiFfiConverterString.check_lower(state_dir)
@@ -6685,14 +6591,8 @@ class SyncEngine(SyncEngineProtocol):
         return _uniffi_lift_return(_uniffi_ffi_result)
     def plan_directories(self, source_dir: str,dest_dir: str,mode: SyncMode,exclusions: typing.List[str]) -> SyncPlan:
         """
-        Dry-run classification; modifies nothing. `exclusions` are
-        fnmatch globs (path or basename match): matching paths are
-        invisible to planning on both sides, so a mirror plan never
-        proposes deleting an excluded destination file. Pass the same
-        exclusions the following sync will use (mirror confirmation).
-
-        Breaking change: `exclusions` was added after `mode`; bindings
-        are regenerated and no app consumed the old signature yet.
+        Preview a sync without changing anything.
+        Pass the same `exclusions` to the sync that follows.
 """
         
         _UniffiFfiConverterString.check_lower(source_dir)
@@ -6764,10 +6664,7 @@ class SyncEngine(SyncEngineProtocol):
         return _uniffi_lift_return(_uniffi_ffi_result)
     def recover_destination(self, dest_dir: str) -> RecoveryReport:
         """
-        Replay crash recovery for a destination without syncing: mark
-        interrupted (`in_progress`) journals recovered and validate
-        staging for resume. Refused with `LeaseHeld` while a sync is
-        running against the destination.
+        Repair what an interrupted sync left behind, without syncing.
 """
         
         _UniffiFfiConverterString.check_lower(dest_dir)
@@ -6834,9 +6731,8 @@ class SyncEngine(SyncEngineProtocol):
         return _uniffi_lift_return(_uniffi_ffi_result)
     def resolve_conflict(self, directory: str,conflict_copy: str,resolution: str) -> str:
         """
-        Resolve one conflict copy (`keep-both` / `keep-source` /
-        `keep-destination`); returns the resulting relative path.
-        Nothing is hard-deleted; the decision is recorded in history.
+        Resolve a conflict copy: `keep-both`, `keep-source` or `keep-destination`.
+        Returns the resulting path.
 """
         
         _UniffiFfiConverterString.check_lower(directory)
@@ -6998,12 +6894,7 @@ class SyncEngine(SyncEngineProtocol):
         return _uniffi_lift_return(_uniffi_ffi_result)
     def sync_directories(self, source_dir: str,dest_dir: str,mode: SyncMode,exclusions: typing.List[str]) -> SyncResult:
         """
-        Execute a sync; the checkpoint advances only on a fully
-        successful run. `exclusions` behave as in
-        [`SyncEngine::plan_directories`].
-
-        Breaking change: `exclusions` was added after `mode`; bindings
-        are regenerated and no app consumed the old signature yet.
+        Run a sync. `exclusions` are globs, ignored on both sides.
 """
         
         _UniffiFfiConverterString.check_lower(source_dir)
@@ -7030,16 +6921,8 @@ class SyncEngine(SyncEngineProtocol):
         return _uniffi_lift_return(_uniffi_ffi_result)
     def sync_directories_with_progress(self, source_dir: str,dest_dir: str,mode: SyncMode,exclusions: typing.List[str],listener: typing.Optional[SyncProgressListener],cancel_handle: typing.Optional[SyncCancelHandle]) -> SyncResult:
         """
-        Execute a sync with progress callbacks and cooperative
-        cancellation. Either argument may be `None`. A cancelled run
-        returns a result with `cancelled == true` (not an error): the
-        checkpoint does not advance and partial transfers stay resumable
-        in staging. Refused with `LeaseHeld` while another sync holds
-        the destination lease. `exclusions` behave as in
-        [`SyncEngine::plan_directories`].
-
-        Breaking change: `exclusions` was added after `mode`; bindings
-        are regenerated and no app consumed the old signature yet.
+        Run a sync with progress and cancellation.
+        A cancelled run returns `cancelled == true`, not an error, and can be resumed.
 """
         
         _UniffiFfiConverterString.check_lower(source_dir)
@@ -7072,9 +6955,7 @@ class SyncEngine(SyncEngineProtocol):
         return _uniffi_lift_return(_uniffi_ffi_result)
     def sync_history(self, destination: str) -> typing.List[HistoryRecord]:
         """
-        Recorded sync runs for a destination/library, newest first.
-        Empty when no history exists yet; unreadable or corrupt
-        records are skipped, as in the Python reference.
+        Recorded sync runs, newest first. Unreadable records are skipped.
 """
         
         _UniffiFfiConverterString.check_lower(destination)
@@ -7380,9 +7261,7 @@ def device_node_id(state_dir: str) -> str:
     return _uniffi_lift_return(_uniffi_ffi_result)
 def discover_peers(timeout_ms: int,port: int,target: str) -> typing.List[DiscoveredPeer]:
     """
-    Broadcast a discovery probe to `target` (`255.255.255.255` for the
-    LAN, or a specific host) and collect announcements for
-    `timeout_ms`. Blocks for the timeout.
+    Look for peers for `timeout_ms`. `target` is a broadcast address or one host.
 """
     
     _UniffiFfiConverterUInt64.check_lower(timeout_ms)
@@ -7515,9 +7394,7 @@ def is_usb_connected() -> bool:
     return _uniffi_lift_return(_uniffi_ffi_result)
 def load_peer_credentials(state_dir: str,host: str,port: int) -> typing.Optional[PeerCredentials]:
     """
-    Load credentials previously saved for `host:port` under
-    `state_dir`, or `None` when this peer was never paired (or its
-    entry was removed). Mirrors Python `load_peer_credentials`.
+    Load the credentials saved for `host:port`, or `None`.
 """
     
     _UniffiFfiConverterString.check_lower(state_dir)
@@ -7540,11 +7417,8 @@ def load_peer_credentials(state_dir: str,host: str,port: int) -> typing.Optional
     return _uniffi_lift_return(_uniffi_ffi_result)
 def pair_device(connection: PeerConnectionConfig,code: str,listen_port: int,state_dir: str,fingerprint: typing.Optional[str]) -> str:
     """
-    Pair with a device showing `code`; afterwards either side can sync.
-    `fingerprint` comes from its QR code; without one (typed by hand) the
-    certificate seen now is trusted.
-    `listen_port` is where this device's own server answers. Returns the
-    new device's id.
+    Pair with a device showing `code`, and return its id. Either side can then sync.
+    Without a `fingerprint` (code typed by hand) the certificate seen now is trusted.
 """
     
     _UniffiFfiConverterTypePeerConnectionConfig.check_lower(connection)
@@ -7711,11 +7585,7 @@ def restore_deleted(root: str,state_dir: str,id: str) -> str:
     return _uniffi_lift_return(_uniffi_ffi_result)
 def save_peer_credentials(state_dir: str,host: str,port: int,device_id: str,token: str,server_name: str) -> str:
     """
-    Persist credentials issued at pairing under `state_dir`
-    (`peers.json`, mode `0600` on Unix, keyed by `host:port`; an
-    existing entry for the same peer is replaced). Returns the file
-    path. Native apps should prefer the platform key store; this is
-    the headless/CLI store, mirroring Python `save_peer_credentials`.
+    Save pairing credentials to `peers.json` in `state_dir`; returns its path.
 """
     
     _UniffiFfiConverterString.check_lower(state_dir)
@@ -7803,9 +7673,7 @@ def start_discovery_responder(name: str,tcp_port: int,host: str,udp_port: int) -
     return _uniffi_lift_return(_uniffi_ffi_result)
 def start_peer_server(root: str,state_dir: str,host: str,port: int,name: str,pairing_code: typing.Optional[str],tls: typing.Optional[PeerTlsFiles]) -> PeerServerHandle:
     """
-    Start serving `root` to paired peers. `state_dir` holds the device
-    registry (device-local state, never library metadata). While
-    `pairing_code` is set, new devices may pair by presenting it.
+    Serve `root` to paired peers. New devices can pair while `pairing_code` is set.
 """
     
     _UniffiFfiConverterString.check_lower(root)
@@ -7928,9 +7796,7 @@ def sync_folder_with_drive(root: str,state_dir: str,drive_id: str,options: Folde
     return _uniffi_lift_return(_uniffi_ffi_result)
 def sync_with_peer(connection: PeerConnectionConfig,source_dir: str,mode: SyncMode,device_id: str,token: str,exclusions: typing.List[str]) -> PeerSyncReport:
     """
-    Sync `source_dir` with a paired peer. The server holds the
-    checkpoint/journal/history; files flow in whichever direction the
-    plan requires, resumable and hash-verified.
+    Sync `source_dir` with a paired peer.
 """
     
     _UniffiFfiConverterTypePeerConnectionConfig.check_lower(connection)

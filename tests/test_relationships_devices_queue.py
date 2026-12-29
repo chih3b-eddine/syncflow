@@ -1,15 +1,4 @@
-"""Relationships, device registry, transfer queue — via the CLI.
-
-State lives under ``--state-dir`` (relationships.json / devices.json /
-queue state written by the Rust engine).
-
-Removed with no CLI equivalent: mid-run queue pause/cancel driven by
-a progress callback, and device token issue/verify. The CLI queue
-controls act on a queue running in the same process (library use);
-from the CLI, ``cancel`` applies to queued jobs and ``pause`` /
-``resume`` report state. Token issue/verify is covered through
-pairing in test_network.py.
-"""
+"""Relationships, devices and the transfer queue, through the CLI."""
 
 import json
 import os
@@ -213,9 +202,7 @@ class QueueTests(CliTestCase):
         self.assertFalse((self.dest / "file0.txt").exists())
 
     def test_pause_resume_report_state_for_queued_job(self):
-        # CLI pause/resume act on a queue running in-process; for a
-        # merely queued job they report its state and leave it queued,
-        # so a later `queue run` still executes it.
+        # The CLI cannot pause a job that is only queued.
         job = self.enqueue()
         code, out, err = self.state_cli("queue", "pause", job)
         self.assertEqual(code, 0, err)

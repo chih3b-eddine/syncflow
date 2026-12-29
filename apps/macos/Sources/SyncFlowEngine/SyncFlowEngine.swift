@@ -949,10 +949,7 @@ public func FfiConverterTypePeerServerHandle_lift(_ handle: UInt64) throws -> Pe
 
 
 /**
- * Cancellation handle for one sync run. Create it, pass it to
- * [`SyncEngine::sync_directories_with_progress`], and call `cancel()`
- * from any thread to stop the run at the next file/chunk boundary.
- * One-shot: create a fresh handle per run.
+ * Cancels or pauses one sync run, from any thread. Use a new handle per run.
  */
 public protocol SyncCancelHandleProtocol: AnyObject, Sendable {
     
@@ -971,10 +968,7 @@ public protocol SyncCancelHandleProtocol: AnyObject, Sendable {
     
 }
 /**
- * Cancellation handle for one sync run. Create it, pass it to
- * [`SyncEngine::sync_directories_with_progress`], and call `cancel()`
- * from any thread to stop the run at the next file/chunk boundary.
- * One-shot: create a fresh handle per run.
+ * Cancels or pauses one sync run, from any thread. Use a new handle per run.
  */
 open class SyncCancelHandle: SyncCancelHandleProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
@@ -1133,9 +1127,7 @@ public func FfiConverterTypeSyncCancelHandle_lift(_ handle: UInt64) throws -> Sy
 
 
 /**
- * The engine facade exposed to Swift/Kotlin/Python. Stateless: each call is one
- * scan/plan/sync operation against local directories, mirroring the free
- * functions in this crate.
+ * Stateless entry point to the engine: each call is one operation.
  */
 public protocol SyncEngineProtocol: AnyObject, Sendable {
     
@@ -1144,11 +1136,7 @@ public protocol SyncEngineProtocol: AnyObject, Sendable {
     func createRelationship(stateDir: String, name: String, source: String, destination: String, mode: SyncMode, exclusions: [String], schedule: String?) throws  -> Relationship
     
     /**
-     * The default device-local state directory: `$SYNCFLOW_HOME`
-     * when set (a leading `~/` is expanded), else `~/.syncflow`.
-     * Created if needed, like Python `state.default_state_dir`.
-     * Callers with an explicit `--state-dir` override pass that
-     * path to the other state-directory calls instead.
+     * The state directory: `$SYNCFLOW_HOME`, else `~/.syncflow`. Created if needed.
      */
     func defaultStateDir() throws  -> String
     
@@ -1163,9 +1151,7 @@ public protocol SyncEngineProtocol: AnyObject, Sendable {
     func findNameCollisions(manifest: Manifest)  -> [NameCollision]
     
     /**
-     * Look up one relationship by exact id, unique id prefix, or
-     * name — e.g. to read mode/source/destination/exclusions for
-     * mirror confirmation before `run_relationship`.
+     * Find a relationship by id, unique id prefix or name.
      */
     func getRelationship(stateDir: String, idOrName: String) throws  -> Relationship
     
@@ -1196,27 +1182,14 @@ public protocol SyncEngineProtocol: AnyObject, Sendable {
     func parseSyncMode(value: String) throws  -> SyncMode
     
     /**
-     * Pause a queue job. Pause/resume are in-process controls: they
-     * act only on a queue running in this same process (library
-     * use), exactly like the Python `TransferQueue.pause`. This
-     * stateless call therefore mirrors the Python CLI: it reports
-     * the job's state unchanged (a queued job stays queued; a job
-     * persisted as `running`/`paused` by a dead process is re-queued
-     * on load) rather than pausing a sync owned by another process.
-     * Use [`SyncCancelHandle::pause`] to pause a sync this process
-     * is running via `sync_directories_with_progress`.
+     * Reports the job unchanged: only a queue running in this process can be paused.
+     * To pause a running sync, use [`SyncCancelHandle::pause`].
      */
     func pauseQueueJob(stateDir: String, jobId: String) throws  -> QueueJob
     
     /**
-     * Dry-run classification; modifies nothing. `exclusions` are
-     * fnmatch globs (path or basename match): matching paths are
-     * invisible to planning on both sides, so a mirror plan never
-     * proposes deleting an excluded destination file. Pass the same
-     * exclusions the following sync will use (mirror confirmation).
-     *
-     * Breaking change: `exclusions` was added after `mode`; bindings
-     * are regenerated and no app consumed the old signature yet.
+     * Preview a sync without changing anything.
+     * Pass the same `exclusions` to the sync that follows.
      */
     func planDirectories(sourceDir: String, destDir: String, mode: SyncMode, exclusions: [String]) throws  -> SyncPlan
     
@@ -1225,10 +1198,7 @@ public protocol SyncEngineProtocol: AnyObject, Sendable {
     func recognizeLibrary(root: String) throws  -> LibraryInfo?
     
     /**
-     * Replay crash recovery for a destination without syncing: mark
-     * interrupted (`in_progress`) journals recovered and validate
-     * staging for resume. Refused with `LeaseHeld` while a sync is
-     * running against the destination.
+     * Repair what an interrupted sync left behind, without syncing.
      */
     func recoverDestination(destDir: String) throws  -> RecoveryReport
     
@@ -1244,9 +1214,8 @@ public protocol SyncEngineProtocol: AnyObject, Sendable {
     func renameDevice(stateDir: String, target: String, name: String) throws  -> Device
     
     /**
-     * Resolve one conflict copy (`keep-both` / `keep-source` /
-     * `keep-destination`); returns the resulting relative path.
-     * Nothing is hard-deleted; the decision is recorded in history.
+     * Resolve a conflict copy: `keep-both`, `keep-source` or `keep-destination`.
+     * Returns the resulting path.
      */
     func resolveConflict(directory: String, conflictCopy: String, resolution: String) throws  -> String
     
@@ -1277,33 +1246,18 @@ public protocol SyncEngineProtocol: AnyObject, Sendable {
     func storageInfo(path: String) throws  -> StorageInfo
     
     /**
-     * Execute a sync; the checkpoint advances only on a fully
-     * successful run. `exclusions` behave as in
-     * [`SyncEngine::plan_directories`].
-     *
-     * Breaking change: `exclusions` was added after `mode`; bindings
-     * are regenerated and no app consumed the old signature yet.
+     * Run a sync. `exclusions` are globs, ignored on both sides.
      */
     func syncDirectories(sourceDir: String, destDir: String, mode: SyncMode, exclusions: [String]) throws  -> SyncResult
     
     /**
-     * Execute a sync with progress callbacks and cooperative
-     * cancellation. Either argument may be `None`. A cancelled run
-     * returns a result with `cancelled == true` (not an error): the
-     * checkpoint does not advance and partial transfers stay resumable
-     * in staging. Refused with `LeaseHeld` while another sync holds
-     * the destination lease. `exclusions` behave as in
-     * [`SyncEngine::plan_directories`].
-     *
-     * Breaking change: `exclusions` was added after `mode`; bindings
-     * are regenerated and no app consumed the old signature yet.
+     * Run a sync with progress and cancellation.
+     * A cancelled run returns `cancelled == true`, not an error, and can be resumed.
      */
     func syncDirectoriesWithProgress(sourceDir: String, destDir: String, mode: SyncMode, exclusions: [String], listener: SyncProgressListener?, cancelHandle: SyncCancelHandle?) throws  -> SyncResult
     
     /**
-     * Recorded sync runs for a destination/library, newest first.
-     * Empty when no history exists yet; unreadable or corrupt
-     * records are skipped, as in the Python reference.
+     * Recorded sync runs, newest first. Unreadable records are skipped.
      */
     func syncHistory(destination: String) throws  -> [HistoryRecord]
     
@@ -1315,9 +1269,7 @@ public protocol SyncEngineProtocol: AnyObject, Sendable {
     
 }
 /**
- * The engine facade exposed to Swift/Kotlin/Python. Stateless: each call is one
- * scan/plan/sync operation against local directories, mirroring the free
- * functions in this crate.
+ * Stateless entry point to the engine: each call is one operation.
  */
 open class SyncEngine: SyncEngineProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
@@ -1408,11 +1360,7 @@ open func createRelationship(stateDir: String, name: String, source: String, des
 }
     
     /**
-     * The default device-local state directory: `$SYNCFLOW_HOME`
-     * when set (a leading `~/` is expanded), else `~/.syncflow`.
-     * Created if needed, like Python `state.default_state_dir`.
-     * Callers with an explicit `--state-dir` override pass that
-     * path to the other state-directory calls instead.
+     * The state directory: `$SYNCFLOW_HOME`, else `~/.syncflow`. Created if needed.
      */
 open func defaultStateDir()throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
@@ -1482,9 +1430,7 @@ open func findNameCollisions(manifest: Manifest) -> [NameCollision]  {
 }
     
     /**
-     * Look up one relationship by exact id, unique id prefix, or
-     * name — e.g. to read mode/source/destination/exclusions for
-     * mirror confirmation before `run_relationship`.
+     * Find a relationship by id, unique id prefix or name.
      */
 open func getRelationship(stateDir: String, idOrName: String)throws  -> Relationship  {
     return try  FfiConverterTypeRelationship_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
@@ -1589,15 +1535,8 @@ open func parseSyncMode(value: String)throws  -> SyncMode  {
 }
     
     /**
-     * Pause a queue job. Pause/resume are in-process controls: they
-     * act only on a queue running in this same process (library
-     * use), exactly like the Python `TransferQueue.pause`. This
-     * stateless call therefore mirrors the Python CLI: it reports
-     * the job's state unchanged (a queued job stays queued; a job
-     * persisted as `running`/`paused` by a dead process is re-queued
-     * on load) rather than pausing a sync owned by another process.
-     * Use [`SyncCancelHandle::pause`] to pause a sync this process
-     * is running via `sync_directories_with_progress`.
+     * Reports the job unchanged: only a queue running in this process can be paused.
+     * To pause a running sync, use [`SyncCancelHandle::pause`].
      */
 open func pauseQueueJob(stateDir: String, jobId: String)throws  -> QueueJob  {
     return try  FfiConverterTypeQueueJob_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
@@ -1611,14 +1550,8 @@ open func pauseQueueJob(stateDir: String, jobId: String)throws  -> QueueJob  {
 }
     
     /**
-     * Dry-run classification; modifies nothing. `exclusions` are
-     * fnmatch globs (path or basename match): matching paths are
-     * invisible to planning on both sides, so a mirror plan never
-     * proposes deleting an excluded destination file. Pass the same
-     * exclusions the following sync will use (mirror confirmation).
-     *
-     * Breaking change: `exclusions` was added after `mode`; bindings
-     * are regenerated and no app consumed the old signature yet.
+     * Preview a sync without changing anything.
+     * Pass the same `exclusions` to the sync that follows.
      */
 open func planDirectories(sourceDir: String, destDir: String, mode: SyncMode, exclusions: [String])throws  -> SyncPlan  {
     return try  FfiConverterTypeSyncPlan_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
@@ -1659,10 +1592,7 @@ open func recognizeLibrary(root: String)throws  -> LibraryInfo?  {
 }
     
     /**
-     * Replay crash recovery for a destination without syncing: mark
-     * interrupted (`in_progress`) journals recovered and validate
-     * staging for resume. Refused with `LeaseHeld` while a sync is
-     * running against the destination.
+     * Repair what an interrupted sync left behind, without syncing.
      */
 open func recoverDestination(destDir: String)throws  -> RecoveryReport  {
     return try  FfiConverterTypeRecoveryReport_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
@@ -1706,9 +1636,8 @@ open func renameDevice(stateDir: String, target: String, name: String)throws  ->
 }
     
     /**
-     * Resolve one conflict copy (`keep-both` / `keep-source` /
-     * `keep-destination`); returns the resulting relative path.
-     * Nothing is hard-deleted; the decision is recorded in history.
+     * Resolve a conflict copy: `keep-both`, `keep-source` or `keep-destination`.
+     * Returns the resulting path.
      */
 open func resolveConflict(directory: String, conflictCopy: String, resolution: String)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
@@ -1812,12 +1741,7 @@ open func storageInfo(path: String)throws  -> StorageInfo  {
 }
     
     /**
-     * Execute a sync; the checkpoint advances only on a fully
-     * successful run. `exclusions` behave as in
-     * [`SyncEngine::plan_directories`].
-     *
-     * Breaking change: `exclusions` was added after `mode`; bindings
-     * are regenerated and no app consumed the old signature yet.
+     * Run a sync. `exclusions` are globs, ignored on both sides.
      */
 open func syncDirectories(sourceDir: String, destDir: String, mode: SyncMode, exclusions: [String])throws  -> SyncResult  {
     return try  FfiConverterTypeSyncResult_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
@@ -1833,16 +1757,8 @@ open func syncDirectories(sourceDir: String, destDir: String, mode: SyncMode, ex
 }
     
     /**
-     * Execute a sync with progress callbacks and cooperative
-     * cancellation. Either argument may be `None`. A cancelled run
-     * returns a result with `cancelled == true` (not an error): the
-     * checkpoint does not advance and partial transfers stay resumable
-     * in staging. Refused with `LeaseHeld` while another sync holds
-     * the destination lease. `exclusions` behave as in
-     * [`SyncEngine::plan_directories`].
-     *
-     * Breaking change: `exclusions` was added after `mode`; bindings
-     * are regenerated and no app consumed the old signature yet.
+     * Run a sync with progress and cancellation.
+     * A cancelled run returns `cancelled == true`, not an error, and can be resumed.
      */
 open func syncDirectoriesWithProgress(sourceDir: String, destDir: String, mode: SyncMode, exclusions: [String], listener: SyncProgressListener?, cancelHandle: SyncCancelHandle?)throws  -> SyncResult  {
     return try  FfiConverterTypeSyncResult_lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
@@ -1860,9 +1776,7 @@ open func syncDirectoriesWithProgress(sourceDir: String, destDir: String, mode: 
 }
     
     /**
-     * Recorded sync runs for a destination/library, newest first.
-     * Empty when no history exists yet; unreadable or corrupt
-     * records are skipped, as in the Python reference.
+     * Recorded sync runs, newest first. Unreadable records are skipped.
      */
 open func syncHistory(destination: String)throws  -> [HistoryRecord]  {
     return try  FfiConverterSequenceTypeHistoryRecord.lift(try rustCallWithError(FfiConverterTypeSyncError_lift) {
@@ -2216,10 +2130,7 @@ public func FfiConverterTypeConflictInfo_lift(_ buf: RustBuffer) throws -> Confl
 
 
 /**
- * A known peer device and its trust status (see `network.rs` device
- * registry). Token material is never exposed: the registry stores
- * only a salted hash, and neither it nor the salt crosses the FFI.
- * `trust` is `"trusted"` / `"pending"` / `"revoked"`.
+ * A known device. `trust` is `"trusted"`, `"pending"` or `"revoked"`.
  */
 public struct Device: Equatable, Hashable {
     public var id: String
@@ -2950,12 +2861,7 @@ public func FfiConverterTypeFolderSyncReport_lift(_ buf: RustBuffer) throws -> F
 
 
 /**
- * One recorded sync run from a destination's history (see
- * `sync.rs::load_history`). `mode` is the CLI name (`backup` /
- * `mirror` / `two-way`) as stored; `counts` keys are result status
- * names (`applied`/`unchanged`/`conflict`/`failed`/`cancelled`).
- * The per-action detail stored in the history file is not exposed;
- * callers needing it read the file under the metadata root.
+ * One recorded sync run. `counts` is keyed by result status.
  */
 public struct HistoryRecord: Equatable, Hashable {
     public var transactionId: String
@@ -3717,9 +3623,7 @@ public func FfiConverterTypePeerConnectionConfig_lift(_ buf: RustBuffer) throws 
 
 
 /**
- * Client-side credentials issued at pairing, as persisted in the
- * state directory's `peers.json` (see [`save_peer_credentials`]).
- * `server_name` is empty when the server did not report one.
+ * Credentials issued at pairing. `server_name` may be empty.
  */
 public struct PeerCredentials: Equatable, Hashable {
     public var host: String
@@ -3792,9 +3696,7 @@ public func FfiConverterTypePeerCredentials_lift(_ buf: RustBuffer) throws -> Pe
 
 
 /**
- * Completion report of a peer sync. `success` is the server's
- * checkpoint gate: true only when nothing failed and no conflict is
- * unresolved.
+ * Result of a peer sync. `success` means nothing failed or conflicted.
  */
 public struct PeerSyncReport: Equatable, Hashable {
     public var success: Bool
@@ -4240,9 +4142,7 @@ public func FfiConverterTypeQueueJob_lift(_ buf: RustBuffer) throws -> QueueJob 
 
 
 /**
- * Outcome of crash-recovery replay for a destination: interrupted
- * journals marked `recovered`, staging validated for resume, and the
- * checkpoint explicitly untouched.
+ * What crash recovery found and repaired.
  */
 public struct RecoveryReport: Equatable, Hashable {
     public var recoveredJournals: [String]
@@ -4623,12 +4523,8 @@ public func FfiConverterTypeSyncPlan_lift(_ buf: RustBuffer) throws -> SyncPlan 
 
 
 /**
- * Progress snapshot pushed to a [`SyncProgressListener`] during
- * [`SyncEngine::sync_directories_with_progress`]. `files_total` counts
- * actionable plan entries (unchanged paths excluded); `bytes_total`
- * sums sender sizes for add/update actions and `bytes_done` includes
- * resumed staging bytes. `current_path` is `None` in the initial and
- * final snapshots of a completed run.
+ * Progress of a running sync.
+ * Unchanged files are not counted; `bytes_done` includes resumed bytes.
  */
 public struct SyncProgress: Equatable, Hashable {
     public var filesDone: UInt64
@@ -4708,18 +4604,14 @@ public struct SyncResult: Equatable, Hashable {
     public var finishedAt: String
     public var results: [ActionResult]
     /**
-     * Count of results per status name (`applied`/`unchanged`/
-     * `conflict`/`failed`/`cancelled`); every status is present,
-     * even at 0.
+     * Number of results per status; every status is present.
      */
     public var counts: [String: UInt64]
     public var checkpointPath: String?
     public var journalPath: String?
     public var historyPath: String?
     /**
-     * Derived in Rust: true only when nothing failed, no conflict is
-     * unresolved and the run was not cancelled — the gate for
-     * advancing the checkpoint.
+     * True only if nothing failed, conflicted or was cancelled.
      */
     public var success: Bool
     /**
@@ -4736,14 +4628,10 @@ public struct SyncResult: Equatable, Hashable {
     // declare one manually.
     public init(transactionId: String, mode: SyncMode, sourceRoot: String, destRoot: String, startedAt: String, finishedAt: String, results: [ActionResult], 
         /**
-         * Count of results per status name (`applied`/`unchanged`/
-         * `conflict`/`failed`/`cancelled`); every status is present,
-         * even at 0.
+         * Number of results per status; every status is present.
          */counts: [String: UInt64], checkpointPath: String?, journalPath: String?, historyPath: String?, 
         /**
-         * Derived in Rust: true only when nothing failed, no conflict is
-         * unresolved and the run was not cancelled — the gate for
-         * advancing the checkpoint.
+         * True only if nothing failed, conflicted or was cancelled.
          */success: Bool, 
         /**
          * True when the caller cancelled the run via a [`SyncCancelHandle`].
@@ -5317,10 +5205,7 @@ public func FfiConverterTypeDirection_lift(_ buf: RustBuffer) throws -> Directio
 
 
 /**
- * Error type for peer operations, preserving the distinctions native
- * UIs need (re-pair on `Authentication`, show the code again on
- * `Pairing`, ...). Separate from [`SyncError`] so the local-sync
- * contract above does not change.
+ * Peer sync error; the kinds let apps ask to pair again or re-enter the code.
  */
 public 
 enum PeerSyncError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
@@ -5557,9 +5442,7 @@ public func FfiConverterTypeSide_lift(_ buf: RustBuffer) throws -> Side {
 
 
 /**
- * Error type crossing the FFI boundary. Mirrors [`crate::Error`] with the
- * message preserved; the original error kinds stay distinguishable so
- * native UIs can react differently to e.g. integrity failures.
+ * Engine error, as seen by the apps and the CLI.
  */
 public 
 enum SyncError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
@@ -5691,7 +5574,7 @@ public func FfiConverterTypeSyncError_lift(_ buf: RustBuffer) throws -> SyncErro
 
 
 /**
- * Synchronization modes from plan §4.
+ * Synchronization modes.
  */
 
 public enum SyncMode: Equatable, Hashable {
@@ -5845,13 +5728,8 @@ public func FfiConverterTypeUsbPhone_lift(_ buf: RustBuffer) throws -> UsbPhone 
 
 
 /**
- * Foreign-implemented progress callback. Called on the thread running
- * the sync, after planning, before each actionable file, after each
- * transfer chunk, after each file, and once at the end. Implementations
- * must be quick, must not throw/raise, and must not call back into the
- * engine; hop to the UI thread to update views. Calling `cancel()` on the run's
- * [`SyncCancelHandle`] from inside the callback is supported and is
- * the usual way to stop after a progress threshold.
+ * Progress callback, called on the sync thread.
+ * It must be quick, must not throw, and may only call `cancel()`.
  */
 public protocol SyncProgressListener: AnyObject, Sendable {
     
@@ -6877,9 +6755,7 @@ fileprivate struct FfiConverterDictionaryStringTypeDecision: FfiConverterRustBuf
     }
 }
 /**
- * Broadcast a discovery probe to `target` (`255.255.255.255` for the
- * LAN, or a specific host) and collect announcements for
- * `timeout_ms`. Blocks for the timeout.
+ * Look for peers for `timeout_ms`. `target` is a broadcast address or one host.
  */
 public func discoverPeers(timeoutMs: UInt64, port: UInt16, target: String)throws  -> [DiscoveredPeer]  {
     return try  FfiConverterSequenceTypeDiscoveredPeer.lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
@@ -6903,9 +6779,7 @@ public func generatePairingCode()throws  -> String  {
 })
 }
 /**
- * Load credentials previously saved for `host:port` under
- * `state_dir`, or `None` when this peer was never paired (or its
- * entry was removed). Mirrors Python `load_peer_credentials`.
+ * Load the credentials saved for `host:port`, or `None`.
  */
 public func loadPeerCredentials(stateDir: String, host: String, port: UInt16)throws  -> PeerCredentials?  {
     return try  FfiConverterOptionTypePeerCredentials.lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
@@ -6942,11 +6816,7 @@ public func renderPairingQr(text: String)throws  -> String  {
 })
 }
 /**
- * Persist credentials issued at pairing under `state_dir`
- * (`peers.json`, mode `0600` on Unix, keyed by `host:port`; an
- * existing entry for the same peer is replaced). Returns the file
- * path. Native apps should prefer the platform key store; this is
- * the headless/CLI store, mirroring Python `save_peer_credentials`.
+ * Save pairing credentials to `peers.json` in `state_dir`; returns its path.
  */
 public func savePeerCredentials(stateDir: String, host: String, port: UInt16, deviceId: String, token: String, serverName: String)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
@@ -6977,9 +6847,7 @@ public func startDiscoveryResponder(name: String, tcpPort: UInt16, host: String,
 })
 }
 /**
- * Start serving `root` to paired peers. `state_dir` holds the device
- * registry (device-local state, never library metadata). While
- * `pairing_code` is set, new devices may pair by presenting it.
+ * Serve `root` to paired peers. New devices can pair while `pairing_code` is set.
  */
 public func startPeerServer(root: String, stateDir: String, host: String, port: UInt16, name: String, pairingCode: String?, tls: PeerTlsFiles?)throws  -> PeerServerHandle  {
     return try  FfiConverterTypePeerServerHandle_lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
@@ -6996,9 +6864,7 @@ public func startPeerServer(root: String, stateDir: String, host: String, port: 
 })
 }
 /**
- * Sync `source_dir` with a paired peer. The server holds the
- * checkpoint/journal/history; files flow in whichever direction the
- * plan requires, resumable and hash-verified.
+ * Sync `source_dir` with a paired peer.
  */
 public func syncWithPeer(connection: PeerConnectionConfig, sourceDir: String, mode: SyncMode, deviceId: String, token: String, exclusions: [String])throws  -> PeerSyncReport  {
     return try  FfiConverterTypePeerSyncReport_lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
@@ -7096,11 +6962,8 @@ public func isUsbConnected() -> Bool  {
 })
 }
 /**
- * Pair with a device showing `code`; afterwards either side can sync.
- * `fingerprint` comes from its QR code; without one (typed by hand) the
- * certificate seen now is trusted.
- * `listen_port` is where this device's own server answers. Returns the
- * new device's id.
+ * Pair with a device showing `code`, and return its id. Either side can then sync.
+ * Without a `fingerprint` (code typed by hand) the certificate seen now is trusted.
  */
 public func pairDevice(connection: PeerConnectionConfig, code: String, listenPort: UInt16, stateDir: String, fingerprint: String?)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
@@ -7249,13 +7112,13 @@ private let initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
-    if (uniffi_sync_engine_checksum_func_discover_peers() != 8596) {
+    if (uniffi_sync_engine_checksum_func_discover_peers() != 36644) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_generate_pairing_code() != 43205) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_func_load_peer_credentials() != 65173) {
+    if (uniffi_sync_engine_checksum_func_load_peer_credentials() != 43786) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_pair_with_peer() != 14133) {
@@ -7264,16 +7127,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sync_engine_checksum_func_render_pairing_qr() != 5920) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_func_save_peer_credentials() != 17057) {
+    if (uniffi_sync_engine_checksum_func_save_peer_credentials() != 57882) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_start_discovery_responder() != 53111) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_func_start_peer_server() != 21957) {
+    if (uniffi_sync_engine_checksum_func_start_peer_server() != 34477) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_func_sync_with_peer() != 38415) {
+    if (uniffi_sync_engine_checksum_func_sync_with_peer() != 50042) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_add_sync_drive() != 23141) {
@@ -7297,7 +7160,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sync_engine_checksum_func_is_usb_connected() != 47316) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_func_pair_device() != 20126) {
+    if (uniffi_sync_engine_checksum_func_pair_device() != 3637) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_pairing_fingerprint() != 11854) {
@@ -7363,7 +7226,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sync_engine_checksum_method_syncengine_create_relationship() != 2805) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_method_syncengine_default_state_dir() != 27268) {
+    if (uniffi_sync_engine_checksum_method_syncengine_default_state_dir() != 45207) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_method_syncengine_delete_relationship() != 10146) {
@@ -7381,7 +7244,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sync_engine_checksum_method_syncengine_find_name_collisions() != 59909) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_method_syncengine_get_relationship() != 62994) {
+    if (uniffi_sync_engine_checksum_method_syncengine_get_relationship() != 8366) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_method_syncengine_hash_file() != 10533) {
@@ -7408,10 +7271,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sync_engine_checksum_method_syncengine_parse_sync_mode() != 47248) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_method_syncengine_pause_queue_job() != 18530) {
+    if (uniffi_sync_engine_checksum_method_syncengine_pause_queue_job() != 42916) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_method_syncengine_plan_directories() != 38967) {
+    if (uniffi_sync_engine_checksum_method_syncengine_plan_directories() != 3369) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_method_syncengine_prune_preserved() != 44852) {
@@ -7420,7 +7283,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sync_engine_checksum_method_syncengine_recognize_library() != 47292) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_method_syncengine_recover_destination() != 58366) {
+    if (uniffi_sync_engine_checksum_method_syncengine_recover_destination() != 23659) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_method_syncengine_register_device() != 23835) {
@@ -7429,7 +7292,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sync_engine_checksum_method_syncengine_rename_device() != 14505) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_method_syncengine_resolve_conflict() != 25650) {
+    if (uniffi_sync_engine_checksum_method_syncengine_resolve_conflict() != 13907) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_method_syncengine_resume_queue_job() != 9237) {
@@ -7453,13 +7316,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sync_engine_checksum_method_syncengine_storage_info() != 37601) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_method_syncengine_sync_directories() != 46772) {
+    if (uniffi_sync_engine_checksum_method_syncengine_sync_directories() != 58101) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_method_syncengine_sync_directories_with_progress() != 55949) {
+    if (uniffi_sync_engine_checksum_method_syncengine_sync_directories_with_progress() != 22006) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_method_syncengine_sync_history() != 6881) {
+    if (uniffi_sync_engine_checksum_method_syncengine_sync_history() != 11020) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_method_syncengine_sync_selection() != 3981) {

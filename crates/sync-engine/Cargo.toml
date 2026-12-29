@@ -22,11 +22,7 @@ name = "uniffi-bindgen"
 path = "src/bin/uniffi-bindgen.rs"
 required-features = ["bindgen"]
 
-# Dependency surface is deliberately small: hashing, JSON, and UniFFI for
-# the Swift/Kotlin bindings (see src/ffi.rs and ../README.md). The uniffi
-# version is pinned by minor version because generated bindings and the
-# runtime compiled into the library must come from the same release;
-# regenerate bindings/ whenever it changes.
+# Regenerate the bindings whenever the uniffi version changes.
 [dependencies]
 blake3 = "1"
 mdns-sd = "0.13"

@@ -1,76 +1,9 @@
 #!/usr/bin/env python3
-"""Repeatable performance benchmark for the SyncFlow Rust engine.
+"""Benchmark the sync engine on generated files.
 
-The Rust engine (``crates/sync-engine``) is the single source of truth
-for sync semantics (docs/adr/0003-rust-source-of-truth.md); this script
-measures it through the same UniFFI Python bindings the CLI uses
-(``syncflow_engine._native.load_engine``). There is no second engine to
-compare against any more — the historical Python-vs-Rust numbers in
-``docs/performance.md`` predate the migration.
-
-Generates a synthetic library (many small files plus a few large ones)
-with deterministic, incompressible pseudo-random content, then measures:
-
-- ``scan``             -- index the source into a manifest (walks + hashes
-                          every file; there is no mtime shortcut today)
-- ``plan``             -- ``plan_directories`` against an empty destination
-                          (includes scanning both sides)
-- ``hash``             -- hash one large file repeatedly (throughput ceiling)
-- ``initial-sync``     -- first sync into a fresh destination
-- ``no-change-resync`` -- sync again with nothing changed (re-scans and
-                          re-hashes both sides; transfers nothing)
-
-Phases the old two-engine benchmark had but the bindings do not expose
-(pure ``build_plan`` on pre-scanned manifests, transfer chunk-size
-comparison) are gone: chunk size is an engine-internal default (1 MiB),
-not a bindings parameter. Re-adding them means growing the UniFFI
-surface or reviving a native bench driver — see docs/performance.md.
-
-By default the script first builds + stages a **release** cdylib via
-``scripts/build-python-cli.py`` — never benchmark a debug build.
-``--no-build`` skips that and uses whatever library the loader finds
-(staged or dev-checkout), with a warning: if that is a debug build the
-numbers are meaningless.
-
-Usage (from the repository root)::
-
-    python3 scripts/benchmark.py                    # dev profile
-    python3 scripts/benchmark.py --profile smoke    # tiny, ~seconds
-    python3 scripts/benchmark.py --profile full     # 50k files + multi-GB
-    python3 scripts/benchmark.py --workdir /mnt/ssd/bench --keep
-
-Profiles (override any dimension with the matching flag):
-
-===========  ============  ==============
-profile      small files   large files
-===========  ============  ==============
-smoke        200           1 x 16 MiB
-dev          10,000        4 x 256 MiB     (default)
-full         50,000        8 x 1 GiB
-===========  ============  ==============
-
-Small-file sizes are drawn deterministically from the seed: 70% in
-1-16 KiB, 25% in 16-128 KiB, 5% in 128 KiB-1 MiB (mean ~53 KiB), spread
-100 per directory. Content is SHAKE-256 output keyed by seed and file
-index: deterministic across runs and machines, unique per file, and
-incompressible, so filesystem compression or deduplication cannot flatter
-the numbers. Files are real, fully written and fsynced -- never sparse
-(sparse files would mostly measure hashing/copying zeros). Generated data
-lives in a temporary directory (or ``--workdir``) and is deleted at the
-end unless ``--keep`` is given; it is never committed.
-
-Safety: the script refuses to run with a work directory inside the
-repository tree (even with ``--force`` -- generated data must never land
-in the repo), refuses a non-empty work directory unless ``--force`` is
-given (and then only removes its own known subdirectories, refusing if
-anything else is present), and refuses when free space looks insufficient
-for the profile unless ``--force`` is given.
-
-Results are printed as a table; ``--output-json PATH`` also writes the
-full machine-readable report (profile, environment, per-phase seconds
-and counts). See ``docs/performance.md`` for recorded results,
-methodology, caveats and interpretation. Python 3.11+ standard library
-only.
+Run ``python3 scripts/benchmark.py --help`` for profiles and options. Use
+``--workdir``
+to measure a specific disk; the default temporary folder may be in memory.
 """
 
 from __future__ import annotations
@@ -101,10 +34,8 @@ PROFILES = {
     "full": {"small_files": 50_000, "large_files": 8, "large_size_mib": 1024},
 }
 
-# Subdirectories this script owns inside the work directory. Cleanup and
-# --force reuse only ever delete these names (plus the marker file).
-# The *-python/*-rust names are leftovers of the pre-migration
-# two-engine benchmark, kept so an old work directory can be reused.
+# Only these names are ever deleted from the work directory. The *-python and *-rust
+# ones are from older versions.
 OWNED_NAMES = {
     "source", "chunk-source",
     "dest", "plan-dest",
@@ -119,9 +50,7 @@ class BenchmarkError(RuntimeError):
     """Fatal benchmark problem (safety refusal or verification failure)."""
 
 
-# --------------------------------------------------------------------------
-# Dataset generation
-# --------------------------------------------------------------------------
+# --- Dataset generation ---
 
 def _content_block(key: str, length: int) -> bytes:
     """Deterministic incompressible bytes for ``key`` (SHAKE-256 output)."""
@@ -186,9 +115,7 @@ def count_tree(root: Path) -> tuple[int, int]:
     return files, total
 
 
-# --------------------------------------------------------------------------
-# Safety / work directory handling
-# --------------------------------------------------------------------------
+# --- Safety / work directory handling ---
 
 def _is_within(path: Path, parent: Path) -> bool:
     return path == parent or parent in path.parents
@@ -263,9 +190,7 @@ def check_free_space(workdir: Path, needed_bytes: int, force: bool) -> int:
     return free
 
 
-# --------------------------------------------------------------------------
-# Engine loading (Rust via UniFFI bindings, release build)
-# --------------------------------------------------------------------------
+# --- Engine loading (Rust via UniFFI bindings, release build) ---
 
 def build_and_load_engine(no_build: bool):
     """Return (bindings module, SyncEngine, build_seconds or None)."""
@@ -297,9 +222,7 @@ def build_and_load_engine(no_build: bool):
     return module, engine, build_seconds
 
 
-# --------------------------------------------------------------------------
-# Phase runners (each returns a result dict; verification included)
-# --------------------------------------------------------------------------
+# --- Phase runners (each returns a result dict; verification included) ---
 
 def _check(condition: bool, message: str) -> None:
     if not condition:
@@ -351,9 +274,7 @@ def phase_sync(engine, source: Path, dest: Path,
     return seconds, counts
 
 
-# --------------------------------------------------------------------------
-# Reporting
-# --------------------------------------------------------------------------
+# --- Reporting ---
 
 def _rate(numerator: float, seconds: float) -> float:
     return numerator / seconds if seconds > 0 else float("inf")
@@ -384,9 +305,7 @@ def git_commit() -> str | None:
         return None
 
 
-# --------------------------------------------------------------------------
-# Orchestration
-# --------------------------------------------------------------------------
+# --- Orchestration ---
 
 def run_benchmark(args: argparse.Namespace) -> dict:
     profile = dict(PROFILES[args.profile])
@@ -554,10 +473,8 @@ def run_benchmark(args: argparse.Namespace) -> dict:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Benchmark the SyncFlow Rust engine (via its UniFFI "
-                    "Python bindings) on a deterministic synthetic "
-                    "library. See the module docstring and "
-                    "docs/performance.md.")
+        description="Benchmark the SyncFlow Rust engine on "
+                    "generated files.")
     parser.add_argument("--profile", choices=sorted(PROFILES), default="dev",
                         help="dataset profile (default: dev)")
     parser.add_argument("--small-files", type=int,

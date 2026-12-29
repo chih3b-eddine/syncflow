@@ -1,11 +1,4 @@
-"""Retention pruning, conflict resolution, search, storage, encryption.
-
-All through the CLI. Preserved copies live in run directories named
-``<UTC timestamp>-<id>`` under ``.syncflow/versions`` (and ``trash``);
-pruning orders/ages them by that embedded timestamp, so tests rename
-run dirs to simulate the passage of time between runs that would
-otherwise land in the same second.
-"""
+"""Pruning, conflicts, search, storage and encryption status, through the CLI."""
 
 import os
 import re
@@ -22,11 +15,7 @@ ensure_native()
 
 def rename_run_dirs(preserved_root: Path, filename: str,
                     contents_oldest_first: list[bytes]) -> None:
-    """Give preserved copies chronological run-dir names by content.
-
-    Timestamps are a few days before now (oldest first), so age-based
-    pruning with a 30-day policy leaves them alone.
-    """
+    """Rename run folders so that they sort by age, all newer than 30 days."""
     by_content = {}
     for path in preserved_root.rglob(filename):
         by_content[path.read_bytes()] = path.parent
@@ -210,7 +199,6 @@ class SearchStorageEncryptionTests(CliTestCase):
         out = self.assert_cli_ok("encryption-status")
         self.assertIn("at_rest: not implemented", out)
         self.assertIn("provider: none (plaintext)", out)
-        self.assertIn("docs/adr/0001-encryption-at-rest.md", out)
         self.assertIn("in_transit: optional TLS", out)
 
 

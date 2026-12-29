@@ -1,5 +1,4 @@
-//! Search/filter over a manifest (plan §3.2). Port of
-//! `syncflow_engine/search.py`.
+//! Search and filter files in a manifest.
 
 use std::path::Path;
 

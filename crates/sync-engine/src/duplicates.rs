@@ -1,14 +1,4 @@
-//! Duplicate and name-collision detection (plan §10).
-//!
-//! SyncFlow distinguishes these cases because they need different user
-//! actions:
-//!
-//! - **Exact duplicate** — content hashes match; safe to review for cleanup.
-//! - **Name collision** — same filename, different content; *not*
-//!   duplicates, and deleting one would lose data.
-//!
-//! Mirrors `duplicates.py` in the Python reference engine. Detection is a
-//! pure function of a manifest; nothing here deletes anything.
+//! Finds exact duplicates (same content) and name collisions (same name, different content).
 
 use std::collections::{BTreeMap, BTreeSet};
 

@@ -1,12 +1,4 @@
-"""Update checker: semver, release parsing, checksums, staging, CLI.
-
-No network: GitHub payloads are fixtures and downloads go through a
-fake opener. The Python CLI asset is a per-platform tarball
-(``syncflow-v<ver>-python-<platform>.tar.gz``, bundling the Rust
-engine's native library); ``syncflow update`` stages the asset
-matching the running platform, verified against SHA256SUMS, and never
-replaces the running copy. See syncflow_engine/update.py.
-"""
+"""Update checker, without network access."""
 
 import hashlib
 import io

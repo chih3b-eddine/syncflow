@@ -40,10 +40,7 @@ sealed interface Sheet {
     data class Folder(val start: String, val drive: String? = null) : Sheet
     data class Approve(val outcome: Outcome) : Sheet
     data class Deleted(val files: List<TrashedFile>) : Sheet
-    /**
-     * A file of the sync folder. From the Duplicates screen it is also marked
-     * to be [removing] or kept, which [toggle] changes, if it may.
-     */
+    /** A file being previewed; from Duplicates it can also be marked for [removing]. */
     data class Preview(
         val file: OverviewFile,
         val removing: Boolean = false,
