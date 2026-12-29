@@ -1,6 +1,22 @@
 import SwiftUI
 import SyncFlowEngine
 
+/// Moves a sheet as one piece. With SwiftUI's own `.move`, a picture that loads
+/// during the slide jumps ahead to where the sheet will end.
+struct SlideDown: GeometryEffect {
+    /// 0 in place, 1 below the window.
+    var by: CGFloat
+
+    var animatableData: CGFloat {
+        get { by }
+        set { by = newValue }
+    }
+
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        ProjectionTransform(CGAffineTransform(translationX: 0, y: by * size.height))
+    }
+}
+
 /// Panels that slide up over a dimmed window.
 struct SheetHost: View {
     @EnvironmentObject private var model: AppModel
@@ -26,7 +42,7 @@ struct SheetHost: View {
                 .frame(maxWidth: isPreview(sheet) ? 640 : 480)
                 .glass(34, fill: palette.sheet)
                 .padding(16)
-                .transition(.move(edge: .bottom))
+                .transition(.modifier(active: SlideDown(by: 1), identity: SlideDown(by: 0)))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)

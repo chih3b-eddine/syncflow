@@ -103,27 +103,20 @@ private struct ImagePreview: View {
                         .resizable()
                         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                         .accessibilityLabel(url.lastPathComponent)
-                        .transition(.opacity)
                 } else {
                     InfinitySpinner(width: 56)
                 }
             }
             .aspectRatio(ratio, contentMode: .fit)
             .frame(maxWidth: .infinity, maxHeight: 380)
-            .task { await load() }
+            .task {
+                let source = url
+                picture = await Task.detached { thumbnail(source) }.value
+                failed = picture == nil
+            }
         } else {
             NoPreview(url: url)
         }
-    }
-
-    private func load() async {
-        let source = url
-        let decoding = Task.detached { thumbnail(source) }
-        // Shown while the sheet still slides up, it would appear ahead of the sheet.
-        try? await Task.sleep(nanoseconds: 550_000_000)
-        let decoded = await decoding.value
-        failed = decoded == nil
-        withAnimation(.easeOut(duration: 0.2)) { picture = decoded }
     }
 }
 
