@@ -1,6 +1,8 @@
 package com.syncflow.app
 
+import com.syncflow.engine.ConflictCopy
 import com.syncflow.engine.OverviewFile
+import com.syncflow.engine.Side
 
 // What the Files, Duplicates and Dashboard screens show, derived from the overview.
 
@@ -97,6 +99,22 @@ fun extensions(files: List<OverviewFile>): List<String> =
         .entries
         .sortedWith(compareBy({ -it.value }, { it.key }))
         .map { it.key }
+
+// Conflicts
+
+/** Which version kept its name, and what the other one is called now. */
+fun conflictMessage(conflicts: List<ConflictCopy>, here: String, there: String): String {
+    val first = conflicts.first()
+    val name = first.path.substringAfterLast('/')
+    if (conflicts.size > 1) {
+        return "${conflicts.size} files changed on both sides, such as $name. Both versions were " +
+            "kept: the older one has \"syncflow-conflict\" in its name."
+    }
+    val mine = first.keptFrom == Side.THIS_DEVICE
+    val (kept, renamed) = if (mine) here to there else there to here
+    return "$name changed on both sides. It is now the version from $kept; the one from " +
+        "$renamed is ${first.copy.substringAfterLast('/')}."
+}
 
 // Duplicates
 

@@ -57,7 +57,7 @@ sealed interface Sheet {
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val preferences = Preferences(app)
     private val stateDir = app.filesDir.path
-    private val server = PhoneServer(app)
+    private val server = PhoneServer.of(app)
     private val cable = Cable(app)
     private var watching: Job? = null
 
@@ -94,6 +94,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var reachable by mutableStateOf(preferences.reachable)
         private set
+    var stayReachable by mutableStateOf(preferences.stayReachable)
+        private set
     var wifiOnly by mutableStateOf(preferences.wifiOnly)
         private set
     var dailyDriveSync by mutableStateOf(preferences.dailyDriveSync)
@@ -115,13 +117,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { SyncRunner.outcome.collect { it?.let(::finished) } }
         // Keeps cards and tags current, including syncs started elsewhere.
         viewModelScope.launch {
-            var ticks = 0
             while (isActive) {
-                delay(15_000)
-                ticks += 1
-                // Asking every device whether it answers is the costly part,
-                // so it is done once a minute.
-                if (visible) refresh(probe = ticks % 4 == 0)
+                delay(60_000)
+                if (visible) refresh()
             }
         }
     }
@@ -132,7 +130,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         visible = true
         if (!Environment.isExternalStorageManager()) return
         File(folder).mkdirs()
-        restartServer()
+        ReachableService.release()
+        // Restarting would cut off a device that is syncing right now.
+        if (!server.running) restartServer()
         refresh()
         watchCable()
         val day = 24 * 60 * 60 * 1000L
@@ -144,13 +144,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun onHidden() {
         visible = false
         watching?.cancel()
-        server.stop()
+        val stays = server.running && (stayReachable || server.syncing) &&
+            ReachableService.start(getApplication())
+        if (!stays) server.stop()
         // A song must not keep playing unseen.
         if (sheet is Sheet.Preview || sheet is Sheet.DeletedPreview) close()
     }
 
     override fun onCleared() {
-        server.stop()
+        if (!ReachableService.running) server.stop()
         cable.stop()
     }
 
@@ -184,14 +186,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun refresh(probe: Boolean = true) {
+    fun refresh() {
         viewModelScope.launch {
             val seen = runCatching {
                 withContext(Dispatchers.IO) { folderOverview(folder, stateDir) }
             }.onFailure { message = it.message.orEmpty() }.getOrNull() ?: return@launch
             overview = seen
             scannedAt = System.currentTimeMillis()
-            if (probe) checkConnections(seen.devices)
+            checkConnections(seen.devices)
         }
     }
 
@@ -261,7 +263,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             report.failed.isNotEmpty() ->
                 "${count(report.failed.size, "file")} could not be synced: ${report.failed.first().error}"
             report.conflicts.isNotEmpty() ->
-                "${count(report.conflicts.size, "file")} changed on both sides; both versions were kept."
+                conflictMessage(report.conflictCopies, "this phone", outcome.name)
             report.cancelled -> "Sync stopped."
             else -> ""
         }
@@ -420,7 +422,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         renaming?.cancel()
         renaming = viewModelScope.launch {
             delay(1_500)
-            if (running == null) restartServer()
+            if (running == null && !server.syncing) restartServer()
         }
     }
 
@@ -428,6 +430,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         reachable = value
         preferences.reachable = value
         restartServer()
+    }
+
+    fun updateStayReachable(value: Boolean) {
+        stayReachable = value
+        preferences.stayReachable = value
     }
 
     fun updateWifiOnly(value: Boolean) {

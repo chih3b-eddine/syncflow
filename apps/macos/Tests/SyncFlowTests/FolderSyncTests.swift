@@ -64,6 +64,25 @@ final class FolderSyncTests: XCTestCase {
         XCTAssertEqual(duplicateFolders(groups), ["copies"])
     }
 
+    func testConflictsSayWhichVersionIsWhich() {
+        let copy = ConflictCopy(path: "docs/a.txt", keptFrom: .thisDevice,
+                                copy: "docs/a.syncflow-conflict-1.txt")
+        XCTAssertEqual(conflictMessage([copy], here: "this Mac", there: "Phone"),
+                       "a.txt changed on both sides. It is now the version from this Mac; "
+                           + "the one from Phone is a.syncflow-conflict-1.txt.")
+        XCTAssertTrue(conflictMessage([copy, copy], here: "a", there: "b").hasPrefix("2 files"))
+    }
+
+    func testTheWatcherReportsUserFilesOnly() throws {
+        let folder = try makeTempDir()
+        let seen = expectation(description: "change seen")
+        seen.assertForOverFulfill = false
+        let watcher = FolderWatcher(path: folder.path) { seen.fulfill() }
+        XCTAssertNotNil(watcher)
+        try "x".write(to: folder.appendingPathComponent("a.txt"), atomically: true, encoding: .utf8)
+        wait(for: [seen], timeout: 15)
+    }
+
     func testSyncWithDriveThroughTheEngine() throws {
         let folder = try makeTempDir()
         let drive = try makeTempDir()

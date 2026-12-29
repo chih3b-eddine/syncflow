@@ -10,6 +10,8 @@
     <!-- Long backups run as a foreground service with a notification. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Optional: stay reachable for paired devices while hidden. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- A computer on the cable talks to SyncFlow as a USB accessory. -->
     <uses-feature android:name="android.hardware.usb.accessory" android:required="false" />
@@ -34,5 +36,7 @@
             android:screenOrientation="portrait" tools:replace="android:screenOrientation" />
         <service android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync" tools:node="merge" />
+        <service android:name=".ReachableService" android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
     </application>
 </manifest>

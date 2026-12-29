@@ -26,6 +26,11 @@ class Preferences(context: Context) {
         get() = prefs.getBoolean("reachable", true)
         set(value) = prefs.edit().putBoolean("reachable", value).apply()
 
+    /** Keep answering while the app is hidden, behind a notification. */
+    var stayReachable: Boolean
+        get() = prefs.getBoolean("stayReachable", false)
+        set(value) = prefs.edit().putBoolean("stayReachable", value).apply()
+
     var wifiOnly: Boolean
         get() = prefs.getBoolean("wifiOnly", true)
         set(value) = prefs.edit().putBoolean("wifiOnly", value).apply()
