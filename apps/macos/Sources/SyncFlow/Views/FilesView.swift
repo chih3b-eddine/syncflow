@@ -7,8 +7,8 @@ struct FilesView: View {
 
     var body: some View {
         let view = model.fileView
-        let listed = entries(model.overview?.files ?? [], view)
-        let filters = (view.fileExtension.isEmpty ? 0 : 1) + (view.device == nil ? 0 : 1)
+        let listing = model.overview?.files.list(view: view)
+        let filters = (view.extension.isEmpty ? 0 : 1) + (view.device == nil ? 0 : 1)
 
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
@@ -19,13 +19,13 @@ struct FilesView: View {
                     ToolChip(title: filters == 0 ? "Filter" : "Filtered (\(filters))",
                              selected: filters > 0,
                              symbol: "line.3.horizontal.decrease") { model.sheet = .filter }
-                    ToolChip(title: "Sort: \(view.sort.rawValue)",
+                    ToolChip(title: "Sort: \(view.sort.label)",
                              symbol: "arrow.up.arrow.down") { model.sheet = .sort }
                 }
-                if model.overview != nil && listed.isEmpty {
-                    Note(view.filtering ? "Nothing matches." : "This folder is empty.")
+                if let listing, listing.entries.isEmpty {
+                    Note(listing.filtered ? "Nothing matches." : "This folder is empty.")
                 }
-                ForEach(listed) { entry in
+                ForEach(listing?.entries ?? []) { entry in
                     row(entry)
                 }
             }
@@ -43,8 +43,8 @@ struct FilesView: View {
         ItemRow(action: {
             if entry.isFolder {
                 open(entry.path)
-            } else if let file = entry.files.first {
-                model.sheet = .preview(file, duplicate: nil)
+            } else {
+                model.sheet = .preview(path: entry.path, duplicate: nil)
             }
         }, folder: entry.isFolder) {
             if entry.isFolder {
@@ -55,7 +55,7 @@ struct FilesView: View {
                     .background(Brand.button, in: RoundedRectangle(cornerRadius: 16,
                                                                    style: .continuous))
             } else {
-                IconTile(symbol: symbol(entry.name))
+                IconTile(symbol: symbol(entry.kind))
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.name).lineLimit(1)
@@ -66,8 +66,8 @@ struct FilesView: View {
         }
     }
 
-    private func symbol(_ name: String) -> String {
-        switch Category.of(name) {
+    private func symbol(_ kind: FileKind) -> String {
+        switch kind {
         case .photos: return "photo"
         case .music: return "music.note"
         case .videos: return "film"
@@ -76,8 +76,8 @@ struct FilesView: View {
     }
 
     private func detail(_ entry: Entry) -> String {
-        let rest = "\(formatBytes(entry.size)) · \(day(entry.modified))"
-        return entry.isFolder ? "\(count(entry.files.count, "file")) · \(rest)" : rest
+        let rest = "\(formatBytes(entry.size)) · \(day(entry.mtime))"
+        return entry.isFolder ? "\(count(Int(entry.files), "file")) · \(rest)" : rest
     }
 
     @ViewBuilder
@@ -85,7 +85,7 @@ struct FilesView: View {
         let devices = model.overview?.devices ?? []
         if !devices.isEmpty {
             HStack(spacing: 6) {
-                if entry.files.allSatisfy({ $0.syncedTo.isEmpty }) {
+                if entry.synced.isEmpty {
                     Chip("Only here")
                 } else {
                     ForEach(devices) { device in
@@ -97,10 +97,10 @@ struct FilesView: View {
     }
 
     private func chip(_ device: DeviceSummary, _ entry: Entry) -> Chip {
-        let have = entry.files.filter { $0.syncedTo.contains(device.id) }.count
-        if have == entry.files.count { return Chip("✓ \(device.name)", color: palette.ok) }
+        let have = entry.synced[device.id] ?? 0
+        if have == entry.files { return Chip("✓ \(device.name)", color: palette.ok) }
         if have > 0 {
-            return Chip("\(have) of \(entry.files.count) on \(device.name)", color: palette.warn)
+            return Chip("\(have) of \(entry.files) on \(device.name)", color: palette.warn)
         }
         return Chip("Not on \(device.name)", color: palette.warn)
     }

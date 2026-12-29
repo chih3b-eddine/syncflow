@@ -32,35 +32,3 @@ func day(_ seconds: Double) -> String {
     formatter.dateFormat = "d MMM yyyy"
     return formatter.string(from: Date(timeIntervalSince1970: seconds))
 }
-
-enum Category: String, CaseIterable {
-    case videos = "Videos"
-    case photos = "Photos"
-    case music = "Music"
-    case documents = "Documents"
-    case other = "Other"
-
-    /// Colour in the Dashboard's bars, as 0xRRGGBB.
-    var hex: UInt32 {
-        switch self {
-        case .videos: return 0xF0307A
-        case .photos: return 0x9B50B5
-        case .music: return 0xFFC266
-        case .documents: return 0x4FA8E0
-        case .other: return 0x8B90A0
-        }
-    }
-
-    private static let extensions: [Category: Set<String>] = [
-        .videos: ["mp4", "mov", "mkv", "avi", "webm", "m4v", "3gp"],
-        .photos: ["jpg", "jpeg", "png", "heic", "heif", "gif", "webp", "raw", "dng"],
-        .music: ["mp3", "m4a", "aac", "flac", "wav", "ogg", "opus"],
-        .documents: ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md",
-                     "csv", "pages", "key", "numbers"]
-    ]
-
-    static func of(_ path: String) -> Category {
-        let name = extensionOf(path)
-        return extensions.first { $0.value.contains(name) }?.key ?? .other
-    }
-}

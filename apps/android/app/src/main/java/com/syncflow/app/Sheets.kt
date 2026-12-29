@@ -21,6 +21,9 @@ import com.google.zxing.BarcodeFormat
 import com.journeyapps.barcodescanner.BarcodeEncoder
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
+import com.syncflow.engine.DeviceFilter
+import com.syncflow.engine.FileView
+import com.syncflow.engine.SortBy
 import com.syncflow.engine.Decision
 import com.syncflow.engine.DeviceKind
 import com.syncflow.engine.KeepVersion
@@ -45,7 +48,7 @@ private fun title(sheet: Sheet): String = when (sheet) {
     is Sheet.Deleted -> if (sheet.replaced) "Earlier versions" else "Recently deleted"
     Sheet.Conflicts -> "Choose a version"
     is Sheet.Failed -> "${count(sheet.files.size, "file")} not synced"
-    is Sheet.Preview -> sheet.file.path.substringAfterLast('/')
+    is Sheet.Preview -> sheet.path.substringAfterLast('/')
     is Sheet.DeletedPreview -> sheet.file.path.substringAfterLast('/')
     Sheet.Filter -> "Filter"
     Sheet.Sort -> "Sort by"
@@ -132,9 +135,9 @@ fun Sheets(model: AppViewModel) {
                     }
                 }
                 is Sheet.Preview -> {
-                    Preview(File(model.folder, sheet.file.path))
+                    Preview(File(model.folder, sheet.path))
                     if (sheet.toggle != null || sheet.removing) {
-                        Note(sheet.file.path)
+                        Note(sheet.path)
                         PillButton(
                             if (sheet.removing) "Keep this copy" else "Remove this copy",
                             Modifier.fillMaxWidth(),
@@ -216,14 +219,14 @@ private fun ConflictRow(model: AppViewModel, versions: TwoVersions) {
 @Composable
 private fun FilterSheet(model: AppViewModel) {
     val view = model.fileView
-    val files = model.overview?.files.orEmpty()
+    val files = model.overview?.files
     val devices = model.overview?.devices.orEmpty()
     fun choose(next: FileView) {
         model.fileView = next
     }
     Note("File type")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        remember(files) { extensions(files).take(30) }.forEach { extension ->
+        remember(files) { files?.extensions().orEmpty().take(30) }.forEach { extension ->
             val on = view.extension == extension
             ToolChip(".$extension", on) { choose(view.copy(extension = if (on) "" else extension)) }
         }
@@ -240,7 +243,7 @@ private fun FilterSheet(model: AppViewModel) {
             }
         }
     }
-    val matching = remember(files, view) { entries(files, view).size }
+    val matching = remember(files, view) { files?.list(view)?.entries?.size ?: 0 }
     PillButton("Show ${count(matching, "result")}", Modifier.fillMaxWidth()) { model.close() }
     PillButton("Clear filters", Modifier.fillMaxWidth(), primary = false) {
         choose(view.copy(query = "", extension = "", device = null))

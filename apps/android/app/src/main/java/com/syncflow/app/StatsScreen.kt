@@ -16,9 +16,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-
-/** A file on some device: what the cards count. */
-private data class Held(val path: String, val size: Long)
+import com.syncflow.engine.FileKind
+import com.syncflow.engine.Usage
 
 @Composable
 fun StatsScreen(model: AppViewModel) = ScreenColumn {
@@ -27,13 +26,13 @@ fun StatsScreen(model: AppViewModel) = ScreenColumn {
         Note("Nothing to show yet.")
         return@ScreenColumn
     }
-    DeviceStats(model.deviceName, "now", overview.files.map { Held(it.path, it.size.toLong()) }, 0)
+    DeviceStats(model.deviceName, "now", overview.usage, 0)
     overview.devices.forEachIndexed { index, device ->
         val never = device.syncedAt.isEmpty()
         DeviceStats(
             device.name,
             if (never) "never synced" else "last sync ${ago(device.syncedAt)}",
-            device.contents.map { Held(it.path, it.size.toLong()) },
+            device.usage,
             index + 1,
         )
     }
@@ -42,14 +41,9 @@ fun StatsScreen(model: AppViewModel) = ScreenColumn {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DeviceStats(name: String, whenSeen: String, files: List<Held>, index: Int) {
-    var chosen by remember { mutableStateOf<Category?>(null) }
-    val byType = remember(files) { files.groupBy { Category.of(it.path) } }
-    val total = files.sumOf { it.size }
-    val folders = remember(files) {
-        files.flatMap { file -> file.path.indices.filter { file.path[it] == '/' }.map { file.path.take(it) } }
-            .toSet().size
-    }
+private fun DeviceStats(name: String, whenSeen: String, usage: Usage, index: Int) {
+    var chosen by remember { mutableStateOf<FileKind?>(null) }
+    val total = usage.bytes.toLong()
 
     GlassCard(index, Modifier.animateContentSize()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -57,50 +51,49 @@ private fun DeviceStats(name: String, whenSeen: String, files: List<Held>, index
             Note(whenSeen)
         }
         Row(Modifier.fillMaxWidth()) {
-            Figure("%,d".format(files.size), "files", Modifier.weight(1f))
-            Figure("%,d".format(folders), "folders", Modifier.weight(1f))
+            Figure("%,d".format(usage.files.toLong()), "files", Modifier.weight(1f))
+            Figure("%,d".format(usage.folders.toLong()), "folders", Modifier.weight(1f))
             Figure(formatBytes(total), "total", Modifier.weight(1f))
         }
-        if (files.isEmpty()) return@GlassCard
+        if (usage.kinds.isEmpty()) return@GlassCard
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            Category.entries.forEach { category ->
-                val inside = byType[category] ?: return@forEach
-                val share = if (total == 0L) 0f else inside.sumOf { it.size }.toFloat() / total
-                val picked = chosen == category
+            usage.kinds.forEach { slice ->
+                val kind = slice.kind
+                val share = if (total == 0L) 0f else slice.bytes.toFloat() / total
+                val picked = chosen == kind
                 val height by animateDpAsState(if (picked) 30.dp else 16.dp, label = "segment")
                 Box(
                     Modifier
                         // Small groups keep enough width to be tapped.
                         .weight(maxOf(share, 0.05f))
                         .height(44.dp)
-                        .semantics { contentDescription = "${category.label} on $name" }
-                        .bounce(corner = 8.dp) { chosen = if (picked) null else category },
+                        .semantics { contentDescription = "${kind.label} on $name" }
+                        .bounce(corner = 8.dp) { chosen = if (picked) null else kind },
                     Alignment.Center,
                 ) {
                     val shape = RoundedCornerShape(6.dp)
                     val outline = if (picked) Modifier.border(2.dp, LocalPalette.current.text, shape) else Modifier
                     Box(
                         Modifier.fillMaxWidth().height(height).clip(shape)
-                            .background(Color(category.color)).then(outline),
+                            .background(Color(kind.color)).then(outline),
                     )
                 }
             }
         }
-        chosen?.let { category ->
-            val inside = byType[category] ?: return@let
-            val size = inside.sumOf { it.size }
+        usage.kinds.firstOrNull { it.kind == chosen }?.let { slice ->
+            val size = slice.bytes.toLong()
             ItemRow {
-                Dot(category)
-                Label(category.label, Modifier.weight(1f), weight = FontWeight.SemiBold)
+                Dot(slice.kind)
+                Label(slice.kind.label, Modifier.weight(1f), weight = FontWeight.SemiBold)
                 val percent = if (total == 0L) 0 else size * 100 / total
-                Note("${count(inside.size, "file")} · ${formatBytes(size)} · $percent%")
+                Note("${count(slice.files.toInt(), "file")} · ${formatBytes(size)} · $percent%")
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Category.entries.filter { it in byType }.forEach { category ->
+            usage.kinds.forEach { (kind) ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Dot(category)
-                    Note(category.label)
+                    Dot(kind)
+                    Note(kind.label)
                 }
             }
         }
@@ -108,8 +101,8 @@ private fun DeviceStats(name: String, whenSeen: String, files: List<Held>, index
 }
 
 @Composable
-private fun Dot(category: Category) {
-    Box(Modifier.size(9.dp).clip(RoundedCornerShape(3.dp)).background(Color(category.color)))
+private fun Dot(kind: FileKind) {
+    Box(Modifier.size(9.dp).clip(RoundedCornerShape(3.dp)).background(Color(kind.color)))
 }
 
 @Composable

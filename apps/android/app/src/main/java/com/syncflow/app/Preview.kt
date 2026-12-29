@@ -25,6 +25,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.syncflow.engine.FileKind
+import com.syncflow.engine.kindOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -37,10 +39,11 @@ fun Preview(file: File) {
         Note("This file is no longer there.")
         return
     }
+    val kind = remember(file) { kindOf(file.name) }
     when {
-        extensionOf(file.name) == "pdf" -> PdfPreview(file)
-        Category.of(file.name) == Category.MUSIC -> SongPreview(file)
-        Category.of(file.name) == Category.PHOTOS -> ImagePreview(file)
+        file.extension.lowercase() == "pdf" -> PdfPreview(file)
+        kind == FileKind.MUSIC -> SongPreview(file)
+        kind == FileKind.PHOTOS -> ImagePreview(file)
         else -> NoPreview(file)
     }
     Note("${formatBytes(file.length())} · modified ${day(file.lastModified() / 1000.0)}")
@@ -64,7 +67,7 @@ private fun NoPreview(file: File) {
             verticalArrangement = Arrangement.Center,
         ) {
             Symbol(Glyphs.file, size = 64.dp, color = Color.White)
-            val extension = extensionOf(file.name).uppercase().ifEmpty { "FILE" }
+            val extension = file.extension.uppercase().ifEmpty { "FILE" }
             Label(extension, size = 20.sp, weight = FontWeight.Bold, color = Color.White, lines = 1)
         }
         Note("No preview for this file.")

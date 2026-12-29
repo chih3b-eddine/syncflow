@@ -65,7 +65,4 @@ class Preferences(context: Context) {
     var ignored: String
         get() = prefs.getString("exclusions", "") ?: ""
         set(value) = prefs.edit().putString("exclusions", value).apply()
-
-    fun exclusions(): List<String> =
-        ignored.split(',', '\n').map(String::trim).filter(String::isNotEmpty)
 }

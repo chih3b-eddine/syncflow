@@ -4,7 +4,7 @@ import XCTest
 
 @testable import SyncFlow
 
-/// The screens' logic, plus one real sync through the engine bindings (macOS
+/// What the app says, plus one real sync through the engine bindings (macOS
 /// CI builds the engine XCFramework before `swift test`).
 final class FolderSyncTests: XCTestCase {
 
@@ -14,54 +14,6 @@ final class FolderSyncTests: XCTestCase {
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: url) }
         return url
-    }
-
-    private func file(_ path: String, _ hash: String, size: UInt64 = 1, mtime: Double = 0,
-                      syncedTo: [String] = []) -> OverviewFile {
-        OverviewFile(path: path, size: size, mtime: mtime, hash: hash, syncedTo: syncedTo)
-    }
-
-    func testListingGroupsFoldersFirst() {
-        let files = [file("b.txt", "1"), file("docs/a.txt", "2"), file("docs/sub/c.txt", "3")]
-        let top = entries(files, FileView())
-        XCTAssertEqual(top.map(\.name), ["docs", "b.txt"])
-        XCTAssertEqual(top.first?.files.count, 2)
-        XCTAssertEqual(entries(files, FileView(directory: "docs")).map(\.name), ["sub", "a.txt"])
-        XCTAssertEqual(entries(files, FileView(query: "C.T")).map(\.path), ["docs/sub/c.txt"])
-    }
-
-    func testListingFiltersAndSorts() {
-        let files = [file("a.txt", "1", mtime: 1), file("b.mp3", "2", mtime: 2),
-                     file("c.txt", "3", mtime: 3, syncedTo: ["ssd"])]
-        XCTAssertEqual(entries(files, FileView(fileExtension: "txt")).map(\.name),
-                       ["a.txt", "c.txt"])
-        XCTAssertEqual(entries(files, FileView(device: .on("ssd"))).map(\.name), ["c.txt"])
-        XCTAssertEqual(entries(files, FileView(device: .notOn("ssd"))).map(\.name),
-                       ["a.txt", "b.mp3"])
-        XCTAssertEqual(entries(files, FileView(sort: .type)).map(\.name),
-                       ["b.mp3", "a.txt", "c.txt"])
-        XCTAssertEqual(entries(files, FileView(sort: .date)).map(\.name),
-                       ["c.txt", "b.mp3", "a.txt"])
-        XCTAssertEqual(extensions(files), ["txt", "mp3"])
-    }
-
-    func testDuplicatesSuggestTheShortestPath() {
-        let files = [file("copies/a.txt", "same", size: 5), file("a.txt", "same", size: 5),
-                     file("b.txt", "other")]
-        let groups = duplicateGroups(files)
-        XCTAssertEqual(groups.count, 1)
-        XCTAssertEqual(groups.first?.map(\.path), ["a.txt", "copies/a.txt"])
-    }
-
-    func testKeepRulesAlwaysKeepOneCopy() {
-        let groups = duplicateGroups([file("a.txt", "same", mtime: 1),
-                                      file("copies/a.txt", "same", mtime: 2)])
-        XCTAssertEqual(removals(groups, .shortest), ["copies/a.txt"])
-        XCTAssertEqual(removals(groups, .newest), ["a.txt"])
-        XCTAssertEqual(removals(groups, .oldest), ["copies/a.txt"])
-        XCTAssertEqual(removals(groups, .outside("copies")), ["copies/a.txt"])
-        XCTAssertEqual(removals(groups, .everything), [])
-        XCTAssertEqual(duplicateFolders(groups), ["copies"])
     }
 
     func testConflictsSayWhichVersionIsWhich() {
@@ -91,7 +43,7 @@ final class FolderSyncTests: XCTestCase {
                           atomically: true, encoding: .utf8)
 
         let added = try addSyncDrive(stateDir: state, name: "SSD", path: drive.path)
-        let options = FolderOptions(decisions: [:], exclusions: [], dryRun: false)
+        let options = FolderOptions(decisions: [:], ignored: "", dryRun: false)
         let report = try syncFolderWithDrive(root: folder.path, stateDir: state,
                                              driveId: added.id, options: options,
                                              listener: nil, cancel: nil)
@@ -100,7 +52,8 @@ final class FolderSyncTests: XCTestCase {
         XCTAssertEqual(
             try String(contentsOf: drive.appendingPathComponent("note.txt"), encoding: .utf8),
             "hello")
-        let overview = try folderOverview(root: folder.path, stateDir: state, exclusions: [])
-        XCTAssertEqual(overview.files.first?.syncedTo, [added.id])
+        let overview = try folderOverview(root: folder.path, stateDir: state, ignored: "")
+        XCTAssertEqual(overview.files.list(view: FileView(sort: .name)).entries.first?.synced,
+                       [added.id: 1])
     }
 }

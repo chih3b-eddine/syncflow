@@ -1,4 +1,5 @@
 import Foundation
+import SyncFlowEngine
 import SwiftUI
 
 // Asks GitHub for the latest release at most once a day; never downloads anything.
@@ -101,56 +102,9 @@ final class UpdateChecker: ObservableObject {
               let tag = release.tagName,
               let urlText = release.htmlURL,
               let url = URL(string: urlText),
-              isNewer(tag, than: currentVersion)
+              isNewer(candidate: tag, installed: currentVersion)
         else { return nil }
         let version = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
         return AvailableUpdate(version: version, releaseURL: url)
-    }
-
-    /// Semver precedence: `candidate` strictly newer than `current`.
-    /// Unparseable input is never newer.
-    nonisolated static func isNewer(_ candidate: String, than current: String) -> Bool {
-        guard let lhs = parseSemver(candidate),
-              let rhs = parseSemver(current) else { return false }
-        if lhs.core != rhs.core {
-            return rhs.core.lexicographicallyPrecedes(lhs.core)
-        }
-        // Equal core: a release beats its prereleases; otherwise compare
-        // prerelease identifiers (numeric < alphanumeric, numeric by value).
-        switch (lhs.prerelease.isEmpty, rhs.prerelease.isEmpty) {
-        case (true, true): return false
-        case (true, false): return true
-        case (false, true): return false
-        case (false, false):
-            for (a, b) in zip(lhs.prerelease, rhs.prerelease) where a != b {
-                if let ai = Int(a), let bi = Int(b) { return ai > bi }
-                if Int(a) != nil { return false }
-                if Int(b) != nil { return true }
-                return a > b
-            }
-            return lhs.prerelease.count > rhs.prerelease.count
-        }
-    }
-
-    nonisolated private static func parseSemver(
-        _ text: String
-    ) -> (core: [Int], prerelease: [String])? {
-        var value = text.trimmingCharacters(in: .whitespaces)
-        if value.hasPrefix("v") { value = String(value.dropFirst()) }
-        if let plus = value.firstIndex(of: "+") {
-            value = String(value[..<plus])
-        }
-        let halves = value.split(separator: "-", maxSplits: 1)
-        guard let coreText = halves.first else { return nil }
-        let parts = coreText.split(separator: ".")
-        guard parts.count == 3 else { return nil }
-        var core: [Int] = []
-        for part in parts {
-            guard let number = Int(part), number >= 0 else { return nil }
-            core.append(number)
-        }
-        let prerelease = halves.count > 1
-            ? halves[1].split(separator: ".").map(String.init) : []
-        return (core, prerelease)
     }
 }

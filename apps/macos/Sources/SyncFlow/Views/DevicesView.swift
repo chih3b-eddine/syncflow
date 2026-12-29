@@ -73,8 +73,8 @@ struct DevicesView: View {
             }
             FolderPath(path: model.folder) { model.changeFolder() }
             if let overview = model.overview {
-                Note("\(count(overview.files.count, "file")) · "
-                    + "\(count(Int(overview.folders), "folder")) · \(formatBytes(overview.totalBytes))")
+                Note("\(count(Int(overview.usage.files), "file")) · "
+                    + "\(count(Int(overview.usage.folders), "folder")) · \(formatBytes(overview.usage.bytes))")
             }
         }
     }

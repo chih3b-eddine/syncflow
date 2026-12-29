@@ -11,11 +11,14 @@ struct CleanView: View {
     @State private var everywhere = false
 
     var body: some View {
-        let groups = duplicateGroups(model.overview?.files ?? [])
-        let suggested = removals(groups, rule)
+        let duplicates = model.overview?.files.duplicates(rule: rule)
+        let groups = duplicates?.groups ?? []
         let choices = model.duplicateChoices
-        let removing = { (path: String) -> Bool in choices[path] ?? suggested.contains(path) }
-        let selected = groups.flatMap { $0 }.filter { removing($0.path) }
+        let removing = { (copy: DuplicateCopy) -> Bool in choices[copy.path] ?? copy.remove }
+        let selected = groups.flatMap(\.copies).filter(removing)
+        let freed = groups.reduce(UInt64(0)) {
+            $0 + $1.size * UInt64($1.copies.filter(removing).count)
+        }
         let noun = selected.count == 1 ? "copy" : "copies"
 
         ScreenScroll {
@@ -23,7 +26,7 @@ struct CleanView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Note("You can free up")
-                        Text(formatBytes(selected.reduce(0) { $0 + $1.size }))
+                        Text(formatBytes(freed))
                             .font(.system(size: 34, weight: .bold))
                     }
                     Spacer()
@@ -38,10 +41,10 @@ struct CleanView: View {
                         + "\(count(groups.count, "group")).")
             }
             if !groups.isEmpty {
-                rules(groups)
+                rules(groups.count, folders: duplicates?.folders ?? [])
                 LazyVGrid(columns: cardColumns, spacing: 16) {
                     ForEach(Array(groups.prefix(shownGroups).enumerated()),
-                            id: \.element.first?.path) {
+                            id: \.element.copies.first?.path) {
                         group($0.element, index: $0.offset + 2, removing: removing)
                     }
                 }
@@ -63,11 +66,11 @@ struct CleanView: View {
         .onChange(of: model.overview?.files) { _ in model.duplicateChoices = [:] }
     }
 
-    private func rules(_ groups: [[OverviewFile]]) -> some View {
+    private func rules(_ groups: Int, folders: [String]) -> some View {
         var offered: [(KeepRule, String)] = [
             (.newest, "Newest"), (.shortest, "Shortest path"), (.oldest, "Oldest")
         ]
-        offered += duplicateFolders(groups).map { (KeepRule.outside($0), "Not in \($0)") }
+        offered += folders.map { (KeepRule.outside(folder: $0), "Not in \($0)") }
         offered.append((.everything, "Keep everything"))
 
         return GlassCard(index: 1) {
@@ -81,41 +84,41 @@ struct CleanView: View {
                     }
                 }
             }
-            if groups.count > shownGroups {
+            if groups > shownGroups {
                 Note("The \(shownGroups) largest groups are listed below; "
                     + "your choice applies to all of them.")
             }
         }
     }
 
-    private func group(_ files: [OverviewFile], index: Int,
-                       removing: @escaping (String) -> Bool) -> some View {
+    private func group(_ group: DuplicateGroup, index: Int,
+                       removing: @escaping (DuplicateCopy) -> Bool) -> some View {
         GlassCard(index: index) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Heading((files[0].path as NSString).lastPathComponent)
-                    Note("\(formatBytes(files[0].size)) each")
+                    Heading(((group.copies.first?.path ?? "") as NSString).lastPathComponent)
+                    Note("\(formatBytes(group.size)) each")
                 }
                 Spacer()
                 ToolChip(title: "Keep all") {
-                    for file in files { model.duplicateChoices[file.path] = false }
+                    for copy in group.copies { model.duplicateChoices[copy.path] = false }
                 }
             }
-            ForEach(files, id: \.path) { file in
-                let remove = removing(file.path)
+            ForEach(group.copies, id: \.path) { copy in
+                let remove = removing(copy)
                 // One copy always stays.
-                let mayChange = remove || files.filter { !removing($0.path) }.count > 1
+                let mayChange = remove || group.copies.filter { !removing($0) }.count > 1
                 ItemRow {
                     RowOpener(action: {
                         let duplicate = Duplicate(removing: remove, mayChange: mayChange)
-                        model.sheet = .preview(file, duplicate: duplicate)
+                        model.sheet = .preview(path: copy.path, duplicate: duplicate)
                     }) {
-                        Note(file.path)
-                        Note("Modified \(day(file.mtime))")
+                        Note(copy.path)
+                        Note("Modified \(day(copy.mtime))")
                     }
                     ToolChip(title: remove ? "Remove" : "Keep",
                              color: remove ? palette.bad : palette.ok, width: 62) {
-                        if mayChange { model.duplicateChoices[file.path] = !remove }
+                        if mayChange { model.duplicateChoices[copy.path] = !remove }
                     }
                 }
             }

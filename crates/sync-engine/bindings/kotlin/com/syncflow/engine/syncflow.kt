@@ -799,6 +799,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sync_engine_checksum_func_start_discovery_responder(
     ): Int
+    external fun uniffi_sync_engine_checksum_func_kind_of(
+    ): Int
+    external fun uniffi_sync_engine_checksum_func_is_newer(
+    ): Int
     external fun uniffi_sync_engine_checksum_method_usblinkhandle_is_open(
     ): Int
     external fun uniffi_sync_engine_checksum_method_usblinkhandle_stop(
@@ -814,6 +818,12 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sync_engine_checksum_method_peerserverhandle_stop(
     ): Int
     external fun uniffi_sync_engine_checksum_method_synccancelhandle_cancel(
+    ): Int
+    external fun uniffi_sync_engine_checksum_method_filelist_duplicates(
+    ): Int
+    external fun uniffi_sync_engine_checksum_method_filelist_extensions(
+    ): Int
+    external fun uniffi_sync_engine_checksum_method_filelist_list(
     ): Int
     external fun uniffi_sync_engine_checksum_constructor_synccancelhandle_new(
     ): Int
@@ -875,11 +885,25 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_sync_engine_fn_method_synccancelhandle_cancel(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_sync_engine_fn_clone_filelist(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Long
+    external fun uniffi_sync_engine_fn_free_filelist(`handle`: Long,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sync_engine_fn_method_filelist_duplicates(`ptr`: Long,`rule`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_method_filelist_extensions(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_method_filelist_list(`ptr`: Long,`view`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_method_filelist_uniffi_trait_eq_eq(`ptr`: Long,`other`: Long,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_sync_engine_fn_method_filelist_uniffi_trait_eq_ne(`ptr`: Long,`other`: Long,uniffi_out_err: Pointer, 
+    ): Byte
     external fun uniffi_sync_engine_fn_init_callback_vtable_syncprogresslistener(`vtable`: UniffiVTableCallbackInterfaceSyncProgressListener,
     ): Unit
     external fun uniffi_sync_engine_fn_func_add_sync_drive(`stateDir`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_sync_engine_fn_func_folder_overview(`root`: RustBuffer.ByValue,`stateDir`: RustBuffer.ByValue,`exclusions`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_sync_engine_fn_func_folder_overview(`root`: RustBuffer.ByValue,`stateDir`: RustBuffer.ByValue,`ignored`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_func_forget_device(`stateDir`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
@@ -921,6 +945,10 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_func_start_discovery_responder(`name`: RustBuffer.ByValue,`tcpPort`: Short,`host`: RustBuffer.ByValue,`udpPort`: Short,uniffi_out_err: Pointer, 
     ): Long
+    external fun uniffi_sync_engine_fn_func_kind_of(`path`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_func_is_newer(`candidate`: RustBuffer.ByValue,`installed`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
     external fun ffi_sync_engine_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_sync_engine_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: Pointer, 
@@ -1043,7 +1071,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sync_engine_checksum_func_add_sync_drive() and 0xFFFF) != 11083) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_folder_overview() and 0xFFFF) != 56027) {
+    if ((lib.uniffi_sync_engine_checksum_func_folder_overview() and 0xFFFF) != 42041) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_func_forget_device() and 0xFFFF) != 45339) {
@@ -1106,6 +1134,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sync_engine_checksum_func_start_discovery_responder() and 0xFFFF) != 13350) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sync_engine_checksum_func_kind_of() and 0xFFFF) != 19987) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_func_is_newer() and 0xFFFF) != 65244) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sync_engine_checksum_method_usblinkhandle_is_open() and 0xFFFF) != 14507) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1128,6 +1162,15 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_method_synccancelhandle_cancel() and 0xFFFF) != 8091) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_filelist_duplicates() and 0xFFFF) != 4957) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_filelist_extensions() and 0xFFFF) != 34631) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_filelist_list() and 0xFFFF) != 45406) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_constructor_synccancelhandle_new() and 0xFFFF) != 18358) {
@@ -1763,6 +1806,338 @@ public object FfiConverterTypeDiscoveryResponderHandle: FfiConverter<DiscoveryRe
     override fun allocationSize(value: DiscoveryResponderHandle) = 8UL
 
     override fun write(value: DiscoveryResponderHandle, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * This device's files. Kept in the engine, so that a search does not have to
+ * send thousands of files back and forth.
+ */
+public interface FileListInterface {
+    
+    /**
+     * Identical files, and which copies `rule` would remove.
+     */
+    fun `duplicates`(`rule`: KeepRule): Duplicates
+    
+    /**
+     * The extensions present, most common first.
+     */
+    fun `extensions`(): List<kotlin.String>
+    
+    /**
+     * The folder's contents, or every matching file in and below it.
+     */
+    fun `list`(`view`: FileView): Listing
+    
+    companion object
+}
+
+/**
+ * This device's files. Kept in the engine, so that a search does not have to
+ * send thousands of files back and forth.
+ */
+open class FileList: Disposable, AutoCloseable, FileListInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_sync_engine_fn_free_filelist(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_sync_engine_fn_clone_filelist(handle, status).also {
+                // Use a reachability fence to ensure this object isn't finalized while `handle` is
+                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
+                // finalize this object and free the handle before Rust can clone it.
+                java.lang.ref.Reference.reachabilityFence(this)
+            }
+        }
+    }
+
+    
+    /**
+     * Identical files, and which copies `rule` would remove.
+     */override fun `duplicates`(`rule`: KeepRule): Duplicates {
+            return FfiConverterTypeDuplicates.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sync_engine_fn_method_filelist_duplicates(
+        it,
+        
+        FfiConverterTypeKeepRule.lower(`rule`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The extensions present, most common first.
+     */override fun `extensions`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sync_engine_fn_method_filelist_extensions(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The folder's contents, or every matching file in and below it.
+     */override fun `list`(`view`: FileView): Listing {
+            return FfiConverterTypeListing.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sync_engine_fn_method_filelist_list(
+        it,
+        
+        FfiConverterTypeFileView.lower(`view`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+    // The local Rust `Eq` implementation - only `eq` is used.
+    override fun equals(other: Any?): Boolean {
+        if (other !is FileList) return false
+        return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sync_engine_fn_method_filelist_uniffi_trait_eq_eq(
+        it,
+        
+        FfiConverterTypeFileList.lower(`other`),_status)
+}
+    }
+    )
+    }
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFileList: FfiConverter<FileList, Long> {
+    override fun lower(value: FileList): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): FileList {
+        return FileList(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): FileList {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: FileList) = 8UL
+
+    override fun write(value: FileList, buf: ByteBuffer) {
         buf.putLong(lower(value))
     }
 }
@@ -2716,44 +3091,6 @@ public object FfiConverterTypeConflictCopy: FfiConverterRustBuffer<ConflictCopy>
 
 
 
-data class DeviceFile (
-    var `path`: kotlin.String
-    , 
-    var `size`: kotlin.ULong
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeDeviceFile: FfiConverterRustBuffer<DeviceFile> {
-    override fun read(buf: ByteBuffer): DeviceFile {
-        return DeviceFile(
-            FfiConverterString.read(buf),
-            FfiConverterULong.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: DeviceFile) = (
-            FfiConverterString.allocationSize(value.`path`) +
-            FfiConverterULong.allocationSize(value.`size`)
-    )
-
-    override fun write(value: DeviceFile, buf: ByteBuffer) {
-            FfiConverterString.write(value.`path`, buf)
-            FfiConverterULong.write(value.`size`, buf)
-    }
-}
-
-
-
 data class DeviceSummary (
     var `id`: kotlin.String
     , 
@@ -2774,11 +3111,9 @@ data class DeviceSummary (
     var `syncedAt`: kotlin.String
     , 
     /**
-     * Files it held after the last sync.
+     * What it held after the last sync.
      */
-    var `sharedFiles`: kotlin.ULong
-    , 
-    var `sharedBytes`: kotlin.ULong
+    var `usage`: Usage
     , 
     /**
      * Changes made here that it does not have yet, ignored files aside.
@@ -2794,11 +3129,6 @@ data class DeviceSummary (
      * Whether an automatic sync should run now, if it can be reached.
      */
     var `syncDue`: kotlin.Boolean
-    , 
-    /**
-     * The files it held after the last sync.
-     */
-    var `contents`: List<DeviceFile>
     
 ){
     
@@ -2821,12 +3151,10 @@ public object FfiConverterTypeDeviceSummary: FfiConverterRustBuffer<DeviceSummar
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
-            FfiConverterULong.read(buf),
-            FfiConverterULong.read(buf),
+            FfiConverterTypeUsage.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterString.read(buf),
             FfiConverterBoolean.read(buf),
-            FfiConverterSequenceTypeDeviceFile.read(buf),
         )
     }
 
@@ -2837,12 +3165,10 @@ public object FfiConverterTypeDeviceSummary: FfiConverterRustBuffer<DeviceSummar
             FfiConverterString.allocationSize(value.`platform`) +
             FfiConverterString.allocationSize(value.`folder`) +
             FfiConverterString.allocationSize(value.`syncedAt`) +
-            FfiConverterULong.allocationSize(value.`sharedFiles`) +
-            FfiConverterULong.allocationSize(value.`sharedBytes`) +
+            FfiConverterTypeUsage.allocationSize(value.`usage`) +
             FfiConverterULong.allocationSize(value.`waiting`) +
             FfiConverterString.allocationSize(value.`changeId`) +
-            FfiConverterBoolean.allocationSize(value.`syncDue`) +
-            FfiConverterSequenceTypeDeviceFile.allocationSize(value.`contents`)
+            FfiConverterBoolean.allocationSize(value.`syncDue`)
     )
 
     override fun write(value: DeviceSummary, buf: ByteBuffer) {
@@ -2852,12 +3178,10 @@ public object FfiConverterTypeDeviceSummary: FfiConverterRustBuffer<DeviceSummar
             FfiConverterString.write(value.`platform`, buf)
             FfiConverterString.write(value.`folder`, buf)
             FfiConverterString.write(value.`syncedAt`, buf)
-            FfiConverterULong.write(value.`sharedFiles`, buf)
-            FfiConverterULong.write(value.`sharedBytes`, buf)
+            FfiConverterTypeUsage.write(value.`usage`, buf)
             FfiConverterULong.write(value.`waiting`, buf)
             FfiConverterString.write(value.`changeId`, buf)
             FfiConverterBoolean.write(value.`syncDue`, buf)
-            FfiConverterSequenceTypeDeviceFile.write(value.`contents`, buf)
     }
 }
 
@@ -2912,6 +3236,223 @@ public object FfiConverterTypeDrive: FfiConverterRustBuffer<Drive> {
 
 
 
+data class DuplicateCopy (
+    var `path`: kotlin.String
+    , 
+    var `mtime`: kotlin.Double
+    , 
+    /**
+     * What the rule suggests. One copy of each group always stays.
+     */
+    var `remove`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDuplicateCopy: FfiConverterRustBuffer<DuplicateCopy> {
+    override fun read(buf: ByteBuffer): DuplicateCopy {
+        return DuplicateCopy(
+            FfiConverterString.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DuplicateCopy) = (
+            FfiConverterString.allocationSize(value.`path`) +
+            FfiConverterDouble.allocationSize(value.`mtime`) +
+            FfiConverterBoolean.allocationSize(value.`remove`)
+    )
+
+    override fun write(value: DuplicateCopy, buf: ByteBuffer) {
+            FfiConverterString.write(value.`path`, buf)
+            FfiConverterDouble.write(value.`mtime`, buf)
+            FfiConverterBoolean.write(value.`remove`, buf)
+    }
+}
+
+
+
+/**
+ * Identical files, shortest path first.
+ */
+data class DuplicateGroup (
+    /**
+     * Of each copy.
+     */
+    var `size`: kotlin.ULong
+    , 
+    var `copies`: List<DuplicateCopy>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDuplicateGroup: FfiConverterRustBuffer<DuplicateGroup> {
+    override fun read(buf: ByteBuffer): DuplicateGroup {
+        return DuplicateGroup(
+            FfiConverterULong.read(buf),
+            FfiConverterSequenceTypeDuplicateCopy.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DuplicateGroup) = (
+            FfiConverterULong.allocationSize(value.`size`) +
+            FfiConverterSequenceTypeDuplicateCopy.allocationSize(value.`copies`)
+    )
+
+    override fun write(value: DuplicateGroup, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`size`, buf)
+            FfiConverterSequenceTypeDuplicateCopy.write(value.`copies`, buf)
+    }
+}
+
+
+
+data class Duplicates (
+    /**
+     * Largest saving first.
+     */
+    var `groups`: List<DuplicateGroup>
+    , 
+    /**
+     * Top folders with the most copies, to offer as [`KeepRule::Outside`].
+     */
+    var `folders`: List<kotlin.String>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDuplicates: FfiConverterRustBuffer<Duplicates> {
+    override fun read(buf: ByteBuffer): Duplicates {
+        return Duplicates(
+            FfiConverterSequenceTypeDuplicateGroup.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Duplicates) = (
+            FfiConverterSequenceTypeDuplicateGroup.allocationSize(value.`groups`) +
+            FfiConverterSequenceString.allocationSize(value.`folders`)
+    )
+
+    override fun write(value: Duplicates, buf: ByteBuffer) {
+            FfiConverterSequenceTypeDuplicateGroup.write(value.`groups`, buf)
+            FfiConverterSequenceString.write(value.`folders`, buf)
+    }
+}
+
+
+
+/**
+ * A file or folder as listed.
+ */
+data class Entry (
+    var `name`: kotlin.String
+    , 
+    var `path`: kotlin.String
+    , 
+    var `isFolder`: kotlin.Boolean
+    , 
+    /**
+     * Always `Other` for a folder.
+     */
+    var `kind`: FileKind
+    , 
+    /**
+     * Files inside it; 1 for a file.
+     */
+    var `files`: kotlin.ULong
+    , 
+    var `size`: kotlin.ULong
+    , 
+    /**
+     * The newest one's, for a folder.
+     */
+    var `mtime`: kotlin.Double
+    , 
+    /**
+     * How many of those files each device has, by its id. Empty: they are only here.
+     */
+    var `synced`: Map<kotlin.String, kotlin.ULong>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeEntry: FfiConverterRustBuffer<Entry> {
+    override fun read(buf: ByteBuffer): Entry {
+        return Entry(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterTypeFileKind.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterDouble.read(buf),
+            FfiConverterMapStringULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Entry) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterString.allocationSize(value.`path`) +
+            FfiConverterBoolean.allocationSize(value.`isFolder`) +
+            FfiConverterTypeFileKind.allocationSize(value.`kind`) +
+            FfiConverterULong.allocationSize(value.`files`) +
+            FfiConverterULong.allocationSize(value.`size`) +
+            FfiConverterDouble.allocationSize(value.`mtime`) +
+            FfiConverterMapStringULong.allocationSize(value.`synced`)
+    )
+
+    override fun write(value: Entry, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterString.write(value.`path`, buf)
+            FfiConverterBoolean.write(value.`isFolder`, buf)
+            FfiConverterTypeFileKind.write(value.`kind`, buf)
+            FfiConverterULong.write(value.`files`, buf)
+            FfiConverterULong.write(value.`size`, buf)
+            FfiConverterDouble.write(value.`mtime`, buf)
+            FfiConverterMapStringULong.write(value.`synced`, buf)
+    }
+}
+
+
+
 data class FailedFile (
     var `path`: kotlin.String
     , 
@@ -2951,6 +3492,68 @@ public object FfiConverterTypeFailedFile: FfiConverterRustBuffer<FailedFile> {
 
 
 /**
+ * Where the Files screen is and how it is narrowed and ordered.
+ */
+data class FileView (
+    /**
+     * Empty for the sync folder itself.
+     */
+    var `directory`: kotlin.String = "" 
+    , 
+    /**
+     * Part of a file name; case and accents do not matter.
+     */
+    var `query`: kotlin.String = "" 
+    , 
+    var `extension`: kotlin.String = "" 
+    , 
+    var `device`: DeviceFilter? = null 
+    , 
+    var `sort`: SortBy
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFileView: FfiConverterRustBuffer<FileView> {
+    override fun read(buf: ByteBuffer): FileView {
+        return FileView(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalTypeDeviceFilter.read(buf),
+            FfiConverterTypeSortBy.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FileView) = (
+            FfiConverterString.allocationSize(value.`directory`) +
+            FfiConverterString.allocationSize(value.`query`) +
+            FfiConverterString.allocationSize(value.`extension`) +
+            FfiConverterOptionalTypeDeviceFilter.allocationSize(value.`device`) +
+            FfiConverterTypeSortBy.allocationSize(value.`sort`)
+    )
+
+    override fun write(value: FileView, buf: ByteBuffer) {
+            FfiConverterString.write(value.`directory`, buf)
+            FfiConverterString.write(value.`query`, buf)
+            FfiConverterString.write(value.`extension`, buf)
+            FfiConverterOptionalTypeDeviceFilter.write(value.`device`, buf)
+            FfiConverterTypeSortBy.write(value.`sort`, buf)
+    }
+}
+
+
+
+/**
  * Choices for one sync run.
  */
 data class FolderOptions (
@@ -2959,7 +3562,10 @@ data class FolderOptions (
      */
     var `decisions`: Map<kotlin.String, Decision>
     , 
-    var `exclusions`: List<kotlin.String>
+    /**
+     * The ignored files setting: patterns separated by commas.
+     */
+    var `ignored`: kotlin.String
     , 
     /**
      * Only report what would happen.
@@ -2982,20 +3588,20 @@ public object FfiConverterTypeFolderOptions: FfiConverterRustBuffer<FolderOption
     override fun read(buf: ByteBuffer): FolderOptions {
         return FolderOptions(
             FfiConverterMapStringTypeDecision.read(buf),
-            FfiConverterSequenceString.read(buf),
+            FfiConverterString.read(buf),
             FfiConverterBoolean.read(buf),
         )
     }
 
     override fun allocationSize(value: FolderOptions) = (
             FfiConverterMapStringTypeDecision.allocationSize(value.`decisions`) +
-            FfiConverterSequenceString.allocationSize(value.`exclusions`) +
+            FfiConverterString.allocationSize(value.`ignored`) +
             FfiConverterBoolean.allocationSize(value.`dryRun`)
     )
 
     override fun write(value: FolderOptions, buf: ByteBuffer) {
             FfiConverterMapStringTypeDecision.write(value.`decisions`, buf)
-            FfiConverterSequenceString.write(value.`exclusions`, buf)
+            FfiConverterString.write(value.`ignored`, buf)
             FfiConverterBoolean.write(value.`dryRun`, buf)
     }
 }
@@ -3093,14 +3699,99 @@ public object FfiConverterTypeFolderSyncReport: FfiConverterRustBuffer<FolderSyn
 
 
 /**
+ * How much of a device one kind of file takes.
+ */
+data class KindUsage (
+    var `kind`: FileKind
+    , 
+    var `files`: kotlin.ULong
+    , 
+    var `bytes`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeKindUsage: FfiConverterRustBuffer<KindUsage> {
+    override fun read(buf: ByteBuffer): KindUsage {
+        return KindUsage(
+            FfiConverterTypeFileKind.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: KindUsage) = (
+            FfiConverterTypeFileKind.allocationSize(value.`kind`) +
+            FfiConverterULong.allocationSize(value.`files`) +
+            FfiConverterULong.allocationSize(value.`bytes`)
+    )
+
+    override fun write(value: KindUsage, buf: ByteBuffer) {
+            FfiConverterTypeFileKind.write(value.`kind`, buf)
+            FfiConverterULong.write(value.`files`, buf)
+            FfiConverterULong.write(value.`bytes`, buf)
+    }
+}
+
+
+
+data class Listing (
+    /**
+     * Whether a search or filter is on: every match below the folder is then listed.
+     */
+    var `filtered`: kotlin.Boolean
+    , 
+    var `entries`: List<Entry>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeListing: FfiConverterRustBuffer<Listing> {
+    override fun read(buf: ByteBuffer): Listing {
+        return Listing(
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceTypeEntry.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Listing) = (
+            FfiConverterBoolean.allocationSize(value.`filtered`) +
+            FfiConverterSequenceTypeEntry.allocationSize(value.`entries`)
+    )
+
+    override fun write(value: Listing, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`filtered`, buf)
+            FfiConverterSequenceTypeEntry.write(value.`entries`, buf)
+    }
+}
+
+
+
+/**
  * Everything the Home, Files, Duplicates and Dashboard screens show.
  */
 data class Overview (
-    var `files`: List<OverviewFile>
+    var `files`: FileList
     , 
-    var `folders`: kotlin.ULong
-    , 
-    var `totalBytes`: kotlin.ULong
+    var `usage`: Usage
     , 
     var `devices`: List<DeviceSummary>
     , 
@@ -3109,11 +3800,22 @@ data class Overview (
      */
     var `conflicts`: List<TwoVersions>
     
-){
+): Disposable{
     
 
     
 
+    
+    @Suppress("UNNECESSARY_SAFE_CALL") // codegen is much simpler if we unconditionally emit safe calls here
+    override fun destroy() {
+        
+    Disposable.destroy(
+        this.`files`,
+        this.`usage`,
+        this.`devices`,
+        this.`conflicts`
+    )
+    }
     
     companion object
 }
@@ -3124,88 +3826,25 @@ data class Overview (
 public object FfiConverterTypeOverview: FfiConverterRustBuffer<Overview> {
     override fun read(buf: ByteBuffer): Overview {
         return Overview(
-            FfiConverterSequenceTypeOverviewFile.read(buf),
-            FfiConverterULong.read(buf),
-            FfiConverterULong.read(buf),
+            FfiConverterTypeFileList.read(buf),
+            FfiConverterTypeUsage.read(buf),
             FfiConverterSequenceTypeDeviceSummary.read(buf),
             FfiConverterSequenceTypeTwoVersions.read(buf),
         )
     }
 
     override fun allocationSize(value: Overview) = (
-            FfiConverterSequenceTypeOverviewFile.allocationSize(value.`files`) +
-            FfiConverterULong.allocationSize(value.`folders`) +
-            FfiConverterULong.allocationSize(value.`totalBytes`) +
+            FfiConverterTypeFileList.allocationSize(value.`files`) +
+            FfiConverterTypeUsage.allocationSize(value.`usage`) +
             FfiConverterSequenceTypeDeviceSummary.allocationSize(value.`devices`) +
             FfiConverterSequenceTypeTwoVersions.allocationSize(value.`conflicts`)
     )
 
     override fun write(value: Overview, buf: ByteBuffer) {
-            FfiConverterSequenceTypeOverviewFile.write(value.`files`, buf)
-            FfiConverterULong.write(value.`folders`, buf)
-            FfiConverterULong.write(value.`totalBytes`, buf)
+            FfiConverterTypeFileList.write(value.`files`, buf)
+            FfiConverterTypeUsage.write(value.`usage`, buf)
             FfiConverterSequenceTypeDeviceSummary.write(value.`devices`, buf)
             FfiConverterSequenceTypeTwoVersions.write(value.`conflicts`, buf)
-    }
-}
-
-
-
-data class OverviewFile (
-    var `path`: kotlin.String
-    , 
-    var `size`: kotlin.ULong
-    , 
-    var `mtime`: kotlin.Double
-    , 
-    /**
-     * Content hash; equal hashes are duplicates.
-     */
-    var `hash`: kotlin.String
-    , 
-    /**
-     * Ids of the devices and drives that had this exact content at their
-     * last sync.
-     */
-    var `syncedTo`: List<kotlin.String>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeOverviewFile: FfiConverterRustBuffer<OverviewFile> {
-    override fun read(buf: ByteBuffer): OverviewFile {
-        return OverviewFile(
-            FfiConverterString.read(buf),
-            FfiConverterULong.read(buf),
-            FfiConverterDouble.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterSequenceString.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: OverviewFile) = (
-            FfiConverterString.allocationSize(value.`path`) +
-            FfiConverterULong.allocationSize(value.`size`) +
-            FfiConverterDouble.allocationSize(value.`mtime`) +
-            FfiConverterString.allocationSize(value.`hash`) +
-            FfiConverterSequenceString.allocationSize(value.`syncedTo`)
-    )
-
-    override fun write(value: OverviewFile, buf: ByteBuffer) {
-            FfiConverterString.write(value.`path`, buf)
-            FfiConverterULong.write(value.`size`, buf)
-            FfiConverterDouble.write(value.`mtime`, buf)
-            FfiConverterString.write(value.`hash`, buf)
-            FfiConverterSequenceString.write(value.`syncedTo`, buf)
     }
 }
 
@@ -3468,6 +4107,57 @@ public object FfiConverterTypeTwoVersions: FfiConverterRustBuffer<TwoVersions> {
 
 
 
+/**
+ * What a device holds. Kinds it has none of are left out.
+ */
+data class Usage (
+    var `files`: kotlin.ULong
+    , 
+    var `folders`: kotlin.ULong
+    , 
+    var `bytes`: kotlin.ULong
+    , 
+    var `kinds`: List<KindUsage>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeUsage: FfiConverterRustBuffer<Usage> {
+    override fun read(buf: ByteBuffer): Usage {
+        return Usage(
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterSequenceTypeKindUsage.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Usage) = (
+            FfiConverterULong.allocationSize(value.`files`) +
+            FfiConverterULong.allocationSize(value.`folders`) +
+            FfiConverterULong.allocationSize(value.`bytes`) +
+            FfiConverterSequenceTypeKindUsage.allocationSize(value.`kinds`)
+    )
+
+    override fun write(value: Usage, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`files`, buf)
+            FfiConverterULong.write(value.`folders`, buf)
+            FfiConverterULong.write(value.`bytes`, buf)
+            FfiConverterSequenceTypeKindUsage.write(value.`kinds`, buf)
+    }
+}
+
+
+
 data class VersionFile (
     var `path`: kotlin.String
     , 
@@ -3554,6 +4244,103 @@ public object FfiConverterTypeDecision: FfiConverterRustBuffer<Decision> {
 
 
 
+sealed class DeviceFilter {
+    
+    data class On(
+        val `id`: kotlin.String) : DeviceFilter()
+        
+    {
+        
+
+        companion object
+    }
+    
+    data class NotOn(
+        val `id`: kotlin.String) : DeviceFilter()
+        
+    {
+        
+
+        companion object
+    }
+    
+    object OnlyHere : DeviceFilter()
+    
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDeviceFilter : FfiConverterRustBuffer<DeviceFilter>{
+    override fun read(buf: ByteBuffer): DeviceFilter {
+        return when(buf.getInt()) {
+            1 -> DeviceFilter.On(
+                FfiConverterString.read(buf),
+                )
+            2 -> DeviceFilter.NotOn(
+                FfiConverterString.read(buf),
+                )
+            3 -> DeviceFilter.OnlyHere
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: DeviceFilter): ULong = when(value) {
+        is DeviceFilter.On -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`id`)
+            )
+        }
+        is DeviceFilter.NotOn -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`id`)
+            )
+        }
+        is DeviceFilter.OnlyHere -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+    }
+
+    override fun write(value: DeviceFilter, buf: ByteBuffer) {
+        when(value) {
+            is DeviceFilter.On -> {
+                buf.putInt(1)
+                FfiConverterString.write(value.`id`, buf)
+                Unit
+            }
+            is DeviceFilter.NotOn -> {
+                buf.putInt(2)
+                FfiConverterString.write(value.`id`, buf)
+                Unit
+            }
+            is DeviceFilter.OnlyHere -> {
+                buf.putInt(3)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
+
+
+
 
 enum class DeviceKind {
     
@@ -3581,6 +4368,167 @@ public object FfiConverterTypeDeviceKind: FfiConverterRustBuffer<DeviceKind> {
 
     override fun write(value: DeviceKind, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * The kinds of file the Dashboard counts, in the order it shows them.
+ */
+
+enum class FileKind {
+    
+    VIDEOS,
+    PHOTOS,
+    MUSIC,
+    DOCUMENTS,
+    OTHER;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFileKind: FfiConverterRustBuffer<FileKind> {
+    override fun read(buf: ByteBuffer) = try {
+        FileKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: FileKind) = 4UL
+
+    override fun write(value: FileKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * Which copy of each file to keep when choosing for all groups at once.
+ */
+sealed class KeepRule {
+    
+    object Newest : KeepRule()
+    
+    
+    object Shortest : KeepRule()
+    
+    
+    object Oldest : KeepRule()
+    
+    
+    /**
+     * Prefer a copy outside this folder.
+     */
+    data class Outside(
+        val `folder`: kotlin.String) : KeepRule()
+        
+    {
+        
+
+        companion object
+    }
+    
+    object Everything : KeepRule()
+    
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeKeepRule : FfiConverterRustBuffer<KeepRule>{
+    override fun read(buf: ByteBuffer): KeepRule {
+        return when(buf.getInt()) {
+            1 -> KeepRule.Newest
+            2 -> KeepRule.Shortest
+            3 -> KeepRule.Oldest
+            4 -> KeepRule.Outside(
+                FfiConverterString.read(buf),
+                )
+            5 -> KeepRule.Everything
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: KeepRule): ULong = when(value) {
+        is KeepRule.Newest -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is KeepRule.Shortest -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is KeepRule.Oldest -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is KeepRule.Outside -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`folder`)
+            )
+        }
+        is KeepRule.Everything -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+    }
+
+    override fun write(value: KeepRule, buf: ByteBuffer) {
+        when(value) {
+            is KeepRule.Newest -> {
+                buf.putInt(1)
+                Unit
+            }
+            is KeepRule.Shortest -> {
+                buf.putInt(2)
+                Unit
+            }
+            is KeepRule.Oldest -> {
+                buf.putInt(3)
+                Unit
+            }
+            is KeepRule.Outside -> {
+                buf.putInt(4)
+                FfiConverterString.write(value.`folder`, buf)
+                Unit
+            }
+            is KeepRule.Everything -> {
+                buf.putInt(5)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 }
 
@@ -3971,6 +4919,47 @@ public object FfiConverterTypeSide: FfiConverterRustBuffer<Side> {
 
 
 
+
+enum class SortBy {
+    
+    NAME,
+    /**
+     * By extension.
+     */
+    TYPE,
+    /**
+     * Newest first.
+     */
+    DATE;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSortBy: FfiConverterRustBuffer<SortBy> {
+    override fun read(buf: ByteBuffer) = try {
+        SortBy.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: SortBy) = 4UL
+
+    override fun write(value: SortBy, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
 /**
  * What the computer finds at the other end of its USB cables.
  */
@@ -4141,6 +5130,38 @@ public object FfiConverterOptionalTypeSyncCancelHandle: FfiConverterRustBuffer<S
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeDeviceFilter: FfiConverterRustBuffer<DeviceFilter?> {
+    override fun read(buf: ByteBuffer): DeviceFilter? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeDeviceFilter.read(buf)
+    }
+
+    override fun allocationSize(value: DeviceFilter?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeDeviceFilter.allocationSize(value)
+        }
+    }
+
+    override fun write(value: DeviceFilter?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeDeviceFilter.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeSyncProgressListener: FfiConverterRustBuffer<SyncProgressListener?> {
     override fun read(buf: ByteBuffer): SyncProgressListener? {
         if (buf.get().toInt() == 0) {
@@ -4229,34 +5250,6 @@ public object FfiConverterSequenceTypeConflictCopy: FfiConverterRustBuffer<List<
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypeDeviceFile: FfiConverterRustBuffer<List<DeviceFile>> {
-    override fun read(buf: ByteBuffer): List<DeviceFile> {
-        val len = buf.getInt()
-        return List<DeviceFile>(len) {
-            FfiConverterTypeDeviceFile.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<DeviceFile>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeDeviceFile.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<DeviceFile>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeDeviceFile.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterSequenceTypeDeviceSummary: FfiConverterRustBuffer<List<DeviceSummary>> {
     override fun read(buf: ByteBuffer): List<DeviceSummary> {
         val len = buf.getInt()
@@ -4275,6 +5268,90 @@ public object FfiConverterSequenceTypeDeviceSummary: FfiConverterRustBuffer<List
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeDeviceSummary.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeDuplicateCopy: FfiConverterRustBuffer<List<DuplicateCopy>> {
+    override fun read(buf: ByteBuffer): List<DuplicateCopy> {
+        val len = buf.getInt()
+        return List<DuplicateCopy>(len) {
+            FfiConverterTypeDuplicateCopy.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<DuplicateCopy>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeDuplicateCopy.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<DuplicateCopy>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeDuplicateCopy.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeDuplicateGroup: FfiConverterRustBuffer<List<DuplicateGroup>> {
+    override fun read(buf: ByteBuffer): List<DuplicateGroup> {
+        val len = buf.getInt()
+        return List<DuplicateGroup>(len) {
+            FfiConverterTypeDuplicateGroup.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<DuplicateGroup>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeDuplicateGroup.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<DuplicateGroup>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeDuplicateGroup.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeEntry: FfiConverterRustBuffer<List<Entry>> {
+    override fun read(buf: ByteBuffer): List<Entry> {
+        val len = buf.getInt()
+        return List<Entry>(len) {
+            FfiConverterTypeEntry.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<Entry>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeEntry.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<Entry>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeEntry.write(it, buf)
         }
     }
 }
@@ -4313,24 +5390,24 @@ public object FfiConverterSequenceTypeFailedFile: FfiConverterRustBuffer<List<Fa
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypeOverviewFile: FfiConverterRustBuffer<List<OverviewFile>> {
-    override fun read(buf: ByteBuffer): List<OverviewFile> {
+public object FfiConverterSequenceTypeKindUsage: FfiConverterRustBuffer<List<KindUsage>> {
+    override fun read(buf: ByteBuffer): List<KindUsage> {
         val len = buf.getInt()
-        return List<OverviewFile>(len) {
-            FfiConverterTypeOverviewFile.read(buf)
+        return List<KindUsage>(len) {
+            FfiConverterTypeKindUsage.read(buf)
         }
     }
 
-    override fun allocationSize(value: List<OverviewFile>): ULong {
+    override fun allocationSize(value: List<KindUsage>): ULong {
         val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeOverviewFile.allocationSize(it) }.sum()
+        val sizeForItems = value.map { FfiConverterTypeKindUsage.allocationSize(it) }.sum()
         return sizeForLength + sizeForItems
     }
 
-    override fun write(value: List<OverviewFile>, buf: ByteBuffer) {
+    override fun write(value: List<KindUsage>, buf: ByteBuffer) {
         buf.putInt(value.size)
         value.iterator().forEach {
-            FfiConverterTypeOverviewFile.write(it, buf)
+            FfiConverterTypeKindUsage.write(it, buf)
         }
     }
 }
@@ -4425,6 +5502,45 @@ public object FfiConverterSequenceTypeTwoVersions: FfiConverterRustBuffer<List<T
 /**
  * @suppress
  */
+public object FfiConverterMapStringULong: FfiConverterRustBuffer<Map<kotlin.String, kotlin.ULong>> {
+    override fun read(buf: ByteBuffer): Map<kotlin.String, kotlin.ULong> {
+        val len = buf.getInt()
+        return buildMap<kotlin.String, kotlin.ULong>(len) {
+            repeat(len) {
+                val k = FfiConverterString.read(buf)
+                val v = FfiConverterULong.read(buf)
+                this[k] = v
+            }
+        }
+    }
+
+    override fun allocationSize(value: Map<kotlin.String, kotlin.ULong>): ULong {
+        val spaceForMapSize = 4UL
+        val spaceForChildren = value.map { (k, v) ->
+            FfiConverterString.allocationSize(k) +
+            FfiConverterULong.allocationSize(v)
+        }.sum()
+        return spaceForMapSize + spaceForChildren
+    }
+
+    override fun write(value: Map<kotlin.String, kotlin.ULong>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        // The parens on `(k, v)` here ensure we're calling the right method,
+        // which is important for compatibility with older android devices.
+        // Ref https://blog.danlew.net/2017/03/16/kotlin-puzzler-whose-line-is-it-anyways/
+        value.forEach { (k, v) ->
+            FfiConverterString.write(k, buf)
+            FfiConverterULong.write(v, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterMapStringTypeDecision: FfiConverterRustBuffer<Map<kotlin.String, Decision>> {
     override fun read(buf: ByteBuffer): Map<kotlin.String, Decision> {
         val len = buf.getInt()
@@ -4476,8 +5592,9 @@ public object FfiConverterMapStringTypeDecision: FfiConverterRustBuffer<Map<kotl
 
         /**
          * Files, their sync state and every device. Works offline.
+         * `ignored` is the setting, see [`FolderOptions`].
          */
-    @Throws(PeerSyncException::class) fun `folderOverview`(`root`: kotlin.String, `stateDir`: kotlin.String, `exclusions`: List<kotlin.String>): Overview {
+    @Throws(PeerSyncException::class) fun `folderOverview`(`root`: kotlin.String, `stateDir`: kotlin.String, `ignored`: kotlin.String): Overview {
             return FfiConverterTypeOverview.lift(
     uniffiRustCallWithError(PeerSyncException) { _status ->
     UniffiLib.uniffi_sync_engine_fn_func_folder_overview(
@@ -4485,7 +5602,7 @@ public object FfiConverterMapStringTypeDecision: FfiConverterRustBuffer<Map<kotl
         
         FfiConverterString.lower(`root`),
         FfiConverterString.lower(`stateDir`),
-        FfiConverterSequenceString.lower(`exclusions`),_status)
+        FfiConverterString.lower(`ignored`),_status)
 }
     )
     }
@@ -4821,6 +5938,32 @@ public object FfiConverterMapStringTypeDecision: FfiConverterRustBuffer<Map<kotl
         FfiConverterUShort.lower(`tcpPort`),
         FfiConverterString.lower(`host`),
         FfiConverterUShort.lower(`udpPort`),_status)
+}
+    )
+    }
+    
+ fun `kindOf`(`path`: kotlin.String): FileKind {
+            return FfiConverterTypeFileKind.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sync_engine_fn_func_kind_of(
+    
+        
+        FfiConverterString.lower(`path`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * `false` when either cannot be read.
+         */ fun `isNewer`(`candidate`: kotlin.String, `installed`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sync_engine_fn_func_is_newer(
+    
+        
+        FfiConverterString.lower(`candidate`),
+        FfiConverterString.lower(`installed`),_status)
 }
     )
     }

@@ -13,6 +13,7 @@ mod folder_net;
 mod hash;
 mod home;
 mod lease;
+mod listing;
 mod local;
 mod model;
 mod network;
@@ -27,6 +28,7 @@ pub mod usb;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod usb_host;
 mod util;
+mod version;
 
 pub use auto::note_auto_sync;
 pub use control::{CancellationToken, SyncProgress};
@@ -39,8 +41,8 @@ pub use folder::{
 pub use folder_net::{list_partners, pair_partner, unpair, Identity, Partner, RemoteFolder};
 pub use home::{
     add_drive, list_drives, list_replaced, list_trash, overview, remove_drive, remove_duplicates,
-    resolve_two_versions, restore_replaced, restore_trashed, DeviceFile, DeviceKind, DeviceSummary,
-    Drive, KeepVersion, Overview, OverviewFile, TrashedFile, TwoVersions, VersionFile,
+    resolve_two_versions, restore_replaced, restore_trashed, DeviceKind, DeviceSummary, Drive,
+    KeepVersion, Overview, TrashedFile, TwoVersions, VersionFile,
 };
 pub use model::{FileEntry, Manifest};
 pub use network::{PeerClientConfig, PeerError, PeerResult, PeerServer, PeerServerConfig};
