@@ -1,10 +1,15 @@
 name: CI
 
 # Pull requests, plus main after a merge, so a PR's commits run once.
+# The release workflow also calls it, so nothing is published untested.
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
 
 # A new commit cancels the run of the previous one.
 concurrency:
@@ -55,7 +60,7 @@ jobs:
       - name: Format check
         run: cargo fmt --all -- --check
       - name: Clippy
-        run: cargo clippy --all-targets --all-features
+        run: cargo clippy --all-targets --all-features -- -D warnings
       - name: Tests
         run: cargo test --all
       - name: UniFFI bindings generate and match checked-in copies
@@ -86,22 +91,28 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
       - name: Build Rust engine for arm64
         working-directory: crates
-        run: |
-          cargo install cargo-ndk --locked
-          cargo ndk -t arm64-v8a -o ../apps/android/app/src/main/jniLibs build --release -p sync-engine
+        run: cargo ndk -t arm64-v8a -o ../apps/android/app/src/main/jniLibs build --release -p sync-engine
       - name: Build APK
         working-directory: apps/android
         run: gradle assembleDebug
       - uses: actions/upload-artifact@v4
+        # Not when called by the release, which publishes every artifact it finds.
+        if: github.workflow == 'CI'
         with:
           name: syncflow-debug-apk
           path: apps/android/app/build/outputs/apk/debug/*.apk
 
   macos:
     name: macOS swift build + test (Rust engine)
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable

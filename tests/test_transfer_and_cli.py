@@ -100,7 +100,8 @@ class TransferRecordTests(CliTestCase):
         for line in lines:
             self.assertIn("success", line)
             self.assertIn("applied=1", line)
-            self.assertIn(f"{self.source} -> {self.dest}", line)
+            # Resolved, because the temp folder is behind a symlink on macOS.
+            self.assertIn(f"{Path(self.source).resolve()} -> {Path(self.dest).resolve()}", line)
 
 
 class CliSurfaceTests(CliTestCase):

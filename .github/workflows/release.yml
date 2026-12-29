@@ -20,7 +20,7 @@ permissions:
 
 jobs:
   verify:
-    name: Resolve version + tests
+    name: Resolve version
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -51,16 +51,11 @@ jobs:
           fi
           python3 scripts/sync-version.py --check
           echo "version=$(cat VERSION)" >> "$GITHUB_OUTPUT"
-      # The Python CLI wraps the Rust engine, so its tests need the
-      # native library staged (debug build: faster to compile).
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: crates
-      - name: Build + stage Rust engine for the Python CLI
-        run: python3 scripts/build-python-cli.py --debug
-      - name: Python CLI tests
-        run: python -m unittest discover -s tests
+
+  tests:
+    # Every check a pull request gets, on the commit being released.
+    name: Tests
+    uses: ./.github/workflows/ci.yml
 
   python:
     # The CLI tarball bundles the Rust cdylib, so it is built on the
@@ -85,7 +80,7 @@ jobs:
         run: python3 scripts/package-release.py --only python
       - uses: actions/upload-artifact@v4
         with:
-          name: python-macos-arm64
+          name: release-python-macos-arm64
           path: dist/syncflow-*-python-macos-arm64.tar.gz
           if-no-files-found: error
 
@@ -118,17 +113,18 @@ jobs:
           --macos-arch ${{ matrix.arch }}
       - uses: actions/upload-artifact@v4
         with:
-          name: macos-app-${{ matrix.arch }}
+          name: release-macos-app-${{ matrix.arch }}
           path: dist/syncflow-*-macos-*-unsigned.tar.gz
           if-no-files-found: error
 
   android:
-    # Debug-signed unless the ANDROID_KEYSTORE_* secrets exist.
+    # Needs the ANDROID_KEYSTORE_* secrets to publish; a dry run falls back to a debug-signed APK.
     name: Android APK (arm64)
     needs: verify
     runs-on: ubuntu-latest
     env:
       KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      PUBLISH: ${{ github.event_name == 'push' || !inputs.dry_run }}
       VERSION: ${{ needs.verify.outputs.version }}
     steps:
       - uses: actions/checkout@v4
@@ -144,11 +140,15 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
       - name: Build Rust engine for arm64
         working-directory: crates
-        run: |
-          cargo install cargo-ndk --locked
-          cargo ndk -t arm64-v8a -o ../apps/android/app/src/main/jniLibs build --release -p sync-engine
+        run: cargo ndk -t arm64-v8a -o ../apps/android/app/src/main/jniLibs build --release -p sync-engine
       - name: Build and name the APK
         env:
           SYNCFLOW_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -162,21 +162,25 @@ jobs:
             (cd apps/android && gradle assembleRelease)
             cp apps/android/app/build/outputs/apk/release/app-release.apk \
               "dist/syncflow-v$VERSION-android-arm64.apk"
+          elif [ "$PUBLISH" = "true" ]; then
+            # An app signed with a debug key can never be updated to a properly signed one.
+            echo "::error::no signing key; add the ANDROID_KEYSTORE_* secrets (see docs/development.md)"
+            exit 1
           else
-            echo "::warning::no signing key; publishing a debug-signed APK"
+            echo "::warning::no signing key; building a debug-signed APK"
             (cd apps/android && gradle assembleDebug)
             cp apps/android/app/build/outputs/apk/debug/app-debug.apk \
               "dist/syncflow-v$VERSION-android-arm64-debug.apk"
           fi
       - uses: actions/upload-artifact@v4
         with:
-          name: android-arm64
+          name: release-android-arm64
           path: dist/*.apk
           if-no-files-found: error
 
   publish:
     name: Publish release
-    needs: [verify, python, macos-app, android]
+    needs: [verify, tests, python, macos-app, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -190,6 +194,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: dist
+          pattern: release-*
           merge-multiple: true
       - name: Checksums + release notes
         run: |
