@@ -2,6 +2,7 @@ package com.syncflow.app
 
 import com.syncflow.engine.ConflictCopy
 import com.syncflow.engine.FileKind
+import com.syncflow.engine.FolderSyncReport
 import com.syncflow.engine.Side
 import com.syncflow.engine.SortBy
 
@@ -39,6 +40,18 @@ val SortBy.help
         SortBy.TYPE -> "Type (extension)"
         SortBy.DATE -> "Date modified, newest first"
     }
+
+/** What a finished sync with [there] did. */
+fun syncSummary(report: FolderSyncReport, here: String, there: String): String {
+    val deleted = report.deletedHere.size + report.deletedThere.size
+    val lines = listOfNotNull(
+        report.sent.size.takeIf { it > 0 }?.let { "${count(it, "file")} copied to $there." },
+        report.received.size.takeIf { it > 0 }?.let { "${count(it, "file")} copied to $here." },
+        deleted.takeIf { it > 0 }?.let { "${count(it, "file")} deleted." },
+        report.conflictCopies.takeIf { it.isNotEmpty() }?.let { conflictMessage(it, here, there) },
+    )
+    return if (lines.isEmpty()) "Nothing had changed." else lines.joinToString("\n")
+}
 
 /** Which version kept its name, and what the other one is called now. */
 fun conflictMessage(conflicts: List<ConflictCopy>, here: String, there: String): String {

@@ -28,6 +28,8 @@ class Outcome(
     val error: String?,
     /** Started by itself, so it does not interrupt the user. */
     val auto: Boolean = false,
+    /** Started by the user, who is told how it went. */
+    val asked: Boolean = !auto,
 )
 
 /** Process-wide view of the running sync, shared by the worker and the UI. */
@@ -64,6 +66,8 @@ data class SyncRequest(
     val decisions: Map<String, Decision> = emptyMap(),
     /** For an automatic sync: the changes that started it. */
     val changeId: String? = null,
+    /** False for the daily drive sync. Not stored: that one never waits in the queue. */
+    val asked: Boolean = changeId == null,
 ) {
     /** Stored in a file because work data is limited to 10 KB. */
     fun save(context: Context): File {
@@ -144,7 +148,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 ?: return Result.success()
             overview.devices
                 .filter { it.kind == DeviceKind.DRIVE && File(it.folder).isDirectory && it.id !in preferences.paused }
-                .forEach { run(SyncRequest(it.id, it.name, true)) }
+                .forEach { run(SyncRequest(it.id, it.name, true, asked = false)) }
         } else {
             val file = File(path)
             val request = runCatching { SyncRequest.load(file) }.getOrNull()
@@ -168,13 +172,13 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val outcome = try {
             val report = withContext(Dispatchers.IO) { sync(request) }
             note(request, finished = !report.cancelled)
-            Outcome(request.deviceId, request.name, report, null, auto)
+            Outcome(request.deviceId, request.name, report, null, auto, request.asked)
         } catch (error: CancellationException) {
             note(request, finished = false)
             throw error
         } catch (error: Exception) {
             note(request, finished = false)
-            Outcome(request.deviceId, request.name, null, explain(error), auto)
+            Outcome(request.deviceId, request.name, null, explain(error), auto, request.asked)
         } finally {
             SyncRunner.state.value = null
         }

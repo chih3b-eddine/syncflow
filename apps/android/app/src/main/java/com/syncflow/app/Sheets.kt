@@ -32,6 +32,7 @@ import com.syncflow.engine.SortBy
 import com.syncflow.engine.TwoVersions
 import com.syncflow.engine.VersionFile
 import java.io.File
+import kotlinx.coroutines.delay
 
 private fun title(sheet: Sheet): String = when (sheet) {
     Sheet.Add -> "Add a device"
@@ -58,6 +59,10 @@ private fun title(sheet: Sheet): String = when (sheet) {
     Sheet.Conflicts -> "Choose a version"
 
     is Sheet.Failed -> "${count(sheet.files.size, "file")} not synced"
+
+    is Sheet.Finished -> if (sheet.failed) "Could not sync" else "In sync with ${sheet.name}"
+
+    Sheet.Reset -> "Reset settings?"
 
     is Sheet.Preview -> sheet.path.substringAfterLast('/')
 
@@ -114,15 +119,7 @@ fun Sheets(model: AppViewModel) {
 
                 is Sheet.TypeCode -> TypeSheet(model)
 
-                Sheet.AddDrive -> {
-                    val volumes = remember { model.volumes() }
-                    if (volumes.isEmpty()) Note("Plug in a drive, then open this again.")
-                    volumes.forEach { volume ->
-                        Choice(volume.name, "Choose a folder on it") {
-                            model.open(Sheet.Folder(volume.path, volume.name))
-                        }
-                    }
-                }
+                Sheet.AddDrive -> DriveSheet(model)
 
                 is Sheet.Remove -> {
                     val drive = sheet.device.kind == DeviceKind.DRIVE
@@ -200,6 +197,26 @@ fun Sheets(model: AppViewModel) {
                     }
                 }
 
+                is Sheet.Finished -> {
+                    Note(sheet.text)
+                    if (sheet.conflicts) {
+                        PillButton("Choose a version", Modifier.fillMaxWidth(), primary = false) {
+                            model.open(Sheet.Conflicts)
+                        }
+                    }
+                    PillButton("OK", Modifier.fillMaxWidth()) { model.close() }
+                }
+
+                Sheet.Reset -> {
+                    Note("Your files, sync folder and devices stay as they are. The device name is reset too.")
+                    PillButton(
+                        "Reset settings",
+                        Modifier.fillMaxWidth(),
+                        primary = false,
+                        color = LocalPalette.current.bad,
+                    ) { model.resetSettings() }
+                }
+
                 Sheet.Filter -> FilterSheet(model)
 
                 Sheet.Sort -> SortBy.entries.forEach { sort ->
@@ -232,6 +249,33 @@ fun Sheets(model: AppViewModel) {
 
                 is Sheet.Checked -> CheckedSheet(model, sheet)
             }
+        }
+    }
+}
+
+/** The drives plugged in, looked for again every second. */
+@Composable
+private fun DriveSheet(model: AppViewModel) {
+    var volumes by remember { mutableStateOf(model.volumes()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1_000)
+            volumes = model.volumes()
+        }
+    }
+    if (volumes.isEmpty()) {
+        Note("Plug in a drive. It appears here within a few seconds.")
+        Note(
+            "If it does not, the phone cannot read its format. Most phones read exFAT, but not the Mac formats " +
+                "APFS and Mac OS Extended. Changing the format erases the drive, so copy its files first.",
+        )
+    }
+    volumes.forEach { volume ->
+        if (remember(volume) { volume.readable() }) {
+            Choice(volume.name, "Choose a folder on it") { model.open(Sheet.Folder(volume.path, volume.name)) }
+        } else {
+            Heading(volume.name)
+            RestartForDrive()
         }
     }
 }

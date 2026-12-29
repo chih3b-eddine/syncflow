@@ -23,6 +23,7 @@ fun SettingsScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
         Note("Tap, or drag the highlight.")
         Note("Device name")
         Field(model.deviceName, "Name other devices see", model::rename)
+        Toggle("Vibrate on tap", "A short buzz when you press something", model.vibrate, model::updateVibrate)
     }
 
     GlassCard(index = 1) {
@@ -45,7 +46,6 @@ fun SettingsScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
         Toggle("Wi-Fi only", "Never use mobile data", model.wifiOnly, model::updateWifiOnly)
         Toggle("Daily SSD sync", "While charging, if plugged in", model.dailyDriveSync, model::updateDaily)
         Toggle("Check for updates", "Once a day", model.checkUpdates, model::updateCheckUpdates)
-        Toggle("Vibrate on tap", "A short buzz when you press something", model.vibrate, model::updateVibrate)
         Fact("Encryption", "Set up by the pairing code", "Always on")
         Fact("Deletions", "You approve them at each sync", "Always ask")
     }
@@ -80,6 +80,7 @@ fun SettingsScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
             if (model.checking) InfinitySpinner(36.dp)
             Note("v${model.version}")
         }
+        ItemRow(onClick = { model.open(Sheet.Reset) }) { Label("Reset settings to default") }
         model.update?.let { update ->
             PillButton("Get version ${update.version}", Modifier.fillMaxWidth()) {
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.page)))

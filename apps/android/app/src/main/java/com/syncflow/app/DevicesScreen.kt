@@ -1,5 +1,7 @@
 package com.syncflow.app
 
+import android.content.ComponentName
+import android.content.Intent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -7,6 +9,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.syncflow.engine.DeviceKind
@@ -56,6 +59,13 @@ fun DevicesScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
         }
     }
 
+    if (model.driveLocked) {
+        GlassCard(index = 1) {
+            Heading("Restart to use your drive")
+            RestartForDrive()
+        }
+    }
+
     val conflicts = overview?.conflicts?.size ?: 0
     if (conflicts > 0) {
         GlassCard(index = 1) {
@@ -76,6 +86,17 @@ fun DevicesScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
                 "Tap + at the top to pair your Mac, or to add an SSD. Everything in your sync folder is then kept the same on both.",
             )
         }
+    }
+}
+
+/** Android opens USB drives only to apps started after they were allowed to use files. */
+@Composable
+fun RestartForDrive() {
+    val context = LocalContext.current
+    Note("Android lets SyncFlow use the drive once SyncFlow has been restarted.")
+    PillButton("Restart SyncFlow", Modifier.fillMaxWidth()) {
+        context.startActivity(Intent.makeRestartActivityTask(ComponentName(context, MainActivity::class.java)))
+        Runtime.getRuntime().exit(0)
     }
 }
 
