@@ -13,7 +13,7 @@ Android asks for access to all files.
 1. Mac: **+** → **Computer or phone** → show the QR code.
 2. Phone: **+** → **Computer or phone** → scan it.
 
-You can type the address and code instead, but scanning also proves that you
+A code stops working after five wrong tries; show a new one. You can type the address and code instead, but scanning also proves that you
 reached the right device.
 
 **SSD or USB drive**: plug it in, press **+** → **SSD or USB drive** and choose a

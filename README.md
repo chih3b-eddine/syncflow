@@ -34,8 +34,9 @@ Files move directly between your devices. There is no cloud.
 
 **Known issues**
 - [ ] Links (symlinks) and empty folders are not synced
-- [ ] The USB test `a_missing_server_and_a_pulled_cable_end_connections` sometimes times out (about 1 run in 9 on a Mac)
-- [ ] `test_history_lists_runs_and_empty_history` fails on macOS because of its temporary folder path
+- [ ] A typed pairing code can be intercepted by someone on the same network; scan the QR code instead
+- [ ] The phone stops answering other devices when its app is hidden
+- [ ] A file whose name the other device cannot store (such as `a:b.txt` on a phone) fails at every sync
 
 ## Layout
 
