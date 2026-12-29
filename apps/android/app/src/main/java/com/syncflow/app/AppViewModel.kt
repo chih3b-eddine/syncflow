@@ -115,9 +115,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { SyncRunner.outcome.collect { it?.let(::finished) } }
         // Keeps cards and tags current, including syncs started elsewhere.
         viewModelScope.launch {
+            var ticks = 0
             while (isActive) {
                 delay(15_000)
-                if (visible) refresh()
+                ticks += 1
+                // Asking every device whether it answers is the costly part,
+                // so it is done once a minute.
+                if (visible) refresh(probe = ticks % 4 == 0)
             }
         }
     }
@@ -180,14 +184,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun refresh() {
+    fun refresh(probe: Boolean = true) {
         viewModelScope.launch {
             val seen = runCatching {
                 withContext(Dispatchers.IO) { folderOverview(folder, stateDir) }
             }.onFailure { message = it.message.orEmpty() }.getOrNull() ?: return@launch
             overview = seen
             scannedAt = System.currentTimeMillis()
-            checkConnections(seen.devices)
+            if (probe) checkConnections(seen.devices)
         }
     }
 

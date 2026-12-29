@@ -1,4 +1,4 @@
-//! Free space of a volume, read from `df` because std has no API for it.
+//! Free space of a volume.
 
 use std::path::{Path, PathBuf};
 
@@ -32,8 +32,10 @@ impl StorageInfo {
 }
 
 /// Report capacity/free space for the volume containing `path`.
+#[cfg(unix)]
 pub fn storage_info(path: &Path) -> Result<StorageInfo> {
-    // df needs an existing path; walk up to the nearest ancestor.
+    use std::os::unix::ffi::OsStrExt;
+    // The call needs an existing path; walk up to the nearest ancestor.
     let mut target: PathBuf = path.to_path_buf();
     while !target.exists() {
         match target.parent() {
@@ -41,34 +43,37 @@ pub fn storage_info(path: &Path) -> Result<StorageInfo> {
             _ => break,
         }
     }
-    let output = std::process::Command::new("df")
-        .args(["-k", "-P"])
-        .arg(&target)
-        .output()
-        .map_err(|err| {
-            Error::InvalidInput(format!(
-                "storage reporting unavailable (df failed to run: {err})"
-            ))
-        })?;
-    if !output.status.success() {
-        return Err(Error::InvalidInput(format!(
-            "storage reporting unavailable (df exited with {})",
-            output.status
-        )));
-    }
-    let text = String::from_utf8_lossy(&output.stdout);
-    parse_df_output(&text)
-        .map(|(total_kib, used_kib, free_kib)| StorageInfo {
-            path: util::path_string(path),
-            total_bytes: total_kib * 1024,
-            used_bytes: used_kib * 1024,
-            free_bytes: free_kib * 1024,
-        })
-        .ok_or_else(|| {
-            Error::InvalidInput(format!(
-                "storage reporting unavailable (unparseable df output: {text:?})"
-            ))
-        })
+    let name = std::ffi::CString::new(target.as_os_str().as_bytes())
+        .map_err(|_| Error::InvalidInput("path contains a NUL byte".to_string()))?;
+    let mut stats = std::mem::MaybeUninit::<libc::statvfs>::uninit();
+    // SAFETY: `name` is a valid C string and `stats` is writable; it is only read after success.
+    let stats = unsafe {
+        if libc::statvfs(name.as_ptr(), stats.as_mut_ptr()) != 0 {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        stats.assume_init()
+    };
+    // The field widths differ between systems.
+    #[allow(clippy::unnecessary_cast)]
+    let (block, total, free, unused) = (
+        stats.f_frsize as u64,
+        stats.f_blocks as u64,
+        stats.f_bavail as u64,
+        stats.f_bfree as u64,
+    );
+    Ok(StorageInfo {
+        path: util::path_string(path),
+        total_bytes: total * block,
+        used_bytes: total.saturating_sub(unused) * block,
+        free_bytes: free * block,
+    })
+}
+
+#[cfg(not(unix))]
+pub fn storage_info(_path: &Path) -> Result<StorageInfo> {
+    Err(Error::InvalidInput(
+        "storage reporting is not available on this system".to_string(),
+    ))
 }
 
 /// Free bytes left untouched by any sync, for metadata and journals.
@@ -93,24 +98,6 @@ fn check_space(free: u64, needed: u64) -> Result<()> {
     Err(Error::InvalidInput(format!(
         "not enough free space: {needed} bytes needed, {free} available"
     )))
-}
-
-/// Parse `df -k -P` output into (total, used, free) KiB. The filesystem name may contain spaces.
-fn parse_df_output(text: &str) -> Option<(u64, u64, u64)> {
-    let line = text.lines().nth(1)?;
-    let fields: Vec<&str> = line.split_whitespace().collect();
-    if fields.len() < 6 {
-        return None;
-    }
-    // The capacity column is the one ending in '%'.
-    let capacity_index = fields.iter().position(|f| f.ends_with('%'))?;
-    if capacity_index < 3 {
-        return None;
-    }
-    let total: u64 = fields[capacity_index - 3].parse().ok()?;
-    let used: u64 = fields[capacity_index - 2].parse().ok()?;
-    let free: u64 = fields[capacity_index - 1].parse().ok()?;
-    Some((total, used, free))
 }
 
 /// Human-readable byte count, e.g. `1.5 GiB`.
@@ -138,15 +125,7 @@ mod tests {
         assert!(super::check_space(u64::MAX, u64::MAX).is_ok());
     }
 
-    use super::{format_bytes, parse_df_output};
-
-    #[test]
-    fn parses_posix_df_output() {
-        let text = "Filesystem 1024-blocks Used Available Capacity Mounted on\n\
-                    /dev/disk1 1000000 400000 600000 40% /\n";
-        assert_eq!(parse_df_output(text), Some((1_000_000, 400_000, 600_000)));
-        assert_eq!(parse_df_output("garbage"), None);
-    }
+    use super::format_bytes;
 
     #[test]
     fn formats_bytes_like_python() {
