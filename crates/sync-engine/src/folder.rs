@@ -143,7 +143,8 @@ pub fn load_base(state_dir: &Path, other_id: &str, root: &Path) -> PeerResult<St
 pub fn save_base(state_dir: &Path, other_id: &str, base: &LinkBase) -> PeerResult<()> {
     let path = base_path(state_dir, other_id)?;
     fs::create_dir_all(state_dir.join(LINKS_DIR))?;
-    util::write_json_atomic(&path, base)?;
+    // One entry per file, so not indented: smaller and faster.
+    util::write_bytes_atomic(&path, &serde_json::to_vec(base)?)?;
     Ok(())
 }
 
@@ -298,10 +299,25 @@ impl LocalFolder {
                 &entry.path,
             )?;
         }
-        move_into_place(staged, &target)?;
+        move_into_place(staged, &target).map_err(|err| explain_name(&entry.path, err.into()))?;
         util::set_mtime_best_effort(&target, entry.mtime);
         Ok(())
     }
+}
+
+/// Say so when a file most likely failed because of its name: phones and USB
+/// drives refuse some characters that a Mac allows.
+fn explain_name(path: &str, err: PeerError) -> PeerError {
+    let refused = path.split('/').any(|name| {
+        name.ends_with(['.', ' ']) || name.contains(['<', '>', ':', '"', '|', '?', '*', '\\'])
+    });
+    if !refused {
+        return err;
+    }
+    PeerError::InvalidInput(format!(
+        "{path} has a name this device or drive cannot store; rename it without \
+         < > : \" | ? * \\ and without a dot or space at the end ({err})"
+    ))
 }
 
 impl Folder for LocalFolder {
@@ -399,9 +415,8 @@ impl Folder for LocalFolder {
         let source = self.resolve(from)?;
         self.resolve(to)?;
         if !move_verified(&self.endpoint, from, to, hash) {
-            return Err(PeerError::Integrity(format!(
-                "could not rename {from} to {to}"
-            )));
+            let failure = PeerError::Integrity(format!("could not rename {from} to {to}"));
+            return Err(explain_name(to, failure));
         }
         prune_empty_parents(&self.endpoint.root, &source);
         Ok(())
@@ -454,6 +469,16 @@ pub struct FailedFile {
     pub error: String,
 }
 
+/// The two versions of a file changed on both sides.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct ConflictCopy {
+    pub path: String,
+    /// Whose version kept the name; the later edit does.
+    pub kept_from: Side,
+    /// The new name of the other side's version.
+    pub copy: String,
+}
+
 /// What a sync did, or with `dry_run` what it would do.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
 pub struct FolderSyncReport {
@@ -463,6 +488,8 @@ pub struct FolderSyncReport {
     pub deleted_there: Vec<String>,
     /// Files changed on both sides; both versions were kept.
     pub conflicts: Vec<String>,
+    /// Where each version in `conflicts` went.
+    pub conflict_copies: Vec<ConflictCopy>,
     /// Deletions waiting for a [`Decision`]; nothing happened to them.
     pub pending_deletions: Vec<PendingDeletion>,
     pub failed: Vec<FailedFile>,
@@ -810,7 +837,20 @@ fn describe(step: &Step, report: &mut FolderSyncReport) {
         Step::DeleteThere(_) => report.deleted_there.push(path),
         Step::MoveHere(_, to) => report.received.push(to.clone()),
         Step::MoveThere(_, to) => report.sent.push(to.clone()),
-        Step::Conflict { .. } => report.conflicts.push(path),
+        Step::Conflict {
+            keep_mine, copy, ..
+        } => {
+            report.conflict_copies.push(ConflictCopy {
+                path: path.clone(),
+                kept_from: if *keep_mine {
+                    Side::ThisDevice
+                } else {
+                    Side::OtherDevice
+                },
+                copy: copy.clone(),
+            });
+            report.conflicts.push(path);
+        }
     }
 }
 

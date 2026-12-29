@@ -629,3 +629,34 @@ fn stopping_a_network_copy_leaves_both_devices_able_to_sync_again() {
     assert_eq!(report.received, ["down.bin"]);
     assert_eq!(phone.read("down.bin"), big);
 }
+
+#[test]
+fn an_empty_file_can_change_case_too() {
+    let (a, b) = (Device::new(), Device::new());
+    a.write("Notes.txt", "");
+    a.write("other.txt", "");
+    sync(&a, &b);
+    fs::rename(a.root.join("Notes.txt"), a.root.join("tmp")).unwrap();
+    fs::rename(a.root.join("tmp"), a.root.join("notes.txt")).unwrap();
+
+    let report = sync(&a, &b);
+    assert!(report.complete(), "{report:?}");
+    assert_eq!(contents(&a.root), contents(&b.root));
+}
+
+#[test]
+fn a_conflict_says_where_each_version_went() {
+    let (a, b) = (Device::new(), Device::new());
+    a.write("notes.txt", "old");
+    sync(&a, &b);
+    a.write("notes.txt", "from a");
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    b.write("notes.txt", "from b");
+
+    let report = sync(&a, &b);
+    let conflict = &report.conflict_copies[0];
+    assert_eq!(conflict.path, "notes.txt");
+    assert_eq!(conflict.kept_from, Side::OtherDevice);
+    assert_eq!(a.read("notes.txt"), "from b");
+    assert_eq!(a.read(&conflict.copy), "from a");
+}

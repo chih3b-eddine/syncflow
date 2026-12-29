@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::control::CancellationToken;
 use crate::error::{Error, Result};
-use crate::hash::{hash_bytes, hash_file};
+use crate::hash::hash_bytes;
 use crate::util;
 
 /// Default transfer chunk size: 1 MiB. Benchmark before finalizing
@@ -173,6 +173,11 @@ pub fn copy_resumable_with_control(
     )?;
     on_bytes(offset)?;
 
+    // Hashed while it is copied, so the copy is not read again at the end.
+    let mut hasher = blake3::Hasher::new();
+    if offset > 0 {
+        std::io::copy(&mut File::open(part_path)?.take(offset), &mut hasher)?;
+    }
     {
         let mut source = File::open(source_path)?;
         source.seek(SeekFrom::Start(offset))?;
@@ -211,6 +216,7 @@ pub fn copy_resumable_with_control(
                 break; // Source shrank mid-copy; hash check will fail.
             }
             part.write_all(&buffer[..read])?;
+            hasher.update(&buffer[..read]);
             offset += read as u64;
             if offset - saved >= CHECKPOINT_BYTES {
                 checkpoint(&part, offset)?;
@@ -223,7 +229,7 @@ pub fn copy_resumable_with_control(
         }
         checkpoint(&part, offset)?;
     }
-    let actual_hash = hash_file(part_path)?;
+    let actual_hash = hasher.finalize().to_hex().to_string();
     if offset != expected_size || actual_hash != expected_hash {
         let _ = fs::remove_file(part_path);
         let _ = fs::remove_file(sidecar_path);

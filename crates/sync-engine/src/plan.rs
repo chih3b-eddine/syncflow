@@ -44,7 +44,7 @@ pub fn build_plan(
 }
 
 /// Pair deletions with additions of the same content: `(old_path, new_path)` renames.
-/// Empty files are never paired.
+/// Empty files are only paired when the name changed in letter case alone.
 pub fn detect_renames(plan: &SyncPlan) -> Vec<(String, String)> {
     let mut used: BTreeSet<&str> = BTreeSet::new();
     let mut renames = Vec::new();
@@ -58,7 +58,7 @@ pub fn detect_renames(plan: &SyncPlan) -> Vec<(String, String)> {
         } else {
             removed.source_entry.as_ref()
         };
-        let Some(old) = old.filter(|entry| entry.size > 0) else {
+        let Some(old) = old else {
             continue;
         };
         let wanted = if on_destination {
@@ -75,7 +75,10 @@ pub fn detect_renames(plan: &SyncPlan) -> Vec<(String, String)> {
             candidate.kind == ActionKind::Add
                 && candidate.direction == Some(wanted)
                 && !used.contains(candidate.path.as_str())
-                && entry.is_some_and(|entry| entry.hash == old.hash)
+                && entry.is_some_and(|entry| {
+                    entry.hash == old.hash
+                        && (old.size > 0 || entry.path.to_lowercase() == old.path.to_lowercase())
+                })
         });
         if let Some(added) = added {
             used.insert(added.path.as_str());

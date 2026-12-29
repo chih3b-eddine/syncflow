@@ -2,7 +2,8 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde::{Deserialize, Serialize};
 
@@ -38,12 +39,10 @@ pub fn scan_directory(root: &Path) -> Result<Manifest> {
             root.display()
         )));
     }
-    let mut entries: BTreeMap<String, FileEntry> = BTreeMap::new();
-    scan_into(root, "", true, &mut entries, None)?;
-    let mut manifest = Manifest::new(util::path_string(root));
-    manifest.scanned_at = util::utc_now_iso();
-    manifest.entries = entries;
-    Ok(manifest)
+    let mut files = Vec::new();
+    scan_into(root, "", true, &mut files, None)?;
+    hash_missing(&mut files)?;
+    Ok(manifest_of(root, files))
 }
 
 /// Hashes kept between runs, reused only if size, mtime, inode and ctime all match.
@@ -98,9 +97,62 @@ impl ScanCache {
     }
 }
 
-struct CacheRun<'a> {
-    old: &'a ScanCache,
-    new: BTreeMap<String, CacheRecord>,
+/// A file met while walking; `hash` is `None` until its content is read.
+struct Found {
+    source: PathBuf,
+    path: String,
+    size: u64,
+    mtime: f64,
+    identity: (u64, i64, i64),
+    hash: Option<String>,
+}
+
+/// Hash the files that need it, several at once.
+fn hash_missing(files: &mut Vec<Found>) -> Result<()> {
+    let missing: Vec<usize> = (0..files.len())
+        .filter(|&at| files[at].hash.is_none())
+        .collect();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    // More would not help: the disk becomes the limit.
+    let threads = std::thread::available_parallelism()
+        .map_or(1, |count| count.get())
+        .min(8)
+        .min(missing.len());
+    let next = AtomicUsize::new(0);
+    let hashed: Vec<Vec<(usize, Result<String>)>> = std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..threads)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut done = Vec::new();
+                    while let Some(&at) = missing.get(next.fetch_add(1, Ordering::Relaxed)) {
+                        done.push((at, hash_file(&files[at].source)));
+                    }
+                    done
+                })
+            })
+            .collect();
+        workers
+            .into_iter()
+            // A file must never look deleted because its worker crashed.
+            .map(|worker| {
+                worker
+                    .join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+            })
+            .collect()
+    });
+    for (at, hash) in hashed.into_iter().flatten() {
+        files[at].hash = match hash {
+            Ok(hash) => Some(hash),
+            // Deleted during the scan: not listed.
+            Err(Error::Io(err)) if err.kind() == std::io::ErrorKind::NotFound => None,
+            Err(err) => return Err(err),
+        };
+    }
+    files.retain(|file| file.hash.is_some());
+    Ok(())
 }
 
 /// [`scan_directory`], reusing and refreshing `cache`.
@@ -108,20 +160,43 @@ pub fn scan_directory_with_cache(root: &Path, cache: &mut ScanCache) -> Result<M
     if !root.is_dir() {
         return scan_directory(root);
     }
-    let mut entries = BTreeMap::new();
-    let mut run = CacheRun {
-        old: cache,
-        new: BTreeMap::new(),
-    };
-    scan_into(root, "", true, &mut entries, Some(&mut run))?;
-    let records = run.new;
+    let mut files = Vec::new();
+    scan_into(root, "", true, &mut files, Some(cache))?;
+    hash_missing(&mut files)?;
+    let records = files
+        .iter()
+        .map(|file| {
+            let record = CacheRecord {
+                size: file.size,
+                mtime: file.mtime,
+                identity: file.identity,
+                hash: file.hash.clone().unwrap_or_default(),
+            };
+            (file.path.clone(), record)
+        })
+        .collect();
     cache.changed = cache.records != records || cache.hash_algorithm != HASH_ALGORITHM;
     cache.records = records;
     cache.hash_algorithm = HASH_ALGORITHM.to_string();
+    Ok(manifest_of(root, files))
+}
+
+fn manifest_of(root: &Path, files: Vec<Found>) -> Manifest {
     let mut manifest = Manifest::new(util::path_string(root));
     manifest.scanned_at = util::utc_now_iso();
-    manifest.entries = entries;
-    Ok(manifest)
+    manifest.entries = files
+        .into_iter()
+        .map(|file| {
+            let entry = FileEntry {
+                path: file.path.clone(),
+                size: file.size,
+                mtime: file.mtime,
+                hash: file.hash.unwrap_or_default(),
+            };
+            (file.path, entry)
+        })
+        .collect();
+    manifest
 }
 
 /// `None` when the file no longer exists.
@@ -137,8 +212,8 @@ fn scan_into(
     dir: &Path,
     relative_prefix: &str,
     is_root: bool,
-    entries: &mut BTreeMap<String, FileEntry>,
-    mut cache: Option<&mut CacheRun<'_>>,
+    files: &mut Vec<Found>,
+    cache: Option<&ScanCache>,
 ) -> Result<()> {
     let mut children: Vec<fs::DirEntry> = Vec::new();
     for child in fs::read_dir(dir)? {
@@ -173,13 +248,7 @@ fn scan_into(
             if is_root && ROOT_METADATA_DIRS.contains(&name.as_str()) {
                 continue;
             }
-            scan_into(
-                &child.path(),
-                &relative_path,
-                false,
-                entries,
-                cache.as_deref_mut(),
-            )?;
+            scan_into(&child.path(), &relative_path, false, files, cache)?;
         } else if file_type.is_file() {
             let Some(metadata) = unless_gone(child.metadata())? else {
                 continue;
@@ -187,37 +256,19 @@ fn scan_into(
             let size = metadata.len();
             let mtime = util::mtime_seconds(&metadata);
             let file_identity = identity(&metadata);
-            let known = cache.as_deref().and_then(|run| {
-                run.old.records.get(&relative_path).filter(|record| {
+            let known = cache.and_then(|cache| {
+                cache.records.get(&relative_path).filter(|record| {
                     record.size == size && record.mtime == mtime && record.identity == file_identity
                 })
             });
-            let hash = match known {
-                Some(record) => record.hash.clone(),
-                None => match hash_file(&child.path()) {
-                    Ok(hash) => hash,
-                    Err(Error::Io(err)) if err.kind() == std::io::ErrorKind::NotFound => continue,
-                    Err(err) => return Err(err),
-                },
-            };
-            if let Some(run) = cache.as_deref_mut() {
-                run.new.insert(
-                    relative_path.clone(),
-                    CacheRecord {
-                        size,
-                        mtime,
-                        identity: file_identity,
-                        hash: hash.clone(),
-                    },
-                );
-            }
-            let entry = FileEntry {
-                path: relative_path.clone(),
+            files.push(Found {
+                source: child.path(),
+                path: relative_path,
                 size,
                 mtime,
-                hash,
-            };
-            entries.insert(relative_path, entry);
+                identity: file_identity,
+                hash: known.map(|record| record.hash.clone()),
+            });
         }
         // Anything else (sockets, fifos, devices) is not user file data.
     }

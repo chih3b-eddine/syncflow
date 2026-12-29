@@ -39,9 +39,9 @@ pub use control::{CancellationToken, SyncProgress};
 pub use duplicates::{find_exact_duplicates, find_name_collisions, DuplicateGroup, NameCollision};
 pub use error::{Error, Result};
 pub use folder::{
-    link_status, load_base, node_id, sync_folders, Decision, FailedFile, Folder, FolderSyncOptions,
-    FolderSyncReport, LinkBase, LinkStatus, LocalFolder, PendingDeletion, Side, StoredBase,
-    Transfer,
+    link_status, load_base, node_id, sync_folders, ConflictCopy, Decision, FailedFile, Folder,
+    FolderSyncOptions, FolderSyncReport, LinkBase, LinkStatus, LocalFolder, PendingDeletion, Side,
+    StoredBase, Transfer,
 };
 pub use folder_net::{list_partners, pair_partner, unpair, Identity, Partner, RemoteFolder};
 pub use hash::{hash_bytes, hash_file, HASH_ALGORITHM};

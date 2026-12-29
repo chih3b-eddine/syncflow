@@ -1208,6 +1208,14 @@ impl PairingOffer {
     }
 }
 
+impl fmt::Debug for ServerState {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ServerState")
+            .field("root", &self.root)
+            .finish_non_exhaustive()
+    }
+}
+
 struct ServerState {
     root: PathBuf,
     state_dir: PathBuf,
@@ -1229,6 +1237,7 @@ pub struct PeerServer {
     pairing_code: Arc<Mutex<PairingOffer>>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
+    state: Arc<ServerState>,
 }
 
 impl PeerServer {
@@ -1255,6 +1264,7 @@ impl PeerServer {
         });
         let stop = Arc::new(AtomicBool::new(false));
         let thread_stop = Arc::clone(&stop);
+        let serving = Arc::clone(&state);
         let open = Arc::new(());
         let thread = thread::Builder::new()
             .name("syncflow-peer-server".to_string())
@@ -1296,6 +1306,7 @@ impl PeerServer {
             pairing_code,
             stop,
             thread: Some(thread),
+            state: serving,
         })
     }
 
@@ -1306,6 +1317,11 @@ impl PeerServer {
 
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    /// Whether another device is syncing with this one right now.
+    pub fn is_syncing(&self) -> bool {
+        self.state.sync_lock.try_lock().is_err()
     }
 
     /// Allow pairing with this code, or stop allowing it. Only show the code on screen.

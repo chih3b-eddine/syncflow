@@ -712,6 +712,9 @@ _UniffiLib.uniffi_sync_engine_checksum_method_discoveryresponderhandle_port.rest
 _UniffiLib.uniffi_sync_engine_checksum_method_discoveryresponderhandle_stop.argtypes = (
 )
 _UniffiLib.uniffi_sync_engine_checksum_method_discoveryresponderhandle_stop.restype = ctypes.c_uint16
+_UniffiLib.uniffi_sync_engine_checksum_method_peerserverhandle_is_syncing.argtypes = (
+)
+_UniffiLib.uniffi_sync_engine_checksum_method_peerserverhandle_is_syncing.restype = ctypes.c_uint16
 _UniffiLib.uniffi_sync_engine_checksum_method_peerserverhandle_port.argtypes = (
 )
 _UniffiLib.uniffi_sync_engine_checksum_method_peerserverhandle_port.restype = ctypes.c_uint16
@@ -1056,6 +1059,11 @@ _UniffiLib.uniffi_sync_engine_fn_method_discoveryresponderhandle_stop.argtypes =
     ctypes.POINTER(_UniffiRustCallStatus),
 )
 _UniffiLib.uniffi_sync_engine_fn_method_discoveryresponderhandle_stop.restype = None
+_UniffiLib.uniffi_sync_engine_fn_method_peerserverhandle_is_syncing.argtypes = (
+    ctypes.c_uint64,
+    ctypes.POINTER(_UniffiRustCallStatus),
+)
+_UniffiLib.uniffi_sync_engine_fn_method_peerserverhandle_is_syncing.restype = ctypes.c_int8
 _UniffiLib.uniffi_sync_engine_fn_method_peerserverhandle_port.argtypes = (
     ctypes.c_uint64,
     ctypes.POINTER(_UniffiRustCallStatus),
@@ -1518,6 +1526,8 @@ def _uniffi_check_api_checksums(lib):
     if lib.uniffi_sync_engine_checksum_method_discoveryresponderhandle_port() != 65448:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_method_discoveryresponderhandle_stop() != 11057:
+        raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    if lib.uniffi_sync_engine_checksum_method_peerserverhandle_is_syncing() != 58565:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     if lib.uniffi_sync_engine_checksum_method_peerserverhandle_port() != 19259:
         raise InternalError("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
@@ -2124,6 +2134,94 @@ class _UniffiFfiConverterTypeActionResult(_UniffiConverterRustBuffer):
         _UniffiFfiConverterUInt64.write(value.resumed_from_bytes, buf)
         _UniffiFfiConverterOptionalString.write(value.preserved_path, buf)
         _UniffiFfiConverterOptionalString.write(value.conflict_copy, buf)
+
+
+
+
+
+
+class Side(enum.Enum):
+    """
+    Which side of the sync, seen from the device running it.
+"""
+    
+    THIS_DEVICE = 0
+    
+    OTHER_DEVICE = 1
+    
+
+
+class _UniffiFfiConverterTypeSide(_UniffiConverterRustBuffer):
+    @staticmethod
+    def read(buf):
+        variant = buf.read_i32()
+        if variant == 1:
+            return Side.THIS_DEVICE
+        if variant == 2:
+            return Side.OTHER_DEVICE
+        raise InternalError("Raw enum value doesn't match any cases")
+
+    @staticmethod
+    def check_lower(value):
+        if value == Side.THIS_DEVICE:
+            return
+        if value == Side.OTHER_DEVICE:
+            return
+        raise ValueError(value)
+
+    @staticmethod
+    def write(value, buf):
+        if value == Side.THIS_DEVICE:
+            buf.write_i32(1)
+        if value == Side.OTHER_DEVICE:
+            buf.write_i32(2)
+
+
+
+@dataclass
+class ConflictCopy:
+    """
+    The two versions of a file changed on both sides.
+"""
+    def __init__(self, *, path:str, kept_from:Side, copy:str):
+        self.path = path
+        self.kept_from = kept_from
+        self.copy = copy
+        
+        
+
+    
+    def __str__(self):
+        return "ConflictCopy(path={}, kept_from={}, copy={})".format(self.path, self.kept_from, self.copy)
+    def __eq__(self, other):
+        if self.path != other.path:
+            return False
+        if self.kept_from != other.kept_from:
+            return False
+        if self.copy != other.copy:
+            return False
+        return True
+
+class _UniffiFfiConverterTypeConflictCopy(_UniffiConverterRustBuffer):
+    @staticmethod
+    def read(buf):
+        return ConflictCopy(
+            path=_UniffiFfiConverterString.read(buf),
+            kept_from=_UniffiFfiConverterTypeSide.read(buf),
+            copy=_UniffiFfiConverterString.read(buf),
+        )
+
+    @staticmethod
+    def check_lower(value):
+        _UniffiFfiConverterString.check_lower(value.path)
+        _UniffiFfiConverterTypeSide.check_lower(value.kept_from)
+        _UniffiFfiConverterString.check_lower(value.copy)
+
+    @staticmethod
+    def write(value, buf):
+        _UniffiFfiConverterString.write(value.path, buf)
+        _UniffiFfiConverterTypeSide.write(value.kept_from, buf)
+        _UniffiFfiConverterString.write(value.copy, buf)
 
 @dataclass
 class ConflictInfo:
@@ -2820,48 +2918,28 @@ class _UniffiFfiConverterTypeFolderOptions(_UniffiConverterRustBuffer):
         _UniffiFfiConverterSequenceString.write(value.exclusions, buf)
         _UniffiFfiConverterBoolean.write(value.dry_run, buf)
 
+class _UniffiFfiConverterSequenceTypeConflictCopy(_UniffiConverterRustBuffer):
+    @classmethod
+    def check_lower(cls, value):
+        for item in value:
+            _UniffiFfiConverterTypeConflictCopy.check_lower(item)
 
+    @classmethod
+    def write(cls, value, buf):
+        items = len(value)
+        buf.write_i32(items)
+        for item in value:
+            _UniffiFfiConverterTypeConflictCopy.write(item, buf)
 
+    @classmethod
+    def read(cls, buf):
+        count = buf.read_i32()
+        if count < 0:
+            raise InternalError("Unexpected negative sequence length")
 
-
-
-class Side(enum.Enum):
-    """
-    Which side of the sync, seen from the device running it.
-"""
-    
-    THIS_DEVICE = 0
-    
-    OTHER_DEVICE = 1
-    
-
-
-class _UniffiFfiConverterTypeSide(_UniffiConverterRustBuffer):
-    @staticmethod
-    def read(buf):
-        variant = buf.read_i32()
-        if variant == 1:
-            return Side.THIS_DEVICE
-        if variant == 2:
-            return Side.OTHER_DEVICE
-        raise InternalError("Raw enum value doesn't match any cases")
-
-    @staticmethod
-    def check_lower(value):
-        if value == Side.THIS_DEVICE:
-            return
-        if value == Side.OTHER_DEVICE:
-            return
-        raise ValueError(value)
-
-    @staticmethod
-    def write(value, buf):
-        if value == Side.THIS_DEVICE:
-            buf.write_i32(1)
-        if value == Side.OTHER_DEVICE:
-            buf.write_i32(2)
-
-
+        return [
+            _UniffiFfiConverterTypeConflictCopy.read(buf) for i in range(count)
+        ]
 
 @dataclass
 class PendingDeletion:
@@ -2956,12 +3034,13 @@ class FolderSyncReport:
     """
     What a sync did, or with `dry_run` what it would do.
 """
-    def __init__(self, *, sent:typing.List[str], received:typing.List[str], deleted_here:typing.List[str], deleted_there:typing.List[str], conflicts:typing.List[str], pending_deletions:typing.List[PendingDeletion], failed:typing.List[FailedFile], bytes_total:int, cancelled:bool):
+    def __init__(self, *, sent:typing.List[str], received:typing.List[str], deleted_here:typing.List[str], deleted_there:typing.List[str], conflicts:typing.List[str], conflict_copies:typing.List[ConflictCopy], pending_deletions:typing.List[PendingDeletion], failed:typing.List[FailedFile], bytes_total:int, cancelled:bool):
         self.sent = sent
         self.received = received
         self.deleted_here = deleted_here
         self.deleted_there = deleted_there
         self.conflicts = conflicts
+        self.conflict_copies = conflict_copies
         self.pending_deletions = pending_deletions
         self.failed = failed
         self.bytes_total = bytes_total
@@ -2971,7 +3050,7 @@ class FolderSyncReport:
 
     
     def __str__(self):
-        return "FolderSyncReport(sent={}, received={}, deleted_here={}, deleted_there={}, conflicts={}, pending_deletions={}, failed={}, bytes_total={}, cancelled={})".format(self.sent, self.received, self.deleted_here, self.deleted_there, self.conflicts, self.pending_deletions, self.failed, self.bytes_total, self.cancelled)
+        return "FolderSyncReport(sent={}, received={}, deleted_here={}, deleted_there={}, conflicts={}, conflict_copies={}, pending_deletions={}, failed={}, bytes_total={}, cancelled={})".format(self.sent, self.received, self.deleted_here, self.deleted_there, self.conflicts, self.conflict_copies, self.pending_deletions, self.failed, self.bytes_total, self.cancelled)
     def __eq__(self, other):
         if self.sent != other.sent:
             return False
@@ -2982,6 +3061,8 @@ class FolderSyncReport:
         if self.deleted_there != other.deleted_there:
             return False
         if self.conflicts != other.conflicts:
+            return False
+        if self.conflict_copies != other.conflict_copies:
             return False
         if self.pending_deletions != other.pending_deletions:
             return False
@@ -3002,6 +3083,7 @@ class _UniffiFfiConverterTypeFolderSyncReport(_UniffiConverterRustBuffer):
             deleted_here=_UniffiFfiConverterSequenceString.read(buf),
             deleted_there=_UniffiFfiConverterSequenceString.read(buf),
             conflicts=_UniffiFfiConverterSequenceString.read(buf),
+            conflict_copies=_UniffiFfiConverterSequenceTypeConflictCopy.read(buf),
             pending_deletions=_UniffiFfiConverterSequenceTypePendingDeletion.read(buf),
             failed=_UniffiFfiConverterSequenceTypeFailedFile.read(buf),
             bytes_total=_UniffiFfiConverterUInt64.read(buf),
@@ -3015,6 +3097,7 @@ class _UniffiFfiConverterTypeFolderSyncReport(_UniffiConverterRustBuffer):
         _UniffiFfiConverterSequenceString.check_lower(value.deleted_here)
         _UniffiFfiConverterSequenceString.check_lower(value.deleted_there)
         _UniffiFfiConverterSequenceString.check_lower(value.conflicts)
+        _UniffiFfiConverterSequenceTypeConflictCopy.check_lower(value.conflict_copies)
         _UniffiFfiConverterSequenceTypePendingDeletion.check_lower(value.pending_deletions)
         _UniffiFfiConverterSequenceTypeFailedFile.check_lower(value.failed)
         _UniffiFfiConverterUInt64.check_lower(value.bytes_total)
@@ -3027,6 +3110,7 @@ class _UniffiFfiConverterTypeFolderSyncReport(_UniffiConverterRustBuffer):
         _UniffiFfiConverterSequenceString.write(value.deleted_here, buf)
         _UniffiFfiConverterSequenceString.write(value.deleted_there, buf)
         _UniffiFfiConverterSequenceString.write(value.conflicts, buf)
+        _UniffiFfiConverterSequenceTypeConflictCopy.write(value.conflict_copies, buf)
         _UniffiFfiConverterSequenceTypePendingDeletion.write(value.pending_deletions, buf)
         _UniffiFfiConverterSequenceTypeFailedFile.write(value.failed, buf)
         _UniffiFfiConverterUInt64.write(value.bytes_total, buf)
@@ -5490,6 +5574,11 @@ class PeerServerHandleProtocol(typing.Protocol):
     `stop()` is idempotent and dropping the handle also stops it.
 """
     
+    def is_syncing(self, ) -> bool:
+        """
+        Whether another device is syncing with this one right now.
+"""
+        raise NotImplementedError
     def port(self, ) -> int:
         """
         The bound TCP port (useful when started with port 0).
@@ -5534,6 +5623,21 @@ class PeerServerHandle(PeerServerHandleProtocol):
         inst = cls.__new__(cls)
         inst._handle = handle
         return inst
+    def is_syncing(self, ) -> bool:
+        """
+        Whether another device is syncing with this one right now.
+"""
+        _uniffi_lowered_args = (
+            self._uniffi_clone_handle(),
+        )
+        _uniffi_lift_return = _UniffiFfiConverterBoolean.lift
+        _uniffi_error_converter = None
+        _uniffi_ffi_result = _uniffi_rust_call_with_error(
+            _uniffi_error_converter,
+            _UniffiLib.uniffi_sync_engine_fn_method_peerserverhandle_is_syncing,
+            *_uniffi_lowered_args,
+        )
+        return _uniffi_lift_return(_uniffi_ffi_result)
     def port(self, ) -> int:
         """
         The bound TCP port (useful when started with port 0).
@@ -7881,9 +7985,9 @@ __all__ = [
     "ActionKind",
     "Direction",
     "ActionStatus",
+    "Side",
     "DeviceKind",
     "Decision",
-    "Side",
     "SyncMode",
     "PeerSyncError",
     "SyncError",
@@ -7891,6 +7995,7 @@ __all__ = [
     "FileEntry",
     "PlanAction",
     "ActionResult",
+    "ConflictCopy",
     "ConflictInfo",
     "Device",
     "DeviceFile",

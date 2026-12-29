@@ -1118,6 +1118,15 @@ impl PeerServerHandle {
             .unwrap_or(0)
     }
 
+    /// Whether another device is syncing with this one right now.
+    pub fn is_syncing(&self) -> bool {
+        self.inner
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .as_ref()
+            .is_some_and(|server| server.is_syncing())
+    }
+
     /// Offer or withdraw pairing with a short code shown out of band.
     pub fn set_pairing_code(&self, pairing_code: Option<String>) {
         if let Some(server) = self
