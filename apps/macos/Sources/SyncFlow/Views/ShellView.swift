@@ -21,11 +21,18 @@ struct ShellView: View {
             }
         }
         .task {
-            NSApp.applicationIconImage = Logo.dockIcon
+            if !hasSystemIcon { NSApp.applicationIconImage = Logo.dockIcon }
             model.start()
             await updates.checkIfNeeded()
         }
     }
+}
+
+/// From macOS 26 on, the system draws the app's icon in the style the user chose.
+/// An app built with an older Xcode can be told that macOS 26 is 16.
+private var hasSystemIcon: Bool {
+    guard #available(macOS 16, *) else { return false }
+    return Bundle.main.bundleIdentifier != nil
 }
 
 /// Picks the palette matching the current colour scheme.

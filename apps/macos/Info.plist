@@ -23,6 +23,9 @@
 	<string>SyncFlow</string>
 	<key>CFBundleIconFile</key>
 	<string>SyncFlow</string>
+	<!-- From macOS 26 on, in Assets.car; older versions use the file above. -->
+	<key>CFBundleIconName</key>
+	<string>SyncFlow</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSLocalNetworkUsageDescription</key>
