@@ -73,12 +73,6 @@ private struct ShellContent: View {
             palette.background.ignoresSafeArea()
             VStack(spacing: 0) {
                 header
-                if !model.message.isEmpty {
-                    ItemRow(action: { model.message = "" }) {
-                        Note(model.message, color: palette.text)
-                    }
-                    .padding(.horizontal, 24)
-                }
                 screen
                     .id(model.screen)
                     .transition(.asymmetric(
@@ -96,11 +90,6 @@ private struct ShellContent: View {
             }
             .padding(.bottom, 6)
             SheetHost()
-        }
-        .task(id: model.message) {
-            guard !model.message.isEmpty else { return }
-            try? await Task.sleep(nanoseconds: 6_000_000_000)
-            if !Task.isCancelled { model.message = "" }
         }
     }
 

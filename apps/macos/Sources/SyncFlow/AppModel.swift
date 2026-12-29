@@ -31,13 +31,14 @@ enum Sheet: Equatable {
     case addDrive
     case remove(DeviceSummary)
     case approve(Approval)
-    /// Deleted files, or earlier versions of replaced ones.
-    case deleted([TrashedFile], replaced: Bool)
+    /// Deleted files, or earlier versions of replaced ones; `restored` was just put back.
+    case deleted([TrashedFile], replaced: Bool, restored: String = "")
     /// Files with two versions; read from the overview, so it follows each choice.
     case conflicts
     case failed([FailedFile])
-    /// How a sync the user started went.
-    case finished(SyncResult)
+    /// Something to tell; with `conflicts`, files wait for a choice between two versions.
+    case notice(title: String, text: String, conflicts: Bool = false)
+    case pairing
     /// Asks before the settings go back to their defaults.
     case reset
     /// A file of the sync folder; `duplicate` when opened from Duplicates.
@@ -49,13 +50,6 @@ enum Sheet: Equatable {
     /// Asks before a limit deletes `frees` bytes of old copies.
     case limitCopies(UInt64?, frees: UInt64)
     case checked(AvailableUpdate?, failed: Bool)
-}
-
-struct SyncResult: Equatable {
-    let name: String
-    let text: String
-    var failed = false
-    var conflicts = false
 }
 
 /// A copy marked to be removed or kept, and whether that may change.
@@ -106,7 +100,10 @@ final class AppModel: ObservableObject {
 
     @Published var screen = Screen.devices
     @Published var sheet: Sheet?
-    @Published var message = ""
+    /// Popups that came while another was open.
+    private var waiting: [Sheet] = []
+    /// The last notice for each problem that is found again and again, such as a missing folder.
+    private var told: [String: Sheet] = [:]
     @Published private(set) var overview: Overview?
     /// Space taken by deleted and replaced files.
     @Published private(set) var copies: OldCopies?
@@ -286,8 +283,10 @@ final class AppModel: ObservableObject {
             // Being found again after an address change is a convenience only.
             discovery = try? startDiscoveryResponder(name: deviceName, tcpPort: serverPort,
                                                      host: "0.0.0.0", udpPort: discoveryPort)
+            told["server"] = nil
         } catch {
-            message = "Other devices cannot reach this Mac: \(describe(error))"
+            tellOnce("server", "Not reachable",
+                     "Other devices cannot reach this Mac. \(describe(error))")
         }
     }
 
@@ -307,6 +306,7 @@ final class AppModel: ObservableObject {
                 let seen = try await background {
                     try folderOverview(root: root, stateDir: state, ignored: ignoring)
                 }
+                told["folder"] = nil
                 if seen != overview { overview = seen }
                 let kept = try? await background { try oldCopies(root: root, stateDir: state) }
                 if kept != copies { copies = kept }
@@ -314,7 +314,7 @@ final class AppModel: ObservableObject {
                 if probe { checkConnections(seen.devices) }
             } catch {
                 overview = nil
-                message = describe(error)
+                tellOnce("folder", "Cannot read the sync folder", describe(error))
             }
         }
     }
@@ -360,8 +360,6 @@ final class AppModel: ObservableObject {
     }
 
     func show(_ next: Screen) {
-        // A message belongs to the screen it appeared on.
-        if next != screen { message = "" }
         screen = next
     }
 
@@ -398,7 +396,35 @@ final class AppModel: ObservableObject {
 
     func close() {
         if case .showCode = sheet { server?.setPairingCode(pairingCode: nil) }
-        sheet = nil
+        sheet = waiting.isEmpty ? nil : waiting.removeFirst()
+    }
+
+    /// Answers something the user did, in place of the popup they did it in.
+    private func tell(_ title: String, _ text: String) {
+        let notice = Sheet.notice(title: title, text: text)
+        switch sheet {
+        case .notice, .approve, .failed, .showCode: showLater(notice)
+        default: sheet = notice
+        }
+    }
+
+    private func tell(_ error: Error) { tell("Something went wrong", describe(error)) }
+
+    /// Shows what nobody is waiting for, once no other popup is open.
+    private func showLater(_ next: Sheet) {
+        if sheet == nil {
+            sheet = next
+        } else if next != sheet && !waiting.contains(next) {
+            waiting.append(next)
+        }
+    }
+
+    /// Says it again only when it changed, or went away in between.
+    private func tellOnce(_ problem: String, _ title: String, _ text: String) {
+        let notice = Sheet.notice(title: title, text: text)
+        guard told[problem] != notice else { return }
+        told[problem] = notice
+        showLater(notice)
     }
 
     // MARK: Syncing
@@ -407,10 +433,7 @@ final class AppModel: ObservableObject {
     func sync(_ device: DeviceSummary, decisions: [String: Decision] = [:], auto: Bool = false,
               asked: Bool = true) {
         guard running == nil else { return }
-        if !auto {
-            message = ""
-            paused.remove(device.id)
-        }
+        if !auto { paused.remove(device.id) }
         running = RunState(deviceId: device.id)
         let handle = SyncCancelHandle()
         cancel = handle
@@ -454,16 +477,8 @@ final class AppModel: ObservableObject {
             } catch {
                 note(finished: false)
                 // An automatic sync tries again by itself.
-                if !auto { failed(error, with: device, asked: asked) }
+                if !auto { showLater(.notice(title: "Could not sync", text: describe(error))) }
             }
-        }
-    }
-
-    private func failed(_ error: Error, with device: DeviceSummary, asked: Bool) {
-        if asked && sheet == nil {
-            sheet = .finished(SyncResult(name: device.name, text: describe(error), failed: true))
-        } else {
-            message = describe(error)
         }
     }
 
@@ -472,23 +487,27 @@ final class AppModel: ObservableObject {
         let pending = report.pendingDeletions
         if auto {
             if !pending.isEmpty {
-                message = "\(count(pending.count, "deletion")) to review: "
-                    + "press Sync on \(device.name)."
-                notify("Sync with \(device.name)", message)
+                let title = "\(count(pending.count, "deletion")) to review"
+                let text = "Press Sync on \(device.name) to look at them."
+                tellOnce(device.id, title, text)
+                notify(title, text)
             } else if let failure = report.failed.first {
-                message = "\(count(report.failed.count, "file")) could not be synced: "
-                    + failure.error
+                tellOnce(device.id, "\(count(report.failed.count, "file")) not synced",
+                         failure.error)
+            } else {
+                told[device.id] = nil
             }
         } else if !pending.isEmpty {
             sheet = .approve(Approval(deviceId: device.id, deviceName: device.name,
                                       pending: pending))
         } else if !report.failed.isEmpty {
             sheet = .failed(report.failed)
-        } else if asked && !report.cancelled && sheet == nil {
+        } else if asked && !report.cancelled {
             // A paused device says so on its card.
             let text = syncSummary(report, here: "this Mac", there: device.name)
-            sheet = .finished(SyncResult(name: device.name, text: text,
-                                         conflicts: !report.conflicts.isEmpty))
+            told[device.id] = nil
+            showLater(.notice(title: "In sync with \(device.name)", text: text,
+                              conflicts: !report.conflicts.isEmpty))
         }
     }
 
@@ -518,12 +537,12 @@ final class AppModel: ObservableObject {
 
     func showCode() {
         guard let server else {
-            message = "Turn on “Reachable while open” in Settings first."
+            tell("Cannot show a code", "Turn on “Reachable while open” in Settings first.")
             return
         }
         // With only a cable, the address is a placeholder: the cable is tried first.
         guard let address = localAddress() ?? (isUsbConnected() ? "127.0.0.1" : nil) else {
-            message = "Connect to a network first."
+            tell("Cannot show a code", "Connect to a network first.")
             return
         }
         do {
@@ -543,7 +562,7 @@ final class AppModel: ObservableObject {
                               code: code)
             waitForPairing(devicesBefore: overview?.devices.count ?? 0)
         } catch {
-            message = describe(error)
+            tell(error)
         }
     }
 
@@ -558,7 +577,7 @@ final class AppModel: ObservableObject {
                 if let seen, seen.devices.count > devicesBefore {
                     overview = seen
                     close()
-                    message = "Paired."
+                    tell("Paired", "Press Sync on the new device to start.")
                     refresh()
                 }
             }
@@ -573,10 +592,9 @@ final class AppModel: ObservableObject {
     }
 
     func pair(address: String, code: String) {
-        close()
-        message = "Pairing…"
         let parts = address.trimmingCharacters(in: .whitespaces).split(separator: ":")
         guard let host = parts.first else { return }
+        sheet = .pairing
         let port = parts.count > 1 ? UInt16(parts[1]) ?? serverPort : serverPort
         let config = connectionTo(host: String(host), port: port)
         let state = stateDirectory
@@ -585,7 +603,7 @@ final class AppModel: ObservableObject {
             _ = try pairDevice(connection: config, code: code, listenPort: serverPort,
                                stateDir: state, fingerprint: nil)
         } then: {
-            self.message = "Paired."
+            self.tell("Paired", "Press Sync on the new device to start.")
         }
     }
 
@@ -618,7 +636,8 @@ final class AppModel: ObservableObject {
         close()
         guard let chosen = chooseFolder(startingAt: volume, prompt: "Use this folder") else { return }
         guard chosen.path.hasPrefix(volume.path), chosen.path != volume.path else {
-            message = "Choose or create a folder on the drive, not the whole drive."
+            tell("Choose another folder",
+                 "Choose or create a folder on the drive, not the whole drive.")
             return
         }
         let (state, name) = (stateDirectory, volume.lastPathComponent)
@@ -632,7 +651,7 @@ final class AppModel: ObservableObject {
         perform {
             try forgetDevice(stateDir: state, id: device.id)
         } then: {
-            self.message = "Removed \(device.name). No files were deleted."
+            self.tell("Removed \(device.name)", "No files were deleted.")
         }
     }
 
@@ -643,7 +662,7 @@ final class AppModel: ObservableObject {
                 then()
                 refresh()
             } catch {
-                message = describe(error)
+                tell(error)
             }
         }
     }
@@ -656,7 +675,8 @@ final class AppModel: ObservableObject {
                                         prompt: "Sync this folder") else { return }
         // The whole disk or home folder is never a sync folder.
         guard chosen.path != "/", chosen.standardizedFileURL != home.standardizedFileURL else {
-            message = "Choose or create a folder to sync, not your whole home folder."
+            tell("Choose another folder",
+                 "Choose or create a folder to sync, not your whole home folder.")
             return
         }
         folder = chosen.path
@@ -675,12 +695,13 @@ final class AppModel: ObservableObject {
             _ = try removeDuplicateFiles(root: root, stateDir: state, paths: paths, alsoOn: others)
         } then: {
             let noun = paths.count == 1 ? "copy" : "copies"
-            self.message = "Moved \(paths.count) \(noun) to the trash."
+            self.tell("Moved \(paths.count) \(noun) to the trash",
+                      "Restore them under Recently deleted in Settings.")
         }
     }
 
     /// Deleted files, or earlier versions of replaced ones.
-    func showDeleted(replaced: Bool) {
+    func showDeleted(replaced: Bool, restored: String = "") {
         let (root, state) = (folder, stateDirectory)
         Task {
             do {
@@ -688,9 +709,9 @@ final class AppModel: ObservableObject {
                     replaced ? try replacedFiles(root: root, stateDir: state)
                         : try recentlyDeleted(root: root, stateDir: state)
                 }
-                sheet = .deleted(files, replaced: replaced)
+                sheet = .deleted(files, replaced: replaced, restored: restored)
             } catch {
-                message = describe(error)
+                tell(error)
             }
         }
     }
@@ -701,8 +722,7 @@ final class AppModel: ObservableObject {
             _ = replaced ? try restoreVersion(root: root, stateDir: state, id: file.id)
                 : try restoreDeleted(root: root, stateDir: state, id: file.id)
         } then: {
-            self.message = "Restored \(file.path)."
-            self.showDeleted(replaced: replaced)
+            self.showDeleted(replaced: replaced, restored: file.path)
         }
     }
 
@@ -725,7 +745,7 @@ final class AppModel: ObservableObject {
                     applyLimit(limit)
                 }
             } catch {
-                message = describe(error)
+                tell(error)
             }
         }
     }
@@ -767,7 +787,7 @@ final class AppModel: ObservableObject {
                 if seen.conflicts.isEmpty { close() }
                 syncWhenQuiet()
             } catch {
-                message = describe(error)
+                tell(error)
             }
         }
     }

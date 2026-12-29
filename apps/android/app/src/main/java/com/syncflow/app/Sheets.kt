@@ -60,7 +60,9 @@ private fun title(sheet: Sheet): String = when (sheet) {
 
     is Sheet.Failed -> "${count(sheet.files.size, "file")} not synced"
 
-    is Sheet.Finished -> if (sheet.failed) "Could not sync" else "In sync with ${sheet.name}"
+    is Sheet.Notice -> sheet.title
+
+    Sheet.Pairing -> "Pairing…"
 
     Sheet.Reset -> "Reset settings?"
 
@@ -146,6 +148,12 @@ fun Sheets(model: AppViewModel) {
 
                 is Sheet.Deleted -> {
                     val nothing = if (sheet.replaced) "replaced" else "deleted"
+                    if (sheet.restored.isNotEmpty()) {
+                        Note(
+                            "✓ Restored ${sheet.restored}",
+                            color = LocalPalette.current.ok,
+                        )
+                    }
                     if (sheet.files.isEmpty()) Note("Nothing was $nothing in the last 30 days.")
                     if (sheet.files.isNotEmpty()) Note("Tap a file to preview it.")
                     sheet.files.take(100).forEach { file ->
@@ -197,7 +205,11 @@ fun Sheets(model: AppViewModel) {
                     }
                 }
 
-                is Sheet.Finished -> {
+                Sheet.Pairing -> Box(Modifier.fillMaxWidth().padding(20.dp), Alignment.Center) {
+                    InfinitySpinner(56.dp)
+                }
+
+                is Sheet.Notice -> {
                     Note(sheet.text)
                     if (sheet.conflicts) {
                         PillButton("Choose a version", Modifier.fillMaxWidth(), primary = false) {

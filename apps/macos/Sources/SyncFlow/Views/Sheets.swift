@@ -69,11 +69,11 @@ struct SheetHost: View {
         case .remove(let device): return "Remove \(device.name)?"
         case .approve(let approval):
             return "\(count(approval.pending.count, "deletion")) to approve"
-        case .deleted(_, let replaced): return replaced ? "Earlier versions" : "Recently deleted"
+        case .deleted(_, let replaced, _): return replaced ? "Earlier versions" : "Recently deleted"
         case .conflicts: return "Choose a version"
         case .failed(let files): return "\(count(files.count, "file")) not synced"
-        case .finished(let result):
-            return result.failed ? "Could not sync" : "In sync with \(result.name)"
+        case .notice(let title, _, _): return title
+        case .pairing: return "Pairing…"
         case .reset: return "Reset settings?"
         case .preview(let path, _): return (path as NSString).lastPathComponent
         case .deletedPreview(let file, _, _): return (file.path as NSString).lastPathComponent
@@ -129,9 +129,11 @@ private struct SheetContent: View {
                     }
                 }
             }
-        case .finished(let result):
-            Note(result.text)
-            if result.conflicts {
+        case .pairing:
+            InfinitySpinner(width: 56).padding(20).frame(maxWidth: .infinity)
+        case let .notice(_, text, conflicts):
+            Note(text)
+            if conflicts {
                 PillButton(title: "Choose a version", primary: false, wide: true) {
                     model.sheet = .conflicts
                 }
@@ -207,8 +209,9 @@ private struct SheetContent: View {
             }
         case .approve(let approval):
             ApproveView(approval: approval)
-        case let .deleted(files, replaced):
+        case let .deleted(files, replaced, restored):
             let nothing = replaced ? "replaced" : "deleted"
+            if !restored.isEmpty { Note("✓ Restored \(restored)", color: palette.ok) }
             if files.isEmpty { Note("Nothing was \(nothing) in the last 30 days.") }
             if !files.isEmpty { Note("Click a file to preview it.") }
             scrolling(files.count) {
