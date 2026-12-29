@@ -153,6 +153,21 @@ fn pairing_wrong_code_rejected_right_code_issues_token() {
 }
 
 #[test]
+fn pairing_code_is_withdrawn_after_too_many_wrong_tries() {
+    let fixture = Fixture::new("pairing-guess");
+    for _ in 0..5 {
+        let err = fixture.client.pair("999-999").unwrap_err();
+        assert!(err.to_string().contains("wrong pairing code"), "{err}");
+    }
+    // Even the right code is refused now.
+    let code = fixture.server.pairing_code();
+    assert_eq!(code, None);
+    let err = fixture.client.pair("123456").unwrap_err();
+    assert!(err.to_string().contains("pairing not offered"), "{err}");
+    assert!(fixture.registry.list().unwrap().is_empty());
+}
+
+#[test]
 fn unauthenticated_wrong_token_and_revoked_rejected() {
     let fixture = Fixture::new("auth");
     write_file(&fixture.client_dir, "a.txt", b"alpha");
