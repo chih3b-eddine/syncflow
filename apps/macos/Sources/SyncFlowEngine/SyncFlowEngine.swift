@@ -2381,6 +2381,69 @@ public func FfiConverterTypeListing_lift(_ buf: RustBuffer) throws -> Listing {
 
 
 /**
+ * The space deleted and replaced files take on this device.
+ */
+public struct OldCopies: Equatable, Hashable {
+    public var used: UInt64
+    /**
+     * In bytes; none for no limit.
+     */
+    public var limit: UInt64?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(used: UInt64, 
+        /**
+         * In bytes; none for no limit.
+         */limit: UInt64?) {
+        self.used = used
+        self.limit = limit
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension OldCopies: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOldCopies: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OldCopies {
+        return
+            try OldCopies(
+                used: FfiConverterUInt64.read(from: &buf), 
+                limit: FfiConverterOptionUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: OldCopies, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.used, into: &buf)
+        FfiConverterOptionUInt64.write(value.limit, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOldCopies_lift(_ buf: RustBuffer) throws -> OldCopies {
+    return try FfiConverterTypeOldCopies.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeOldCopies_lower(_ value: OldCopies) -> RustBuffer {
+    return FfiConverterTypeOldCopies.lower(value)
+}
+
+
+/**
  * Everything the Home, Files, Duplicates and Dashboard screens show.
  */
 public struct Overview {
@@ -3960,6 +4023,30 @@ public func FfiConverterCallbackInterfaceSyncProgressListener_lift(_ handle: UIn
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionUInt64: FfiConverterRustBuffer {
+    typealias SwiftType = UInt64?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterUInt64.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterUInt64.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
     typealias SwiftType = String?
 
@@ -4453,6 +4540,32 @@ public func isUsbConnected() -> Bool  {
 })
 }
 /**
+ * Limit the space of old copies, in bytes. If they take more, the oldest are deleted
+ * now, and on a drive at its next sync.
+ */
+public func limitOldCopies(root: String, stateDir: String, limit: UInt64?)throws   {try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_limit_old_copies(
+        FfiConverterString.lower(root),
+        FfiConverterString.lower(stateDir),
+        FfiConverterOptionUInt64.lower(limit),uniffiCallStatus
+    )
+}
+}
+/**
+ * Bytes of old copies that a limit would delete, on plugged-in drives too.
+ */
+public func limitWouldFree(root: String, stateDir: String, limit: UInt64?)throws  -> UInt64  {
+    return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_limit_would_free(
+        FfiConverterString.lower(root),
+        FfiConverterString.lower(stateDir),
+        FfiConverterOptionUInt64.lower(limit),uniffiCallStatus
+    )
+})
+}
+/**
  * Remember an automatic sync; see `DeviceSummary.sync_due`.
  */
 public func noteAutoSync(stateDir: String, deviceId: String, changeId: String, finished: Bool)throws   {try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
@@ -4464,6 +4577,18 @@ public func noteAutoSync(stateDir: String, deviceId: String, changeId: String, f
         FfiConverterBool.lower(finished),uniffiCallStatus
     )
 }
+}
+/**
+ * Space taken by deleted and replaced files, and its limit.
+ */
+public func oldCopies(root: String, stateDir: String)throws  -> OldCopies  {
+    return try  FfiConverterTypeOldCopies_lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_old_copies(
+        FfiConverterString.lower(root),
+        FfiConverterString.lower(stateDir),uniffiCallStatus
+    )
+})
 }
 /**
  * Pair with a device showing `code`, and return its id. Either side can then sync.
@@ -4719,7 +4844,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sync_engine_checksum_func_is_usb_connected() != 42782) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sync_engine_checksum_func_limit_old_copies() != 33579) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_limit_would_free() != 50131) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sync_engine_checksum_func_note_auto_sync() != 62782) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_old_copies() != 40315) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_pair_device() != 824) {

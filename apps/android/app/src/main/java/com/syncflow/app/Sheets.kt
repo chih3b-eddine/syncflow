@@ -52,6 +52,7 @@ private fun title(sheet: Sheet): String = when (sheet) {
     is Sheet.DeletedPreview -> sheet.file.path.substringAfterLast('/')
     Sheet.Filter -> "Filter"
     Sheet.Sort -> "Sort by"
+    is Sheet.LimitCopies -> "Limit old copies to ${limitName(sheet.limit)}?"
     is Sheet.Checked -> "Updates"
 }
 
@@ -177,6 +178,23 @@ fun Sheets(model: AppViewModel) {
                         Label(sort.help, Modifier.weight(1f))
                         if (model.fileView.sort == sort) Note("✓", color = LocalPalette.current.accentText)
                     }
+                }
+                is Sheet.LimitCopies -> {
+                    if (sheet.frees > 0uL) {
+                        Note(
+                            "This deletes ${formatBytes(sheet.frees.toLong())} of deleted and replaced files for " +
+                                "good, the oldest first. Your current files stay.",
+                        )
+                    }
+                    if (model.hasDrives) {
+                        Note("Drives follow at their next sync, even if they are not plugged in now.")
+                    }
+                    PillButton(
+                        if (sheet.frees > 0uL) "Delete old copies" else "Set the limit",
+                        Modifier.fillMaxWidth(),
+                        primary = false,
+                        color = LocalPalette.current.bad,
+                    ) { model.applyLimit(sheet.limit) }
                 }
                 is Sheet.Checked -> CheckedSheet(model, sheet)
             }

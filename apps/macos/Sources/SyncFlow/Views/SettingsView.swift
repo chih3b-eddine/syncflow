@@ -53,15 +53,16 @@ struct SettingsView: View {
             Heading("Storage and app")
             Note("Ignored files, for example *.tmp, *.part")
             Field(placeholder: "Nothing is ignored", text: $model.ignored)
+            oldCopies
             ItemRow(action: { model.showDeleted(replaced: false) }) {
                 Text("Recently deleted")
                 Spacer()
-                Note("Kept 30 days", color: palette.accentText)
+                Note("Kept up to 30 days", color: palette.accentText)
             }
             ItemRow(action: { model.showDeleted(replaced: true) }) {
                 Text("Earlier versions")
                 Spacer()
-                Note("Kept 30 days", color: palette.accentText)
+                Note("Kept up to 30 days", color: palette.accentText)
             }
             ItemRow(action: { model.lookForUpdate(updates) }) {
                 Text("Check for updates now")
@@ -75,6 +76,26 @@ struct SettingsView: View {
             if let update = updates.availableUpdate {
                 Link("Get version \(update.version)", destination: update.releaseURL)
                     .foregroundColor(palette.accentText)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var oldCopies: some View {
+        Text("Space for old copies")
+        Note("Deleted and replaced files, here and on your drives. The oldest go first.")
+        FlowLayout {
+            ForEach(copyLimits, id: \.self) { limit in
+                ToolChip(title: limitName(limit),
+                         selected: model.copies.map { $0.limit == limit } ?? false) {
+                    model.chooseLimit(limit)
+                }
+            }
+        }
+        if let copies = model.copies {
+            Note("They use \(formatBytes(copies.used)) on this Mac.")
+            if let limit = copies.limit {
+                Note("A deleted file larger than \(limitName(limit)) cannot be restored.")
             }
         }
     }

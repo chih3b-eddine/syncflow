@@ -9,7 +9,7 @@ use super::{
 };
 use crate::folder::{self, Decision, Folder, FolderSyncOptions, FolderSyncReport, LocalFolder};
 use crate::folder_net::{self, Identity, RemoteFolder};
-use crate::home::{self, Drive, KeepVersion, Overview, TrashedFile};
+use crate::home::{self, Drive, KeepVersion, OldCopies, Overview, TrashedFile};
 use crate::listing::ignored_patterns;
 use crate::network::{PeerError, PeerServer, PeerServerConfig};
 use crate::tls::{device_identity, ServerCheck};
@@ -180,7 +180,8 @@ pub fn sync_folder_with_drive(
         .into_iter()
         .find(|drive| drive.id == drive_id)
         .ok_or_else(|| PeerError::InvalidInput("that drive was removed".to_string()))?;
-    let mut other = LocalFolder::drive(Path::new(&drive.path))?;
+    let mut other =
+        LocalFolder::drive(Path::new(&drive.path))?.limit_copies_as(Path::new(&state_dir));
     if other.id() != drive.id {
         return Err(PeerError::InvalidInput(format!(
             "a different drive is mounted at {}",
@@ -282,6 +283,33 @@ pub fn restore_deleted(root: String, state_dir: String, id: String) -> FolderRes
         Path::new(&root),
         Path::new(&state_dir),
         &id,
+    )?)
+}
+
+/// Space taken by deleted and replaced files, and its limit.
+#[uniffi::export]
+pub fn old_copies(root: String, state_dir: String) -> FolderResult<OldCopies> {
+    Ok(home::old_copies(Path::new(&root), Path::new(&state_dir))?)
+}
+
+/// Bytes of old copies that a limit would delete, on plugged-in drives too.
+#[uniffi::export]
+pub fn limit_would_free(root: String, state_dir: String, limit: Option<u64>) -> FolderResult<u64> {
+    Ok(home::limit_would_free(
+        Path::new(&root),
+        Path::new(&state_dir),
+        limit,
+    )?)
+}
+
+/// Limit the space of old copies, in bytes. If they take more, the oldest are deleted
+/// now, and on a drive at its next sync.
+#[uniffi::export]
+pub fn limit_old_copies(root: String, state_dir: String, limit: Option<u64>) -> FolderResult<()> {
+    Ok(home::limit_old_copies(
+        Path::new(&root),
+        Path::new(&state_dir),
+        limit,
     )?)
 }
 

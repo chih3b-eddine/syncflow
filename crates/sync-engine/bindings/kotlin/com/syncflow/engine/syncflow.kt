@@ -767,7 +767,13 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sync_engine_checksum_func_is_usb_connected(
     ): Int
+    external fun uniffi_sync_engine_checksum_func_limit_old_copies(
+    ): Int
+    external fun uniffi_sync_engine_checksum_func_limit_would_free(
+    ): Int
     external fun uniffi_sync_engine_checksum_func_note_auto_sync(
+    ): Int
+    external fun uniffi_sync_engine_checksum_func_old_copies(
     ): Int
     external fun uniffi_sync_engine_checksum_func_pair_device(
     ): Int
@@ -913,8 +919,14 @@ internal object UniffiLib {
     ): Byte
     external fun uniffi_sync_engine_fn_func_is_usb_connected(uniffi_out_err: Pointer, 
     ): Byte
+    external fun uniffi_sync_engine_fn_func_limit_old_copies(`root`: RustBuffer.ByValue,`stateDir`: RustBuffer.ByValue,`limit`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_sync_engine_fn_func_limit_would_free(`root`: RustBuffer.ByValue,`stateDir`: RustBuffer.ByValue,`limit`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Long
     external fun uniffi_sync_engine_fn_func_note_auto_sync(`stateDir`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`changeId`: RustBuffer.ByValue,`finished`: Byte,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_sync_engine_fn_func_old_copies(`root`: RustBuffer.ByValue,`stateDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_func_pair_device(`connection`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,`listenPort`: Short,`stateDir`: RustBuffer.ByValue,`fingerprint`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_func_pairing_fingerprint(`stateDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1086,7 +1098,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sync_engine_checksum_func_is_usb_connected() and 0xFFFF) != 42782) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sync_engine_checksum_func_limit_old_copies() and 0xFFFF) != 33579) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_func_limit_would_free() and 0xFFFF) != 50131) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sync_engine_checksum_func_note_auto_sync() and 0xFFFF) != 62782) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_func_old_copies() and 0xFFFF) != 40315) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_func_pair_device() and 0xFFFF) != 824) {
@@ -3786,6 +3807,50 @@ public object FfiConverterTypeListing: FfiConverterRustBuffer<Listing> {
 
 
 /**
+ * The space deleted and replaced files take on this device.
+ */
+data class OldCopies (
+    var `used`: kotlin.ULong
+    , 
+    /**
+     * In bytes; none for no limit.
+     */
+    var `limit`: kotlin.ULong?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeOldCopies: FfiConverterRustBuffer<OldCopies> {
+    override fun read(buf: ByteBuffer): OldCopies {
+        return OldCopies(
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: OldCopies) = (
+            FfiConverterULong.allocationSize(value.`used`) +
+            FfiConverterOptionalULong.allocationSize(value.`limit`)
+    )
+
+    override fun write(value: OldCopies, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`used`, buf)
+            FfiConverterOptionalULong.write(value.`limit`, buf)
+    }
+}
+
+
+
+/**
  * Everything the Home, Files, Duplicates and Dashboard screens show.
  */
 data class Overview (
@@ -5066,6 +5131,38 @@ public object FfiConverterTypeSyncProgressListener: FfiConverterCallbackInterfac
 /**
  * @suppress
  */
+public object FfiConverterOptionalULong: FfiConverterRustBuffer<kotlin.ULong?> {
+    override fun read(buf: ByteBuffer): kotlin.ULong? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterULong.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.ULong?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterULong.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.ULong?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterULong.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
     override fun read(buf: ByteBuffer): kotlin.String? {
         if (buf.get().toInt() == 0) {
@@ -5668,6 +5765,40 @@ public object FfiConverterMapStringTypeDecision: FfiConverterRustBuffer<Map<kotl
     
 
         /**
+         * Limit the space of old copies, in bytes. If they take more, the oldest are deleted
+         * now, and on a drive at its next sync.
+         */
+    @Throws(PeerSyncException::class) fun `limitOldCopies`(`root`: kotlin.String, `stateDir`: kotlin.String, `limit`: kotlin.ULong?)
+        = 
+    uniffiRustCallWithError(PeerSyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_func_limit_old_copies(
+    
+        
+        FfiConverterString.lower(`root`),
+        FfiConverterString.lower(`stateDir`),
+        FfiConverterOptionalULong.lower(`limit`),_status)
+}
+    
+    
+
+        /**
+         * Bytes of old copies that a limit would delete, on plugged-in drives too.
+         */
+    @Throws(PeerSyncException::class) fun `limitWouldFree`(`root`: kotlin.String, `stateDir`: kotlin.String, `limit`: kotlin.ULong?): kotlin.ULong {
+            return FfiConverterULong.lift(
+    uniffiRustCallWithError(PeerSyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_func_limit_would_free(
+    
+        
+        FfiConverterString.lower(`root`),
+        FfiConverterString.lower(`stateDir`),
+        FfiConverterOptionalULong.lower(`limit`),_status)
+}
+    )
+    }
+    
+
+        /**
          * Remember an automatic sync; see `DeviceSummary.sync_due`.
          */
     @Throws(PeerSyncException::class) fun `noteAutoSync`(`stateDir`: kotlin.String, `deviceId`: kotlin.String, `changeId`: kotlin.String, `finished`: kotlin.Boolean)
@@ -5682,6 +5813,22 @@ public object FfiConverterMapStringTypeDecision: FfiConverterRustBuffer<Map<kotl
         FfiConverterBoolean.lower(`finished`),_status)
 }
     
+    
+
+        /**
+         * Space taken by deleted and replaced files, and its limit.
+         */
+    @Throws(PeerSyncException::class) fun `oldCopies`(`root`: kotlin.String, `stateDir`: kotlin.String): OldCopies {
+            return FfiConverterTypeOldCopies.lift(
+    uniffiRustCallWithError(PeerSyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_func_old_copies(
+    
+        
+        FfiConverterString.lower(`root`),
+        FfiConverterString.lower(`stateDir`),_status)
+}
+    )
+    }
     
 
         /**

@@ -416,9 +416,24 @@ int8_t uniffi_sync_engine_fn_func_is_usb_connected(RustCallStatus *_Nonnull out_
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_LIMIT_OLD_COPIES
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_LIMIT_OLD_COPIES
+void uniffi_sync_engine_fn_func_limit_old_copies(RustBuffer root, RustBuffer state_dir, RustBuffer limit, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_LIMIT_WOULD_FREE
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_LIMIT_WOULD_FREE
+uint64_t uniffi_sync_engine_fn_func_limit_would_free(RustBuffer root, RustBuffer state_dir, RustBuffer limit, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_NOTE_AUTO_SYNC
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_NOTE_AUTO_SYNC
 void uniffi_sync_engine_fn_func_note_auto_sync(RustBuffer state_dir, RustBuffer device_id, RustBuffer change_id, int8_t finished, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_OLD_COPIES
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_OLD_COPIES
+RustBuffer uniffi_sync_engine_fn_func_old_copies(RustBuffer root, RustBuffer state_dir, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_PAIR_DEVICE
@@ -803,9 +818,27 @@ uint16_t uniffi_sync_engine_checksum_func_is_usb_connected(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_LIMIT_OLD_COPIES
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_LIMIT_OLD_COPIES
+uint16_t uniffi_sync_engine_checksum_func_limit_old_copies(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_LIMIT_WOULD_FREE
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_LIMIT_WOULD_FREE
+uint16_t uniffi_sync_engine_checksum_func_limit_would_free(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_NOTE_AUTO_SYNC
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_NOTE_AUTO_SYNC
 uint16_t uniffi_sync_engine_checksum_func_note_auto_sync(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_OLD_COPIES
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_OLD_COPIES
+uint16_t uniffi_sync_engine_checksum_func_old_copies(void
     
 );
 #endif

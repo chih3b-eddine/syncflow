@@ -54,6 +54,8 @@ sealed interface Sheet {
     data class DeletedPreview(val file: TrashedFile, val list: Deleted) : Sheet
     data object Filter : Sheet
     data object Sort : Sheet
+    /** Asks before a [limit] deletes [frees] bytes of old copies. */
+    data class LimitCopies(val limit: ULong?, val frees: ULong) : Sheet
     /** The answer to "check now": a newer [update], none, or a [failed] check. */
     data class Checked(val update: Update?, val failed: Boolean) : Sheet
 }
@@ -79,6 +81,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var message by mutableStateOf("")
     var overview by mutableStateOf<Overview?>(null)
+        private set
+    /** Space taken by deleted and replaced files. */
+    var copies by mutableStateOf<OldCopies?>(null)
         private set
     /** Ids of devices that answered, and drives that are plugged in. */
     var connected by mutableStateOf(setOf<String>())
@@ -201,6 +206,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }.onFailure { message = explain(it) }.getOrNull() ?: return@launch
             overview = seen
             scannedAt = System.currentTimeMillis()
+            copies = withContext(Dispatchers.IO) {
+                runCatching { oldCopies(folder, stateDir) }.getOrNull()
+            }
             checkConnections(seen.devices)
             syncWhatIsDue(seen)
         }
@@ -473,6 +481,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (replaced) showReplaced() else showDeleted()
             refresh()
         }
+    }
+
+    val hasDrives get() = overview?.devices.orEmpty().any { it.kind == DeviceKind.DRIVE }
+
+    /** Limits the space of old copies, asking first if that deletes some. */
+    fun chooseLimit(limit: ULong?) {
+        val current = copies?.limit
+        if (limit == current) return
+        val lower = limit != null && (current == null || limit < current)
+        var frees = 0uL
+        work({ frees = limitWouldFree(folder, stateDir, limit) }) {
+            if (frees > 0uL || (lower && hasDrives)) open(Sheet.LimitCopies(limit, frees)) else applyLimit(limit)
+        }
+    }
+
+    fun applyLimit(limit: ULong?) {
+        close()
+        work({ limitOldCopies(folder, stateDir, limit) }) { refresh() }
     }
 
     /** Settles a file with two versions; the other devices follow at the next sync. */

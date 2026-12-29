@@ -32,3 +32,10 @@ func day(_ seconds: Double) -> String {
     formatter.dateFormat = "d MMM yyyy"
     return formatter.string(from: Date(timeIntervalSince1970: seconds))
 }
+
+/// The choices for the space old copies may take, in bytes; nil for no limit.
+let copyLimits: [UInt64?] = [nil] + [1, 5, 10, 50].map { $0 * 1_000_000_000 }
+
+func limitName(_ limit: UInt64?) -> String {
+    limit.map { "\($0 / 1_000_000_000) GB" } ?? "No limit"
+}

@@ -1,23 +1,12 @@
-//! Prunes old copies in `versions/` and `trash/`.
+//! Removes old copies in `versions/` and `trash/`: by age, and when they take too much space.
 
-use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
-
-use crate::error::{Error, Result};
-use crate::local::LocalEndpoint;
 use crate::util;
 
-/// What a prune removed (or would remove, for dry-run).
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct PruneReport {
-    pub dry_run: bool,
-    pub removed: Vec<String>,
-    pub kept: u64,
-    pub bytes_reclaimed: u64,
-}
+/// How long deleted and replaced files can be restored.
+const KEEP_DAYS: f64 = 30.0;
 
 /// Parse the leading UTC timestamp of a stamp directory name
 /// (`YYYYMMDDTHHMMSS[.ffffff]Z...`) into epoch seconds.
@@ -48,190 +37,146 @@ pub(crate) fn stamp_epoch(stamp: &str) -> Option<f64> {
     Some((days * 86_400 + hour * 3600 + minute * 60 + second) as f64)
 }
 
-/// Map relative file path -> [(stamp, preserved path), ...] oldest first.
-fn collect(root: &Path) -> BTreeMap<String, Vec<(String, PathBuf)>> {
-    let mut by_file: BTreeMap<String, Vec<(String, PathBuf)>> = BTreeMap::new();
-    let Ok(entries) = fs::read_dir(root) else {
-        return by_file;
-    };
-    let mut stamp_dirs: Vec<PathBuf> = entries
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.is_dir())
-        .collect();
-    stamp_dirs.sort();
-    for stamp_dir in stamp_dirs {
-        let stamp = stamp_dir
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let mut files = Vec::new();
-        collect_files(&stamp_dir, &mut files);
-        files.sort();
-        for path in files {
-            if let Ok(rel) = path.strip_prefix(&stamp_dir) {
-                let rel = rel.to_string_lossy().replace('\\', "/");
-                by_file.entry(rel).or_default().push((stamp.clone(), path));
-            }
-        }
-    }
-    by_file
+/// A deleted or replaced file.
+struct OldCopy {
+    /// Name of the directory it is in, which starts with the time. Sorts oldest first.
+    stamp: String,
+    path: PathBuf,
+    size: u64,
 }
 
-fn collect_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    if let Ok(entries) = fs::read_dir(dir) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                collect_files(&path, out);
-            } else if path.is_file() {
-                out.push(path);
-            }
+fn areas(metadata: &Path) -> [PathBuf; 2] {
+    ["versions", "trash"].map(|area| metadata.join(area))
+}
+
+/// Add every file below `directory`. What cannot be read is left alone.
+fn collect(directory: &Path, stamp: Option<&str>, copies: &mut Vec<OldCopy>) {
+    for child in fs::read_dir(directory).into_iter().flatten().flatten() {
+        let Ok(metadata) = child.metadata() else {
+            continue;
+        };
+        let name = child.file_name().to_string_lossy().into_owned();
+        let stamp = stamp.unwrap_or(&name);
+        if metadata.is_dir() {
+            collect(&child.path(), Some(stamp), copies);
+        } else {
+            copies.push(OldCopy {
+                stamp: stamp.to_string(),
+                path: child.path(),
+                size: metadata.len(),
+            });
         }
     }
 }
 
-fn prune_root(
-    root: &Path,
-    max_versions_per_file: Option<usize>,
-    cutoff_epoch: Option<f64>,
-    report: &mut PruneReport,
-) -> Result<()> {
-    for copies in collect(root).values() {
-        // Copies are oldest-first (stamp names sort chronologically).
-        for (index, (stamp, path)) in copies.iter().enumerate() {
-            let too_many = max_versions_per_file
-                .map(|max| index + max < copies.len())
-                .unwrap_or(false);
-            let too_old = match (cutoff_epoch, stamp_epoch(stamp)) {
-                (Some(cutoff), Some(stamp_time)) => stamp_time < cutoff,
-                _ => false,
-            };
-            if too_many || too_old {
-                report.removed.push(util::path_string(path));
-                report.bytes_reclaimed += fs::metadata(path).map(|m| m.len()).unwrap_or(0);
-                if !report.dry_run {
-                    fs::remove_file(path)?;
-                }
-            } else {
-                report.kept += 1;
-            }
-        }
+fn old_copies(metadata: &Path) -> Vec<OldCopy> {
+    let mut copies = Vec::new();
+    for area in areas(metadata) {
+        collect(&area, None, &mut copies);
     }
-    if !report.dry_run && root.is_dir() {
-        // Remove stamp directories left empty.
-        if let Ok(entries) = fs::read_dir(root) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.is_dir() {
-                    let mut files = Vec::new();
-                    collect_files(&path, &mut files);
-                    if files.is_empty() {
-                        let _ = fs::remove_dir_all(&path);
-                    }
-                }
-            }
-        }
-    }
-    Ok(())
+    copies.sort_by(|a, b| (&a.stamp, &a.path).cmp(&(&b.stamp, &b.path)));
+    copies
 }
 
-/// Prune old copies. At least one limit is required.
-pub fn prune_preserved(
-    directory: &Path,
-    max_versions_per_file: Option<usize>,
-    max_age_days: Option<f64>,
-    include_trash: bool,
-    max_total_bytes: Option<u64>,
-    dry_run: bool,
-) -> Result<PruneReport> {
-    if max_versions_per_file.is_none() && max_age_days.is_none() && max_total_bytes.is_none() {
-        return Err(Error::InvalidInput(
-            "specify a version count, maximum age or size quota; \
-             refusing to prune without a retention policy"
-                .to_string(),
-        ));
-    }
-    let metadata = LocalEndpoint::new(directory).metadata_root();
-    let cutoff = max_age_days.map(|days| util::epoch_now_secs() - days * 86_400.0);
-    let mut report = PruneReport {
-        dry_run,
-        ..PruneReport::default()
-    };
-    prune_root(
-        &metadata.join("versions"),
-        max_versions_per_file,
-        cutoff,
-        &mut report,
-    )?;
-    if include_trash {
-        prune_root(
-            &metadata.join("trash"),
-            max_versions_per_file,
-            cutoff,
-            &mut report,
-        )?;
-    }
-    if let Some(quota) = max_total_bytes {
-        let mut roots = vec![metadata.join("versions")];
-        if include_trash {
-            roots.push(metadata.join("trash"));
-        }
-        apply_quota(&roots, quota, &mut report)?;
-    }
-    Ok(report)
+/// Those older than 30 days, then the oldest until the others fit in `limit` bytes.
+fn doomed(metadata: &Path, limit: Option<u64>) -> Vec<OldCopy> {
+    let cutoff = util::epoch_now_secs() - KEEP_DAYS * 86_400.0;
+    let copies = old_copies(metadata);
+    let mut left: u64 = copies.iter().map(|copy| copy.size).sum();
+    copies
+        .into_iter()
+        .filter(|copy| {
+            let too_old = stamp_epoch(&copy.stamp).is_some_and(|time| time < cutoff);
+            let goes = too_old || limit.is_some_and(|limit| left > limit);
+            if goes {
+                left -= copy.size;
+            }
+            goes
+        })
+        .collect()
 }
 
-/// Drop the oldest surviving copies until those left fit in `quota` bytes.
-fn apply_quota(roots: &[PathBuf], quota: u64, report: &mut PruneReport) -> Result<()> {
-    // Already listed by the age/count rules (still on disk in a dry run).
-    let gone: BTreeSet<String> = report.removed.iter().cloned().collect();
-    let mut copies: Vec<(String, PathBuf, u64)> = Vec::new();
-    for root in roots {
-        for (stamp, path) in collect(root).into_values().flatten() {
-            if !gone.contains(&util::path_string(&path)) {
-                let size = fs::metadata(&path)?.len();
-                copies.push((stamp, path, size));
+/// Bytes the old copies take.
+pub(crate) fn used(metadata: &Path) -> u64 {
+    old_copies(metadata).iter().map(|copy| copy.size).sum()
+}
+
+/// Bytes [`prune`] would free.
+pub(crate) fn would_free(metadata: &Path, limit: Option<u64>) -> u64 {
+    doomed(metadata, limit).iter().map(|copy| copy.size).sum()
+}
+
+/// Remove old copies for good. One that cannot be removed waits for the next time.
+pub(crate) fn prune(metadata: &Path, limit: Option<u64>) {
+    for copy in doomed(metadata, limit) {
+        let _ = fs::remove_file(copy.path);
+    }
+    for area in areas(metadata) {
+        for directory in fs::read_dir(area).into_iter().flatten().flatten() {
+            let mut files = Vec::new();
+            collect(&directory.path(), Some(""), &mut files);
+            if files.is_empty() {
+                let _ = fs::remove_dir_all(directory.path());
             }
         }
     }
-    copies.sort();
-    let mut total: u64 = copies.iter().map(|copy| copy.2).sum();
-    for (_, path, size) in copies {
-        if total <= quota {
-            break;
-        }
-        total -= size;
-        report.removed.push(util::path_string(&path));
-        report.bytes_reclaimed += size;
-        report.kept = report.kept.saturating_sub(1);
-        if !report.dry_run {
-            fs::remove_file(path)?;
-        }
-    }
-    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn quota_drops_oldest_copies_first() {
-        let dir = std::env::temp_dir().join(format!("sf-quota-{}", util::generate_uuid_v4()));
-        for stamp in ["20260101T000000Z-a", "20260201T000000Z-b"] {
-            let stamp_dir = dir.join(".syncflow/versions").join(stamp);
-            fs::create_dir_all(&stamp_dir).unwrap();
-            fs::write(stamp_dir.join("f.txt"), "12345").unwrap();
+    /// A folder with 5-byte copies kept since these times.
+    fn with_copies(copies: &[&str]) -> tempfile::TempDir {
+        let metadata = tempfile::tempdir().unwrap();
+        for copy in copies {
+            let path = metadata.path().join(copy);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, "12345").unwrap();
         }
-        let dry = prune_preserved(&dir, None, None, true, Some(5), true).unwrap();
-        assert_eq!((dry.removed.len(), dry.kept), (1, 1));
-        let real = prune_preserved(&dir, None, None, true, Some(5), false).unwrap();
-        assert!(real.removed[0].contains("20260101"));
-        assert!(dir
-            .join(".syncflow/versions/20260201T000000Z-b/f.txt")
-            .is_file());
-        fs::remove_dir_all(&dir).unwrap();
+        metadata
+    }
+
+    fn left(metadata: &tempfile::TempDir) -> Vec<String> {
+        old_copies(metadata.path())
+            .into_iter()
+            .map(|copy| util::path_string(copy.path.strip_prefix(metadata.path()).unwrap()))
+            .collect()
+    }
+
+    // Far in the future, so that age does not matter.
+    const FIRST: &str = "trash/29990101T000000Z-a/docs/f.txt";
+    const SECOND: &str = "versions/29990201T000000Z-b/f.txt";
+    const THIRD: &str = "trash/29990301T000000Z-c/f.txt";
+
+    #[test]
+    fn the_limit_drops_the_oldest_copies_first() {
+        let kept = with_copies(&[THIRD, FIRST, SECOND]);
+        let metadata = kept.path();
+        assert_eq!(used(metadata), 15);
+        assert_eq!(would_free(metadata, None), 0);
+        assert_eq!(would_free(metadata, Some(15)), 0);
+        assert_eq!(would_free(metadata, Some(14)), 5);
+        assert_eq!(would_free(metadata, Some(5)), 10);
+        assert_eq!(left(&kept).len(), 3);
+
+        prune(metadata, Some(14));
+        assert_eq!(left(&kept), [SECOND, THIRD]);
+        assert!(!metadata.join("trash/29990101T000000Z-a").exists());
+        // A copy larger than the limit cannot be kept at all.
+        prune(metadata, Some(4));
+        assert!(left(&kept).is_empty());
+    }
+
+    #[test]
+    fn copies_older_than_30_days_go_whatever_the_limit() {
+        let kept = with_copies(&[
+            "trash/20200101T000000Z-a/f.txt",
+            "trash/unknown/f.txt",
+            SECOND,
+        ]);
+        prune(kept.path(), None);
+        assert_eq!(left(&kept), [SECOND, "trash/unknown/f.txt"]);
     }
 
     #[test]

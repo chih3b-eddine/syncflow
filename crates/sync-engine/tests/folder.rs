@@ -4,11 +4,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use sync_engine::{
-    add_drive, device_identity, link_status, list_partners, list_replaced, list_trash, load_base,
-    note_auto_sync, overview, pair_partner, remove_drive, remove_duplicates, resolve_two_versions,
-    restore_replaced, restore_trashed, sync_folders, unpair, CancellationToken, Decision, Folder,
-    FolderSyncOptions, FolderSyncReport, Identity, KeepVersion, LocalFolder, PeerClientConfig,
-    PeerServer, PeerServerConfig, RemoteFolder, ServerCheck, Side, Transfer,
+    add_drive, device_identity, limit_old_copies, limit_would_free, link_status, list_partners,
+    list_replaced, list_trash, load_base, note_auto_sync, old_copies, overview, pair_partner,
+    remove_drive, remove_duplicates, resolve_two_versions, restore_replaced, restore_trashed,
+    sync_folders, unpair, CancellationToken, Decision, Folder, FolderSyncOptions, FolderSyncReport,
+    Identity, KeepVersion, LocalFolder, PeerClientConfig, PeerServer, PeerServerConfig,
+    RemoteFolder, ServerCheck, Side, Transfer,
 };
 
 struct Device {
@@ -852,4 +853,75 @@ fn settling_two_versions_spreads_without_asking() {
         assert!(keep == KeepVersion::Both || dropped > 0);
         assert!(resolve_two_versions(&a.root, &a.state, &copy, keep).is_err());
     }
+}
+
+#[test]
+fn old_copies_stay_within_each_devices_limit() {
+    let (a, b) = (Device::new(), Device::new());
+    let edit = |text: &str| {
+        a.write("notes.txt", text);
+        sync(&a, &b);
+    };
+    let replaced = |side: &Device| -> Vec<String> {
+        let copies = list_replaced(&side.root, &side.state).unwrap();
+        let texts = copies
+            .iter()
+            .map(|copy| std::fs::read_to_string(&copy.location).unwrap());
+        texts.collect()
+    };
+    for text in ["one..", "two..", "three", "four."] {
+        edit(text);
+    }
+    assert_eq!(replaced(&b), ["three", "two..", "one.."]);
+    let seen = old_copies(&b.root, &b.state).unwrap();
+    assert_eq!((seen.used, seen.limit), (15, None));
+
+    // Setting it says first how much goes, then removes the oldest.
+    assert_eq!(limit_would_free(&b.root, &b.state, Some(10)).unwrap(), 5);
+    assert_eq!(replaced(&b).len(), 3);
+    limit_old_copies(&b.root, &b.state, Some(10)).unwrap();
+    assert_eq!(replaced(&b), ["three", "two.."]);
+    assert_eq!(old_copies(&b.root, &b.state).unwrap().limit, Some(10));
+
+    // It holds after a sync, and does not change the files themselves.
+    edit("five.");
+    assert_eq!(replaced(&b), ["four.", "three"]);
+    assert_eq!(b.read("notes.txt"), "five.");
+
+    // During a sync the setting is kept, and applied when the sync ends.
+    let mut busy = b.folder();
+    busy.open(a.folder().id()).unwrap();
+    limit_old_copies(&b.root, &b.state, Some(5)).unwrap();
+    assert_eq!(replaced(&b).len(), 2);
+    drop(busy);
+    edit("six..");
+    assert_eq!(replaced(&b), ["five."]);
+
+    limit_old_copies(&b.root, &b.state, None).unwrap();
+    edit("seven");
+    assert_eq!(replaced(&b), ["six..", "five."]);
+}
+
+#[test]
+fn a_drive_follows_the_limit_of_the_device_syncing_it() {
+    let a = Device::new();
+    let drive = tempfile::tempdir().unwrap();
+    limit_old_copies(&a.root, &a.state, Some(5)).unwrap();
+    for text in ["one..", "two..", "three"] {
+        a.write("notes.txt", text);
+        let mut ssd = LocalFolder::drive(drive.path())
+            .unwrap()
+            .limit_copies_as(&a.state);
+        sync_folders(&mut a.folder(), &mut ssd, &FolderSyncOptions::default()).unwrap();
+    }
+    let kept: Vec<String> = std::fs::read_dir(drive.path().join(".syncflow/versions"))
+        .unwrap()
+        .map(|stamp| stamp.unwrap().path().join("notes.txt"))
+        .map(|copy| std::fs::read_to_string(copy).unwrap())
+        .collect();
+    assert_eq!(kept, ["two.."]);
+
+    // Nothing is kept on the device itself; the question counts the drive too.
+    add_drive(&a.state, "SSD", drive.path()).unwrap();
+    assert_eq!(limit_would_free(&a.root, &a.state, Some(1)).unwrap(), 5);
 }

@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
     val palette = LocalPalette.current
@@ -49,13 +50,26 @@ fun SettingsScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
         Heading("Storage and app")
         Note("Ignored files, for example *.tmp, *.part")
         Field(model.ignored, "Nothing is ignored", model::updateIgnored)
+        Label("Space for old copies")
+        Note("Deleted and replaced files, here and on your drives. The oldest go first.")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            copyLimits.forEach { limit ->
+                ToolChip(limitName(limit), model.copies?.let { it.limit == limit } ?: false) {
+                    withAccess { model.chooseLimit(limit) }
+                }
+            }
+        }
+        model.copies?.let { copies ->
+            Note("They use ${formatBytes(copies.used.toLong())} on this phone.")
+            copies.limit?.let { Note("A deleted file larger than ${limitName(it)} cannot be restored.") }
+        }
         ItemRow(onClick = { withAccess { model.showDeleted() } }) {
             Label("Recently deleted", Modifier.weight(1f))
-            Note("Kept 30 days", color = palette.accentText)
+            Note("Kept up to 30 days", color = palette.accentText)
         }
         ItemRow(onClick = { withAccess { model.showReplaced() } }) {
             Label("Earlier versions", Modifier.weight(1f))
-            Note("Kept 30 days", color = palette.accentText)
+            Note("Kept up to 30 days", color = palette.accentText)
         }
         ItemRow(onClick = { model.lookForUpdate() }) {
             Label("Check for updates now", Modifier.weight(1f))
