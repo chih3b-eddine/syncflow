@@ -1,8 +1,7 @@
 # Changelog
 
-All notable changes to SyncFlow are recorded here. The version in the
-repo-root `VERSION` file is the single source of truth; releases are
-tagged `vX.Y.Z` (see `docs/releasing.md`). The release workflow uses the
+All notable changes to SyncFlow are recorded here. Releases are
+tagged `vX.Y.Z`, and the tag sets the version (see `docs/releasing.md`). The release workflow uses the
 matching section below as the GitHub release notes.
 
 ## [Unreleased]

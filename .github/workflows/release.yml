@@ -1,9 +1,12 @@
 # Release packaging (docs/releasing.md).
 #
-# Triggered by pushing a vX.Y.Z tag (which must match the VERSION file)
-# or manually via workflow_dispatch. Manual runs default to dry-run:
-# every artifact is built and uploaded as a workflow artifact, but no
-# GitHub release is published.
+# Triggered by pushing a vX.Y.Z tag, or manually via workflow_dispatch.
+# The tag is the version: each job writes it to VERSION and its copies
+# before building, and nothing is committed back. Manual runs default to
+# dry-run: every artifact is built and uploaded as a workflow artifact,
+# but no GitHub release is published. To release by hand, enter a version
+# and untick dry-run: the run publishes and creates the tag on the commit
+# it was started from.
 #
 # NOTE: the GitHub App used by automation has no `workflows` permission,
 # so this file must be pushed by the repository owner personally.
@@ -14,6 +17,10 @@ on:
     tags: ["v*"]
   workflow_dispatch:
     inputs:
+      version:
+        description: "Version to release, e.g. 1.2.3 (ignored when run on a tag; needed to publish from a branch)"
+        type: string
+        default: ""
       dry_run:
         description: "Build artifacts only; do not publish a release"
         type: boolean
@@ -24,7 +31,7 @@ permissions:
 
 jobs:
   verify:
-    name: Verify version + tests
+    name: Resolve version + tests
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -33,17 +40,28 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Tag must match VERSION; version copies must not drift
+      - name: Take the version from the tag or the manual input
         id: version
+        env:
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          version="$(cat VERSION)"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          if [ "${{ github.ref_type }}" = "tag" ] && \
-             [ "${{ github.ref_name }}" != "v$version" ]; then
-            echo "::error::tag ${{ github.ref_name }} != v$version (VERSION file)"
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            python3 scripts/sync-version.py --set "$GITHUB_REF_NAME"
+          elif [ -n "$INPUT_VERSION" ]; then
+            python3 scripts/sync-version.py --set "$INPUT_VERSION"
+            tag="v$(cat VERSION)"
+            existing="$(git ls-remote --tags origin "refs/tags/$tag")"
+            if [ "$DRY_RUN" != "true" ] && [ -n "$existing" ]; then
+              echo "::error::tag $tag already exists; pick a new version, or run this workflow on that tag"
+              exit 1
+            fi
+          elif [ "$DRY_RUN" != "true" ]; then
+            echo "::error::enter a version to publish from a branch"
             exit 1
           fi
           python3 scripts/sync-version.py --check
+          echo "version=$(cat VERSION)" >> "$GITHUB_OUTPUT"
       # The Python CLI wraps the Rust engine, so its tests need the
       # native library staged (debug build: faster to compile).
       - uses: dtolnay/rust-toolchain@stable
@@ -61,6 +79,8 @@ jobs:
     name: Python CLI tarball (macos-arm64)
     needs: verify
     runs-on: macos-15
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -70,6 +90,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: crates
+      - name: Stamp the release version
+        run: python3 scripts/sync-version.py --set "$VERSION"
       - name: Package Python CLI (builds the Rust engine, release)
         run: python3 scripts/package-release.py --only python
       - uses: actions/upload-artifact@v4
@@ -86,6 +108,8 @@ jobs:
       matrix:
         arch: [arm64]
     runs-on: macos-15
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -97,6 +121,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: crates
+      - name: Stamp the release version
+        run: python3 scripts/sync-version.py --set "$VERSION"
       # Unsigned SwiftPM executable tarball, clearly labeled. The Rust
       # engine is statically linked (package-release.py builds the
       # XCFramework first). Signing + notarization hooks are TODO
@@ -118,8 +144,11 @@ jobs:
     runs-on: ubuntu-latest
     env:
       KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      VERSION: ${{ needs.verify.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+      - name: Stamp the release version
+        run: python3 scripts/sync-version.py --set "$VERSION"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -140,7 +169,6 @@ jobs:
           SYNCFLOW_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           SYNCFLOW_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           SYNCFLOW_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          VERSION: ${{ needs.verify.outputs.version }}
         run: |
           mkdir -p dist
           if [ -n "$KEYSTORE_BASE64" ]; then
@@ -196,6 +224,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ needs.verify.outputs.version }}
+          # Where a manual run creates the tag; ignored if it exists.
+          target_commitish: ${{ github.sha }}
           name: SyncFlow ${{ needs.verify.outputs.version }}
           body_path: release-notes.md
           files: dist/*

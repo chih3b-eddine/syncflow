@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """Propagate the repo-root VERSION file to every checked-in copy.
 
-VERSION is the single source of truth (docs/releasing.md). Consumers:
+VERSION is the single source of truth (docs/releasing.md). The repo keeps
+the placeholder 0.0.0; the release workflow stamps the version from the
+pushed tag with --set and never commits it. Consumers:
 
 - Python: ``syncflow_engine/_version.py`` reads ../../VERSION in a
   checkout and falls back to a generated constant when installed;
   ``pyproject.toml`` uses setuptools' dynamic ``file`` version.
 - Rust: ``crates/sync-engine/build.rs`` reads ../../VERSION and exposes
   it as ``sync_engine::VERSION``; Cargo.toml still needs a literal
-  ``version`` for cargo itself, so it is synced here.
+  ``version`` for cargo itself, so it is synced here, as is the crate's
+  entry in Cargo.lock.
 - macOS: SwiftPM cannot read a file outside the package at build time,
   so ``apps/macos/Sources/SyncFlow/Version.swift`` is generated here and
   the ``Info.plist`` template's CFBundleShortVersionString is synced.
@@ -16,8 +19,9 @@ VERSION is the single source of truth (docs/releasing.md). Consumers:
 Usage:
     python3 scripts/sync-version.py           # rewrite the copies
     python3 scripts/sync-version.py --check   # exit 1 if any copy drifted
+    python3 scripts/sync-version.py --set v1.2.3   # write VERSION + copies
 
-The release workflow and scripts/package-release.py run --check.
+CI and scripts/package-release.py run --check.
 """
 
 from __future__ import annotations
@@ -37,6 +41,13 @@ def read_version() -> str:
     if not SEMVER_RE.match(version):
         raise SystemExit(f"VERSION is not a semantic version: {version!r}")
     return version
+
+
+def write_version(version: str) -> None:
+    version = version.removeprefix("v")
+    if not SEMVER_RE.match(version):
+        raise SystemExit(f"not a vX.Y.Z version: {version!r}")
+    (ROOT / "VERSION").write_text(version + "\n", encoding="utf-8")
 
 
 def _sub(path: Path, pattern: str, replacement: str, flags=0) -> tuple[str, str]:
@@ -68,6 +79,14 @@ def targets(version: str) -> list[tuple[Path, str, str]]:
     )
     out.append((path, current, expected))
 
+    path = ROOT / "crates" / "Cargo.lock"
+    current, expected = _sub(
+        path,
+        r'(name = "sync-engine"\nversion = ")[^"]*"',
+        rf'\g<1>{version}"',
+    )
+    out.append((path, current, expected))
+
     path = ROOT / "apps" / "macos" / "Info.plist"
     current, expected = _sub(
         path,
@@ -96,12 +115,19 @@ def targets(version: str) -> list[tuple[Path, str, str]]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument(
         "--check", action="store_true",
         help="only verify; exit 1 if any copy differs from VERSION",
     )
+    group.add_argument(
+        "--set", metavar="VERSION",
+        help="write this version (a leading v is dropped) to VERSION first",
+    )
     args = parser.parse_args(argv)
 
+    if args.set is not None:
+        write_version(args.set)
     version = read_version()
     drifted = []
     for path, current, expected in targets(version):

@@ -124,7 +124,7 @@ class SemverTests(unittest.TestCase):
     def test_is_newer_against_current(self):
         self.assertFalse(is_newer(__version__))
         self.assertTrue(is_newer("999.0.0"))
-        self.assertFalse(is_newer("0.0.1"))
+        self.assertFalse(is_newer("0.0.0-0"))  # below the 0.0.0 placeholder
 
 
 class PlatformAssetTests(unittest.TestCase):

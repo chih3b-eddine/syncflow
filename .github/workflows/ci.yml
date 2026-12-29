@@ -1,8 +1,15 @@
 name: CI
 
+# Pull requests, plus main after a merge, so a PR's commits run once.
 on:
   push:
+    branches: [main]
   pull_request:
+
+# A new commit cancels the run of the previous one.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   python-cli:
@@ -24,6 +31,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: crates
+      - name: Version copies match VERSION
+        run: python scripts/sync-version.py --check
       - name: Compile check
         run: python -m compileall -q syncflow_engine tests
       - name: Build + stage Rust engine for the Python CLI

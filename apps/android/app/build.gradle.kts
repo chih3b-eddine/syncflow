@@ -15,8 +15,10 @@ android {
         minSdk = 30
         targetSdk = 35
         // 1.2.3 -> 10203, so later releases install over earlier ones.
+        // At least 1: Android rejects 0, which the 0.0.0 placeholder gives.
         versionCode = appVersion.substringBefore('-').split('.')
             .fold(0) { code, part -> code * 100 + part.toInt() }
+            .coerceAtLeast(1)
         versionName = appVersion
         ndk { abiFilters += "arm64-v8a" }
     }
