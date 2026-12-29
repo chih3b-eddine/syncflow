@@ -40,6 +40,7 @@ pub use error::{Error, Result};
 pub use folder::{
     link_status, load_base, node_id, sync_folders, Decision, FailedFile, Folder, FolderSyncOptions,
     FolderSyncReport, LinkBase, LinkStatus, LocalFolder, PendingDeletion, Side, StoredBase,
+    Transfer,
 };
 pub use folder_net::{list_partners, pair_partner, unpair, Identity, Partner, RemoteFolder};
 pub use hash::{hash_bytes, hash_file, HASH_ALGORITHM};

@@ -6,8 +6,9 @@ use std::path::{Path, PathBuf};
 use sync_engine::{
     add_drive, device_fingerprint, device_identity, link_status, list_partners, list_trash,
     load_base, overview, pair_partner, remove_drive, remove_duplicates, restore_trashed,
-    sync_folders, unpair, Decision, Folder, FolderSyncOptions, FolderSyncReport, Identity,
-    LocalFolder, PeerClientConfig, PeerServer, PeerServerConfig, PeerTlsConfig, RemoteFolder, Side,
+    sync_folders, unpair, CancellationToken, Decision, Folder, FolderSyncOptions, FolderSyncReport,
+    Identity, LocalFolder, PeerClientConfig, PeerServer, PeerServerConfig, PeerTlsConfig,
+    RemoteFolder, Side, Transfer,
 };
 
 struct Device {
@@ -449,4 +450,182 @@ fn a_folder_takes_one_sync_at_a_time() {
     assert!(second.is_err());
     drop(busy);
     sync(&c, &a);
+}
+
+#[test]
+fn a_sync_can_be_stopped_inside_a_file_and_continues_later() {
+    let (a, b) = (Device::new(), Device::new());
+    // Larger than one chunk, so there is a "middle" to stop in.
+    let big = "x".repeat(3 * 1024 * 1024);
+    a.write("big.bin", &big);
+    let cancel = CancellationToken::new();
+    let seen = std::cell::RefCell::new(Vec::new());
+    let progress = |progress: &sync_engine::SyncProgress| {
+        seen.borrow_mut().push(progress.bytes_done);
+        if progress.bytes_done > 0 {
+            cancel.cancel();
+        }
+    };
+    let options = FolderSyncOptions {
+        cancel: cancel.clone(),
+        progress: Some(&progress),
+        ..Default::default()
+    };
+    let report = sync_folders(&mut a.folder(), &mut SlowFolder(b.folder()), &options).unwrap();
+
+    assert!(report.cancelled);
+    assert!(
+        report.sent.is_empty() && report.failed.is_empty(),
+        "{report:?}"
+    );
+    assert!(!b.exists("big.bin"));
+    let done = *seen.borrow().last().unwrap();
+    assert!(done > 0 && done < big.len() as u64, "{done}");
+
+    let report = sync(&a, &b);
+    assert_eq!(report.sent, ["big.bin"]);
+    assert_eq!(b.read("big.bin"), big);
+}
+
+/// A folder whose copies take long enough for progress to be reported.
+struct SlowFolder(LocalFolder);
+
+impl Folder for SlowFolder {
+    fn id(&self) -> &str {
+        self.0.id()
+    }
+    fn open(
+        &mut self,
+        other_id: &str,
+    ) -> sync_engine::PeerResult<(sync_engine::Manifest, sync_engine::StoredBase)> {
+        self.0.open(other_id)
+    }
+    fn fetch(
+        &mut self,
+        entry: &sync_engine::FileEntry,
+        destination: &Path,
+        transfer: &mut Transfer<'_>,
+    ) -> sync_engine::PeerResult<()> {
+        self.0.fetch(entry, destination, transfer)
+    }
+    fn put(
+        &mut self,
+        entry: &sync_engine::FileEntry,
+        source: &Path,
+        transfer: &mut Transfer<'_>,
+    ) -> sync_engine::PeerResult<()> {
+        let mut moved = |bytes: u64| {
+            std::thread::sleep(std::time::Duration::from_millis(120));
+            (transfer.moved)(bytes);
+        };
+        let mut slow = Transfer {
+            cancel: transfer.cancel,
+            moved: &mut moved,
+        };
+        self.0.put(entry, source, &mut slow)
+    }
+    fn remove(&mut self, entry: &sync_engine::FileEntry) -> sync_engine::PeerResult<()> {
+        self.0.remove(entry)
+    }
+    fn rename(&mut self, from: &str, to: &str, hash: &str) -> sync_engine::PeerResult<()> {
+        self.0.rename(from, to, hash)
+    }
+    fn save(
+        &mut self,
+        other_id: &str,
+        base: &sync_engine::LinkBase,
+    ) -> sync_engine::PeerResult<()> {
+        self.0.save(other_id, base)
+    }
+}
+
+#[test]
+fn a_rename_that_only_changes_case_is_followed() {
+    let (a, b) = (Device::new(), Device::new());
+    a.write("photo.jpg", "picture");
+    sync(&a, &b);
+    // Through another name, so it also works where the disk ignores case.
+    fs::rename(a.root.join("photo.jpg"), a.root.join("tmp")).unwrap();
+    fs::rename(a.root.join("tmp"), a.root.join("Photo.jpg")).unwrap();
+
+    let report = sync(&a, &b);
+
+    assert!(report.complete(), "{report:?}");
+    let names: Vec<String> = fs::read_dir(&b.root)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| !name.starts_with('.'))
+        .collect();
+    assert_eq!(names, ["Photo.jpg"]);
+    assert_eq!(sync(&a, &b), FolderSyncReport::default());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_name_that_cannot_be_sent_is_skipped() {
+    use std::os::unix::ffi::OsStrExt;
+    let (a, b) = (Device::new(), Device::new());
+    a.write("fine.txt", "ok");
+    let odd = a.root.join(std::ffi::OsStr::from_bytes(b"bad-\xff.txt"));
+    // Some disks refuse such a name; then there is nothing to test.
+    if fs::write(&odd, "odd").is_err() {
+        return;
+    }
+    let report = sync(&a, &b);
+    assert_eq!(report.sent, ["fine.txt"]);
+    assert!(report.complete());
+}
+
+#[test]
+fn stopping_a_network_copy_leaves_both_devices_able_to_sync_again() {
+    let (phone, mac) = (Device::new(), Device::new());
+    let mac_server = serve(&mac);
+    let phone_server = serve(&phone);
+    let identity = Identity {
+        name: "Test Phone".to_string(),
+        platform: "android".to_string(),
+        port: phone_server.port(),
+    };
+    let partner = pair_partner(
+        client_config(mac_server.port()),
+        "123456",
+        &identity,
+        &phone.state,
+    )
+    .unwrap();
+    let big = "0123456789".repeat(200_000);
+    let run = |stop_at: Option<&str>| {
+        let cancel = CancellationToken::new();
+        let progress = |progress: &sync_engine::SyncProgress| {
+            if stop_at.is_some() && progress.current_path.as_deref() == stop_at {
+                cancel.cancel();
+            }
+        };
+        let options = FolderSyncOptions {
+            cancel: cancel.clone(),
+            progress: Some(&progress),
+            ..Default::default()
+        };
+        let mut remote =
+            RemoteFolder::connect(&phone.state, &partner.id, &client_config(0)).unwrap();
+        sync_folders(&mut phone.folder(), &mut remote, &options).unwrap()
+    };
+
+    // Stopped while sending.
+    phone.write("up.bin", &big);
+    let report = run(Some("up.bin"));
+    assert!(report.cancelled && report.failed.is_empty(), "{report:?}");
+    assert!(!mac.exists("up.bin"));
+    let report = run(None);
+    assert_eq!(report.sent, ["up.bin"]);
+    assert_eq!(mac.read("up.bin"), big);
+
+    // Stopped while receiving.
+    mac.write("down.bin", &big);
+    let report = run(Some("down.bin"));
+    assert!(report.cancelled && report.failed.is_empty(), "{report:?}");
+    assert!(!phone.exists("down.bin"));
+    let report = run(None);
+    assert_eq!(report.received, ["down.bin"]);
+    assert_eq!(phone.read("down.bin"), big);
 }

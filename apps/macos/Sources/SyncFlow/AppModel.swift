@@ -104,8 +104,18 @@ final class AppModel: ObservableObject {
         didSet { preferences.theme = theme }
     }
     @Published var deviceName: String {
-        didSet { preferences.deviceName = deviceName }
+        didSet {
+            preferences.deviceName = deviceName
+            // Other devices see the new name once typing has stopped.
+            renaming?.cancel()
+            renaming = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                guard !Task.isCancelled, let self, self.running == nil else { return }
+                self.restartServer()
+            }
+        }
     }
+    private var renaming: Task<Void, Never>?
     @Published var reachable: Bool {
         didSet {
             preferences.reachable = reachable

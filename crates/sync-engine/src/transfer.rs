@@ -41,6 +41,9 @@ pub fn staging_paths(staging_dir: &Path, relative_path: &str) -> (PathBuf, PathB
     (part, PathBuf::from(sidecar_os))
 }
 
+/// Bytes copied between two durable progress records.
+pub(crate) const CHECKPOINT_BYTES: u64 = 32 * 1024 * 1024;
+
 pub(crate) fn write_sidecar(
     sidecar_path: &Path,
     relative_path: &str,
@@ -180,9 +183,22 @@ pub fn copy_resumable_with_control(
             .truncate(offset == 0)
             .open(part_path)?;
         let mut buffer = vec![0u8; chunk_size];
+        // Syncing to disk is slow, so progress is only made durable now and then.
+        let checkpoint = |part: &File, offset: u64| -> Result<()> {
+            part.sync_all()?;
+            write_sidecar(
+                sidecar_path,
+                relative_path,
+                expected_size,
+                expected_hash,
+                offset,
+            )
+        };
+        let mut saved = offset;
         while offset < expected_size {
             cancel.wait_while_paused();
             if cancel.is_cancelled() {
+                checkpoint(&part, offset)?;
                 return Err(Error::Cancelled(format!(
                     "transfer of {relative_path} cancelled at {offset}/{expected_size} \
                      bytes; partial file left in staging for resume"
@@ -195,24 +211,17 @@ pub fn copy_resumable_with_control(
                 break; // Source shrank mid-copy; hash check will fail.
             }
             part.write_all(&buffer[..read])?;
-            part.sync_all()?;
             offset += read as u64;
-            write_sidecar(
-                sidecar_path,
-                relative_path,
-                expected_size,
-                expected_hash,
-                offset,
-            )?;
-            on_bytes(offset)?;
+            if offset - saved >= CHECKPOINT_BYTES {
+                checkpoint(&part, offset)?;
+                saved = offset;
+            }
+            if let Err(err) = on_bytes(offset) {
+                checkpoint(&part, offset)?;
+                return Err(err);
+            }
         }
-    }
-
-    if cancel.is_cancelled() {
-        return Err(Error::Cancelled(format!(
-            "transfer of {relative_path} cancelled at {offset}/{expected_size} \
-             bytes; partial file left in staging for resume"
-        )));
+        checkpoint(&part, offset)?;
     }
     let actual_hash = hash_file(part_path)?;
     if offset != expected_size || actual_hash != expected_hash {

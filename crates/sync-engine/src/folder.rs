@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
@@ -20,6 +21,8 @@ use crate::transfer::{
 use crate::util;
 
 const LINKS_DIR: &str = "links";
+/// The least time between two progress reports during a file.
+const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
 const NODE_FILE: &str = "node.json";
 const APPROVALS_FILE: &str = "approved-deletions.json";
 
@@ -169,14 +172,31 @@ fn newest(mine: StoredBase, theirs: StoredBase) -> LinkBase {
 }
 
 /// One side of a sync: a folder on this machine, or a paired device.
+/// Lets a copy be stopped, and reports the bytes it moves.
+pub struct Transfer<'a> {
+    pub cancel: &'a CancellationToken,
+    /// Called with the bytes moved since the last call.
+    pub moved: &'a mut dyn FnMut(u64),
+}
+
 pub trait Folder {
     fn id(&self) -> &str;
     /// Everything in the folder, and this side's memory of `other_id`.
     fn open(&mut self, other_id: &str) -> PeerResult<(Manifest, StoredBase)>;
     /// Copy `entry` out of this folder to `destination` on this machine.
-    fn fetch(&mut self, entry: &FileEntry, destination: &Path) -> PeerResult<()>;
+    fn fetch(
+        &mut self,
+        entry: &FileEntry,
+        destination: &Path,
+        transfer: &mut Transfer<'_>,
+    ) -> PeerResult<()>;
     /// Store the file at `source` as `entry`, keeping any replaced copy.
-    fn put(&mut self, entry: &FileEntry, source: &Path) -> PeerResult<()>;
+    fn put(
+        &mut self,
+        entry: &FileEntry,
+        source: &Path,
+        transfer: &mut Transfer<'_>,
+    ) -> PeerResult<()>;
     /// Move `entry` to the trash, unless it changed since it was listed.
     fn remove(&mut self, entry: &FileEntry) -> PeerResult<()>;
     /// Rename without copying; fails if the content is not `hash`.
@@ -298,9 +318,15 @@ impl Folder for LocalFolder {
         Ok((self.scan()?, base))
     }
 
-    fn fetch(&mut self, entry: &FileEntry, destination: &Path) -> PeerResult<()> {
+    fn fetch(
+        &mut self,
+        entry: &FileEntry,
+        destination: &Path,
+        transfer: &mut Transfer<'_>,
+    ) -> PeerResult<()> {
         let source = self.resolve(&entry.path)?;
         let sidecar = destination.with_extension("sidecar");
+        let mut done = 0;
         copy_resumable_with_control(
             &source,
             destination,
@@ -309,16 +335,26 @@ impl Folder for LocalFolder {
             entry.size,
             &entry.hash,
             DEFAULT_CHUNK_SIZE,
-            &CancellationToken::new(),
-            &mut |_| Ok(()),
+            transfer.cancel,
+            &mut |offset| {
+                (transfer.moved)(offset - done);
+                done = offset;
+                Ok(())
+            },
         )?;
         let _ = fs::remove_file(sidecar);
         Ok(())
     }
 
-    fn put(&mut self, entry: &FileEntry, source: &Path) -> PeerResult<()> {
+    fn put(
+        &mut self,
+        entry: &FileEntry,
+        source: &Path,
+        transfer: &mut Transfer<'_>,
+    ) -> PeerResult<()> {
         crate::storage::ensure_free_space(&self.endpoint.root, entry.size)?;
         let (part, sidecar) = self.staging(&entry.path);
+        let mut done = 0;
         copy_resumable_with_control(
             source,
             &part,
@@ -327,8 +363,12 @@ impl Folder for LocalFolder {
             entry.size,
             &entry.hash,
             DEFAULT_CHUNK_SIZE,
-            &CancellationToken::new(),
-            &mut |_| Ok(()),
+            transfer.cancel,
+            &mut |offset| {
+                (transfer.moved)(offset - done);
+                done = offset;
+                Ok(())
+            },
         )?;
         self.install(entry, &part)?;
         let _ = fs::remove_file(sidecar);
@@ -701,17 +741,38 @@ pub fn sync_folders(
         }
         progress.current_path = Some(step.path().to_string());
         emit(options, &progress);
-        match apply(step, mine, other, &mut next) {
+        let after = progress.bytes_done + step.bytes();
+        let applied = {
+            let mut shown = Instant::now();
+            let mut moved = |bytes: u64| {
+                progress.bytes_done = (progress.bytes_done + bytes).min(after);
+                if shown.elapsed() >= PROGRESS_INTERVAL {
+                    shown = Instant::now();
+                    emit(options, &progress);
+                }
+            };
+            let mut transfer = Transfer {
+                cancel: &options.cancel,
+                moved: &mut moved,
+            };
+            apply(step, mine, other, &mut next, &mut transfer)
+        };
+        match applied {
             Ok(()) => describe(step, &mut report),
             // A broken connection cannot continue.
             Err(err @ PeerError::Protocol(_)) => return Err(err),
+            // Stopped during a file; what was copied is kept for next time.
+            Err(PeerError::Cancelled(_)) => {
+                report.cancelled = true;
+                break;
+            }
             Err(err) => report.failed.push(FailedFile {
                 path: step.path().to_string(),
                 error: err.to_string(),
             }),
         }
         progress.files_done += 1;
-        progress.bytes_done += step.bytes();
+        progress.bytes_done = after;
         emit(options, &progress);
     }
 
@@ -754,21 +815,31 @@ fn describe(step: &Step, report: &mut FolderSyncReport) {
 }
 
 /// Copy a file from the other side into this folder.
-fn receive(mine: &mut LocalFolder, other: &mut dyn Folder, entry: &FileEntry) -> PeerResult<()> {
+fn receive(
+    mine: &mut LocalFolder,
+    other: &mut dyn Folder,
+    entry: &FileEntry,
+    transfer: &mut Transfer<'_>,
+) -> PeerResult<()> {
     crate::storage::ensure_free_space(mine.root(), entry.size)?;
     let (part, sidecar) = mine.staging(&entry.path);
     if let Some(parent) = part.parent() {
         fs::create_dir_all(parent)?;
     }
-    other.fetch(entry, &part)?;
+    other.fetch(entry, &part, transfer)?;
     mine.install(entry, &part)?;
     let _ = fs::remove_file(sidecar);
     Ok(())
 }
 
-fn send(mine: &mut LocalFolder, other: &mut dyn Folder, entry: &FileEntry) -> PeerResult<()> {
+fn send(
+    mine: &mut LocalFolder,
+    other: &mut dyn Folder,
+    entry: &FileEntry,
+    transfer: &mut Transfer<'_>,
+) -> PeerResult<()> {
     let source = mine.path_of(&entry.path)?;
-    other.put(entry, &source)
+    other.put(entry, &source, transfer)
 }
 
 fn apply(
@@ -776,14 +847,15 @@ fn apply(
     mine: &mut LocalFolder,
     other: &mut dyn Folder,
     base: &mut BTreeMap<String, FileEntry>,
+    transfer: &mut Transfer<'_>,
 ) -> PeerResult<()> {
     match step {
         Step::Send(entry) => {
-            send(mine, other, entry)?;
+            send(mine, other, entry, transfer)?;
             base.insert(entry.path.clone(), entry.clone());
         }
         Step::Receive(entry) => {
-            receive(mine, other, entry)?;
+            receive(mine, other, entry, transfer)?;
             base.insert(entry.path.clone(), entry.clone());
         }
         Step::DeleteHere(entry) => {
@@ -814,13 +886,13 @@ fn apply(
             let loser_copy = renamed(loser, copy);
             if *keep_mine {
                 other.rename(&there.path, copy, &there.hash)?;
-                send(mine, other, here)?;
-                receive(mine, other, &loser_copy)?;
+                send(mine, other, here, transfer)?;
+                receive(mine, other, &loser_copy, transfer)?;
                 base.insert(here.path.clone(), here.clone());
             } else {
                 mine.rename(&here.path, copy, &here.hash)?;
-                receive(mine, other, there)?;
-                send(mine, other, &loser_copy)?;
+                receive(mine, other, there, transfer)?;
+                send(mine, other, &loser_copy, transfer)?;
                 base.insert(there.path.clone(), there.clone());
             }
             base.insert(copy.clone(), loser_copy);

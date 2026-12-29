@@ -130,14 +130,12 @@ pub fn is_device_reachable(
 }
 
 fn run(
-    root: &str,
-    state_dir: &str,
+    mut mine: LocalFolder,
     other: &mut dyn Folder,
     options: FolderOptions,
     listener: Option<Box<dyn SyncProgressListener>>,
     cancel: Option<Arc<SyncCancelHandle>>,
 ) -> FolderResult<FolderSyncReport> {
-    let mut mine = LocalFolder::device(Path::new(root), Path::new(state_dir))?;
     let progress = |progress: &crate::control::SyncProgress| {
         if let Some(listener) = &listener {
             listener.on_progress(progress.clone().into());
@@ -164,12 +162,15 @@ pub fn sync_folder_with_device(
     listener: Option<Box<dyn SyncProgressListener>>,
     cancel: Option<Arc<SyncCancelHandle>>,
 ) -> FolderResult<FolderSyncReport> {
+    let mine = LocalFolder::device(Path::new(&root), Path::new(&state_dir))?;
+    // Hash new files before connecting: the other device does not wait long.
+    mine.scan()?;
     let mut remote = RemoteFolder::connect(
         Path::new(&state_dir),
         &device_id,
         &connection.client_config(),
     )?;
-    run(&root, &state_dir, &mut remote, options, listener, cancel)
+    run(mine, &mut remote, options, listener, cancel)
 }
 
 /// Sync this device's folder with the folder on a plugged-in drive.
@@ -194,7 +195,8 @@ pub fn sync_folder_with_drive(
         ))
         .into());
     }
-    run(&root, &state_dir, &mut other, options, listener, cancel)
+    let mine = LocalFolder::device(Path::new(&root), Path::new(&state_dir))?;
+    run(mine, &mut other, options, listener, cancel)
 }
 
 /// Files, their sync state and every device. Works offline.

@@ -573,13 +573,23 @@ pub fn load_peer_credentials(
 pub(crate) struct FrameIo {
     stream: Box<dyn Stream>,
     max_header: u32,
+    /// The socket under `stream`, kept to change its timeout.
+    socket: Option<TcpStream>,
 }
 
 impl FrameIo {
-    fn new(stream: Box<dyn Stream>) -> Self {
+    fn new(stream: Box<dyn Stream>, socket: Option<TcpStream>) -> Self {
         FrameIo {
             stream,
             max_header: MAX_HEADER_BYTES,
+            socket,
+        }
+    }
+
+    /// How long to wait for the other side's next message.
+    pub(crate) fn set_read_timeout(&self, timeout: Duration) {
+        if let Some(socket) = &self.socket {
+            let _ = socket.set_read_timeout(Some(timeout));
         }
     }
 
@@ -1308,7 +1318,6 @@ fn handle_connection(
     let Ok(address) = stream.peer_addr() else {
         return;
     };
-    // Kept to lengthen the timeout once the device has logged in.
     let socket = stream.try_clone().ok();
     let stream: Box<dyn Stream> = match tls {
         Some(config) => match tls::accept(stream, config) {
@@ -1317,18 +1326,13 @@ fn handle_connection(
         },
         None => Box::new(stream),
     };
-    let mut io = FrameIo::new(stream);
+    let mut io = FrameIo::new(stream, socket);
     io.max_header = MAX_UNPAIRED_HEADER_BYTES;
     // Connection-level failures end the session quietly; per-file failures are reported inside the sync itself.
-    let _ = serve_connection(state, &mut io, address.ip(), socket.as_ref());
+    let _ = serve_connection(state, &mut io, address.ip());
 }
 
-fn serve_connection(
-    state: &ServerState,
-    io: &mut FrameIo,
-    host: IpAddr,
-    socket: Option<&TcpStream>,
-) -> PeerResult<()> {
+fn serve_connection(state: &ServerState, io: &mut FrameIo, host: IpAddr) -> PeerResult<()> {
     let hello = io.recv_msg()?;
     if msg_type(&hello) != "hello"
         || hello.get("protocol").and_then(Value::as_u64) != Some(u64::from(PROTOCOL_VERSION))
@@ -1352,9 +1356,7 @@ fn serve_connection(
         None => return Ok(()), // rejection already sent
     };
     io.max_header = MAX_HEADER_BYTES;
-    if let Some(socket) = socket {
-        let _ = socket.set_read_timeout(Some(SESSION_TIMEOUT));
-    }
+    io.set_read_timeout(SESSION_TIMEOUT);
     loop {
         let message = io.recv_msg()?;
         match msg_type(&message) {
@@ -2284,6 +2286,7 @@ impl PeerClient {
         stream.set_read_timeout(Some(self.config.timeout))?;
         stream.set_write_timeout(Some(self.config.timeout))?;
         let _ = stream.set_nodelay(true);
+        let socket = stream.try_clone().ok();
         let stream: Box<dyn Stream> = match &self.config.tls {
             Some(config) => tls::connect(
                 stream,
@@ -2293,7 +2296,7 @@ impl PeerClient {
             )?,
             None => Box::new(stream),
         };
-        let mut io = FrameIo::new(stream);
+        let mut io = FrameIo::new(stream, socket);
         io.send_msg(&json!({
             "type": "hello",
             "protocol": PROTOCOL_VERSION,

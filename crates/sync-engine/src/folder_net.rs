@@ -10,8 +10,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::folder::{self, Folder, LinkBase, LocalFolder, StoredBase};
-use crate::hash::hash_file;
+use crate::folder::{self, Folder, LinkBase, LocalFolder, StoredBase, Transfer};
 use crate::model::{FileEntry, Manifest};
 use crate::network::{
     discover_peers, msg_str, msg_type, msg_u64, validate_peer_manifest, DeviceRegistry, FrameIo,
@@ -19,10 +18,12 @@ use crate::network::{
     NETWORK_CHUNK_SIZE,
 };
 use crate::tls::device_fingerprint;
-use crate::transfer::{resume_offset, write_sidecar};
+use crate::transfer::{resume_offset, write_sidecar, CHECKPOINT_BYTES};
 use crate::{usb, util};
 
 const PARTNERS_FILE: &str = "partners.json";
+/// How long the other device may take to list its folder; a first scan hashes every file.
+const SCAN_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 
 /// A device this one is paired with.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -239,6 +240,9 @@ pub struct RemoteFolder {
     io: FrameIo,
     id: String,
     state_dir: PathBuf,
+    timeout: Duration,
+    /// Set when a copy was stopped halfway, which leaves the conversation out of step.
+    broken: bool,
 }
 
 impl RemoteFolder {
@@ -297,6 +301,7 @@ impl RemoteFolder {
         partner: &Partner,
         state_dir: &Path,
     ) -> PeerResult<Self> {
+        let timeout = config.timeout;
         let client = PeerClient::new(config);
         let mut io = client.open()?;
         // Check identity before handing over the token.
@@ -321,6 +326,8 @@ impl RemoteFolder {
             io,
             id: partner.id.clone(),
             state_dir: state_dir.to_path_buf(),
+            timeout,
+            broken: false,
         })
     }
 
@@ -347,7 +354,10 @@ impl Folder for RemoteFolder {
     fn open(&mut self, other_id: &str) -> PeerResult<(Manifest, StoredBase)> {
         self.io
             .send_msg(&json!({"type": "folder_open", "node_id": other_id}))?;
-        let reply = self.io.recv_msg()?;
+        self.io.set_read_timeout(SCAN_TIMEOUT);
+        let reply = self.io.recv_msg();
+        self.io.set_read_timeout(self.timeout);
+        let reply = reply?;
         if msg_type(&reply) != "folder_opened" {
             return Err(PeerError::Protocol(msg_str(&reply, "reason").to_string()));
         }
@@ -360,18 +370,33 @@ impl Folder for RemoteFolder {
         Ok((manifest, base))
     }
 
-    fn fetch(&mut self, entry: &FileEntry, destination: &Path) -> PeerResult<()> {
+    fn fetch(
+        &mut self,
+        entry: &FileEntry,
+        destination: &Path,
+        transfer: &mut Transfer<'_>,
+    ) -> PeerResult<()> {
         let sidecar = sidecar_for(destination);
         let offset = resume_offset(destination, &sidecar, &entry.path, entry.size, &entry.hash);
         write_sidecar(&sidecar, &entry.path, entry.size, &entry.hash, offset)?;
         self.io
             .send_msg(&json!({"type": "folder_get", "entry": entry, "offset": offset}))?;
-        receive_chunks(&mut self.io, entry, destination, offset)?;
+        let received = receive_chunks(&mut self.io, entry, destination, offset, Some(transfer));
+        if matches!(received, Err(PeerError::Cancelled(_))) {
+            // The other device is still sending the rest of the file.
+            self.broken = true;
+        }
+        received?;
         let _ = fs::remove_file(sidecar);
         Ok(())
     }
 
-    fn put(&mut self, entry: &FileEntry, source: &Path) -> PeerResult<()> {
+    fn put(
+        &mut self,
+        entry: &FileEntry,
+        source: &Path,
+        transfer: &mut Transfer<'_>,
+    ) -> PeerResult<()> {
         // Open before announcing, so a local read error leaves the
         // conversation in step.
         let mut file = File::open(source)?;
@@ -382,7 +407,12 @@ impl Folder for RemoteFolder {
             return check_result(&reply);
         }
         let offset = msg_u64(&reply, "offset").unwrap_or(0);
-        send_chunks(&mut self.io, &mut file, entry, offset)?;
+        let sent = send_chunks(&mut self.io, &mut file, entry, offset, Some(transfer));
+        if matches!(sent, Err(PeerError::Cancelled(_))) {
+            // The other device answers that it did not get the whole file.
+            let _ = self.io.recv_msg()?;
+        }
+        sent?;
         self.expect_ok()
     }
 
@@ -403,6 +433,10 @@ impl Folder for RemoteFolder {
     }
 
     fn save(&mut self, _other_id: &str, base: &LinkBase) -> PeerResult<()> {
+        if self.broken {
+            // This side's record is enough; the newer of the two is used next time.
+            return Ok(());
+        }
         self.io
             .send_msg(&json!({"type": "folder_save", "base": base}))?;
         self.expect_ok()?;
@@ -421,11 +455,19 @@ fn send_chunks(
     file: &mut File,
     entry: &FileEntry,
     offset: u64,
+    mut transfer: Option<&mut Transfer<'_>>,
 ) -> PeerResult<()> {
     file.seek(SeekFrom::Start(offset))?;
     let mut sent = offset;
     let mut buffer = vec![0u8; NETWORK_CHUNK_SIZE];
+    if let Some(transfer) = transfer.as_deref_mut() {
+        (transfer.moved)(offset);
+    }
     while sent < entry.size {
+        if transfer.as_deref().is_some_and(|t| t.cancel.is_cancelled()) {
+            io.send_msg(&json!({"type": "file_result", "ok": false, "detail": "stopped"}))?;
+            return Err(stopped(entry));
+        }
         let wanted = (entry.size - sent).min(NETWORK_CHUNK_SIZE as u64) as usize;
         let read = file.read(&mut buffer[..wanted])?;
         if read == 0 {
@@ -433,32 +475,92 @@ fn send_chunks(
         }
         io.send_chunk(&entry.path, sent, &buffer[..read])?;
         sent += read as u64;
+        if let Some(transfer) = transfer.as_deref_mut() {
+            (transfer.moved)(read as u64);
+        }
     }
     io.send_msg(&json!({"type": "file_end"}))
 }
 
+fn stopped(entry: &FileEntry) -> PeerError {
+    PeerError::Cancelled(format!("stopped while copying {}", entry.path))
+}
+
 /// Append chunks to `part` until `file_end`, then verify it.
-fn receive_chunks(io: &mut FrameIo, entry: &FileEntry, part: &Path, offset: u64) -> PeerResult<()> {
+fn receive_chunks(
+    io: &mut FrameIo,
+    entry: &FileEntry,
+    part: &Path,
+    offset: u64,
+    transfer: Option<&mut Transfer<'_>>,
+) -> PeerResult<()> {
     if let Some(parent) = part.parent() {
         fs::create_dir_all(parent)?;
     }
     let mut file = OpenOptions::new()
+        .read(true)
         .write(true)
         .create(true)
         .truncate(false)
         .open(part)?;
     file.set_len(offset)?;
+    // Hashed while it arrives, so the file is not read again at the end.
+    let mut hasher = blake3::Hasher::new();
+    let mut kept = (&file).take(offset);
+    std::io::copy(&mut kept, &mut hasher)?;
     file.seek(SeekFrom::Start(offset))?;
     let mut received = offset;
+    let outcome = write_chunks(io, entry, &mut file, &mut hasher, &mut received, transfer);
+    // Whatever arrived is recorded, so the next try continues from here.
+    let recorded = file.sync_all().map_err(PeerError::from).and_then(|()| {
+        write_sidecar(
+            &sidecar_for(part),
+            &entry.path,
+            entry.size,
+            &entry.hash,
+            received,
+        )
+        .map_err(PeerError::from)
+    });
+    drop(file);
+    outcome?;
+    recorded?;
+    if received != entry.size || hasher.finalize().to_hex().as_str() != entry.hash {
+        let _ = fs::remove_file(part);
+        let _ = fs::remove_file(sidecar_for(part));
+        return Err(PeerError::Integrity(format!(
+            "{} changed or was damaged in transit",
+            entry.path
+        )));
+    }
+    Ok(())
+}
+
+/// Write the chunks that arrive until `file_end`.
+fn write_chunks(
+    io: &mut FrameIo,
+    entry: &FileEntry,
+    file: &mut File,
+    hasher: &mut blake3::Hasher,
+    received: &mut u64,
+    mut transfer: Option<&mut Transfer<'_>>,
+) -> PeerResult<()> {
+    let mut saved = *received;
+    if let Some(transfer) = transfer.as_deref_mut() {
+        (transfer.moved)(*received);
+    }
     loop {
+        if transfer.as_deref().is_some_and(|t| t.cancel.is_cancelled()) {
+            return Err(stopped(entry));
+        }
         let message = io.recv_msg()?;
         match msg_type(&message) {
             "chunk" => {
                 let length = msg_u64(&message, "length")
                     .ok_or_else(|| PeerError::Protocol("chunk without a length".to_string()))?;
                 let data = io.recv_chunk_data(length)?;
-                if msg_u64(&message, "offset") != Some(received)
-                    || received + data.len() as u64 > entry.size
+                if msg_u64(&message, "offset") != Some(*received)
+                    || *received + data.len() as u64 > entry.size
                 {
                     return Err(PeerError::Protocol(format!(
                         "unexpected data while receiving {}",
@@ -466,16 +568,18 @@ fn receive_chunks(io: &mut FrameIo, entry: &FileEntry, part: &Path, offset: u64)
                     )));
                 }
                 file.write_all(&data)?;
-                received += data.len() as u64;
-                write_sidecar(
-                    &sidecar_for(part),
-                    &entry.path,
-                    entry.size,
-                    &entry.hash,
-                    received,
-                )?;
+                hasher.update(&data);
+                *received += data.len() as u64;
+                if let Some(transfer) = transfer.as_deref_mut() {
+                    (transfer.moved)(data.len() as u64);
+                }
+                // Syncing to disk is slow, so it is only done now and then.
+                if *received - saved >= CHECKPOINT_BYTES {
+                    file.sync_all()?;
+                    saved = *received;
+                }
             }
-            "file_end" => break,
+            "file_end" => return Ok(()),
             // The sender could not provide the file.
             "file_result" => return check_result(&message),
             other => {
@@ -485,17 +589,6 @@ fn receive_chunks(io: &mut FrameIo, entry: &FileEntry, part: &Path, offset: u64)
             }
         }
     }
-    file.sync_all()?;
-    drop(file);
-    if received != entry.size || hash_file(part)? != entry.hash {
-        let _ = fs::remove_file(part);
-        let _ = fs::remove_file(sidecar_for(part));
-        return Err(PeerError::Integrity(format!(
-            "{} changed or was damaged in transit",
-            entry.path
-        )));
-    }
-    Ok(())
 }
 
 // --- Server side ---
@@ -576,7 +669,7 @@ fn serve_get(local: &LocalFolder, io: &mut FrameIo, message: &Value) -> PeerResu
     match opened {
         Ok((entry, mut file)) => {
             let offset = msg_u64(message, "offset").unwrap_or(0).min(entry.size);
-            send_chunks(io, &mut file, &entry, offset)
+            send_chunks(io, &mut file, &entry, offset, None)
         }
         Err(err) => send_failure(io, &err),
     }
@@ -594,7 +687,7 @@ fn serve_put(local: &LocalFolder, io: &mut FrameIo, message: &Value) -> PeerResu
     let offset = resume_offset(&part, &sidecar, &entry.path, entry.size, &entry.hash);
     write_sidecar(&sidecar, &entry.path, entry.size, &entry.hash, offset)?;
     io.send_msg(&json!({"type": "ready", "offset": offset}))?;
-    receive_chunks(io, &entry, &part, offset)?;
+    receive_chunks(io, &entry, &part, offset, None)?;
     local.install(&entry, &part)?;
     let _ = fs::remove_file(sidecar);
     Ok(())
