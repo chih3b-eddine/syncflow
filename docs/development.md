@@ -2,16 +2,10 @@
 
 ## How it works
 
-All sync logic is in the Rust engine, `crates/sync-engine`. The apps and the
-command line call it through generated [UniFFI](https://mozilla.github.io/uniffi-rs/)
-bindings and contain no sync rules of their own.
-
-The apps and the command line use two different kinds of sync:
-
-| | Code | Used by |
-|---|---|---|
-| One folder per device, two-way | `folder.rs`, `folder_net.rs`, `home.rs`, `auto.rs` | Apps |
-| Source to destination: backup, mirror, two-way | `plan.rs`, `sync.rs`, `network/` | Command line |
+The Rust engine, `crates/sync-engine`, syncs, and decides what the Files,
+Duplicates and Dashboard screens show. The apps call it through generated
+[UniFFI](https://mozilla.github.io/uniffi-rs/) bindings. They hold the screens,
+wording, notifications and most settings.
 
 Rules that must hold:
 
@@ -22,9 +16,9 @@ Rules that must hold:
 - One sync at a time per folder, enforced by a lease file that expires after
   two minutes.
 
-This data lives in `.syncflow/` inside the folder, or `SyncFlow/` for a library
-made with `init-library`. Pairings and device names are in the app's private
-storage, or `~/.syncflow` for the command line.
+This data lives in `.syncflow/` inside the folder. Folders set up as a library by
+an old version use `SyncFlow/` instead. Pairings and device names are in the
+app's private storage.
 
 Devices use TCP port 49320 and UDP port 49321. A USB cable carries the same
 protocol through Android's accessory mode (`usb.rs`, `usb_host.rs`).
@@ -44,6 +38,7 @@ protocol through Android's accessory mode (`usb.rs`, `usb_host.rs`).
 | `partners.json`, `devices.json` | Paired devices: tokens to use, and hashes of tokens given out |
 | `drives.json`, `approved-deletions.json` | Drives; deletions approved but not yet done |
 | `auto-sync.json` | The last automatic sync with each device, so it is not repeated at once |
+| `old-copies.json` | The size limit for replaced and deleted files |
 | `tls/` | This device's certificate and key |
 
 ### Protocol
@@ -66,13 +61,6 @@ A new message or field must not break the previous version; otherwise raise
 
 Needs [Rust](https://rustup.rs). Run from the repository root.
 
-**Command line** (Python 3.11+):
-
-```sh
-python3 scripts/build-python-cli.py
-python3 -m syncflow_engine --help
-```
-
 **Mac app** (macOS 13+, Apple silicon, Xcode):
 
 ```sh
@@ -93,16 +81,20 @@ rustup target add aarch64-linux-android
 
 ```sh
 (cd crates && cargo fmt --all -- --check && cargo clippy --all-targets --all-features -- -D warnings && cargo test --all)
-python3 -m unittest discover -s tests
 (cd apps/macos && swift test)
-(cd apps/android && ./gradlew testDebugUnitTest)
+(cd apps/android && ./gradlew lintDebug testDebugUnitTest)
+swiftlint
+ktlint "apps/android/**/*.kt" "apps/android/**/*.kts"   # -F fixes the format
 ```
 
-After changing the engine's interface (`ffi/`, `ffi_folder.rs` or any exported
-type), run `crates/generate-bindings.sh` and commit the result. CI fails if the
-bindings are out of date.
+CI runs all of these and fails on any warning. The versions of
+[SwiftLint](https://github.com/realm/SwiftLint) and
+[ktlint](https://github.com/ktlint/ktlint) it uses are in `ci.yml`. Their
+settings are in `.swiftlint.yml`, `.editorconfig` and `apps/android/app/lint.xml`.
 
-`python3 scripts/benchmark.py --workdir <folder on the disk>` measures speed.
+After changing the engine's interface (`ffi/` or any exported type), run
+`crates/generate-bindings.sh` and commit the result. CI fails if the bindings are
+out of date.
 
 ## Release
 

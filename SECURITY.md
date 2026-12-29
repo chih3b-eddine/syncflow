@@ -16,7 +16,7 @@ Report a problem privately: on GitHub, **Security → Report a vulnerability**.
 
 - Files are not encrypted where they are stored, on the SSD included.
 - Tokens and the device's private key are files only your user account can read;
-  they are not in the Keychain or the Android Keystore.
-- `syncflow serve --plaintext` turns encryption off.
+  they are not in the Keychain or the Android Keystore. Android never backs them up
+  or moves them to a new phone.
 - Releases have checksums but no signature of their own, and the Mac app is not
   signed by Apple. The Android app is signed.
