@@ -1,11 +1,15 @@
-//! Sync folders hold only the user's files; SyncFlow's own are kept elsewhere.
+//! Sync folders hold only the user's files; SyncFlow's own are kept elsewhere. What a version
+//! with one sync folder left becomes rules.
+
+mod common;
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use sync_engine::{
-    list_trash, load_base, prepare_storage, restore_trashed, sync_folders, Decision,
-    FolderSyncOptions, LocalFolder, StoredBase,
+    add_rule, list_rules, list_trash, old_copies, overview, prepare_storage, remove_rule,
+    restore_trashed, retired_folders, sync_folders, sync_rule, Decision, Folder, FolderSyncOptions,
+    Link, LocalFolder, OldSetup, RuleState, SyncMode,
 };
 
 struct Device {
@@ -38,8 +42,13 @@ impl Device {
     }
 
     fn prepare(&self) {
-        let old = self.old_state();
-        prepare_storage(&self.photos(), &self.state(), &self.data(), Some(&old)).unwrap();
+        let old = OldSetup {
+            state_dir: Some(self.old_state().to_str().unwrap().to_string()),
+            folder: self.photos().to_str().unwrap().to_string(),
+            automatic: true,
+            automatic_drives: false,
+        };
+        prepare_storage(&self.state(), &self.data(), &old).unwrap();
     }
 
     fn names(&self) -> Vec<String> {
@@ -52,12 +61,17 @@ impl Device {
     }
 }
 
-/// Sync `root` with `other`, deleting what was deleted.
+/// Sync `root` with `other`, deleting what was deleted. As older versions did, the records go
+/// by the other side's id.
 fn sync(root: &Path, state: &Path, other: &Path) {
     let mut mine = LocalFolder::device(root, state).unwrap();
     let mut drive = LocalFolder::drive(other).unwrap();
+    let link = Link {
+        id: drive.id().to_string(),
+        ..Default::default()
+    };
     let mut options = FolderSyncOptions::default();
-    let report = sync_folders(&mut mine, &mut drive, &options).unwrap();
+    let report = sync_folders(&mut mine, &mut drive, &link, &options).unwrap();
     if !report.pending_deletions.is_empty() {
         for pending in report.pending_deletions {
             options.decisions.insert(pending.path, Decision::Delete);
@@ -65,7 +79,7 @@ fn sync(root: &Path, state: &Path, other: &Path) {
         drop((mine, drive));
         let mut mine = LocalFolder::device(root, state).unwrap();
         let mut drive = LocalFolder::drive(other).unwrap();
-        sync_folders(&mut mine, &mut drive, &options).unwrap();
+        sync_folders(&mut mine, &mut drive, &link, &options).unwrap();
     }
 }
 
@@ -94,17 +108,35 @@ fn an_update_brings_everything_over() {
     fs::remove_file(ssd.path().join("a.txt")).unwrap();
     sync(&photos, &old, ssd.path());
     assert_eq!(device.names(), [".syncflow", "b.txt"]);
-    let drive = LocalFolder::drive(ssd.path()).unwrap();
-    let drive_id = sync_engine::Folder::id(&drive).to_string();
+    let id = LocalFolder::drive(ssd.path()).unwrap().id().to_string();
+    // Its list of drives held the sync folder of each.
+    let drives = serde_json::json!([{"id": id, "name": "SSD", "path": ssd.path()}]);
+    fs::write(old.join("drives.json"), drives.to_string()).unwrap();
 
     device.prepare();
     // Starting again changes nothing.
     device.prepare();
     assert_eq!(device.names(), ["b.txt"]);
     assert!(!old.exists());
-    // Still known to the drive, and deleted files can still be restored.
-    let base = load_base(&device.state(), &drive_id, &photos).unwrap();
-    assert!(matches!(base, StoredBase::Current(_)));
+    // One rule, already accepted, that still knows what both had.
+    let seen = overview(&device.state(), &[]).unwrap();
+    let rule = &seen.rules[0];
+    assert_eq!(seen.rules.len(), 1);
+    assert_eq!(
+        (rule.name.as_str(), rule.state, rule.mode, rule.automatic),
+        ("Photos", RuleState::Ready, SyncMode::TwoWay, true)
+    );
+    assert!(!rule.synced_at.is_empty() && rule.waiting == 0);
+    fs::remove_file(photos.join("b.txt")).unwrap();
+    let report = sync_rule(
+        &device.state(),
+        &rule.id,
+        &common::client(0),
+        &FolderSyncOptions::default(),
+    )
+    .unwrap();
+    assert_eq!(report.pending_deletions.len(), 1, "not copied back");
+    // Deleted files can still be restored.
     let trash = list_trash(&photos, &device.state()).unwrap();
     assert_eq!(trash.len(), 1);
     restore_trashed(&photos, &device.state(), &trash[0].id).unwrap();
@@ -159,6 +191,92 @@ fn our_own_folder_cannot_be_synced() {
     let device = Device::new();
     device.prepare();
     let data = device.data();
-    assert!(prepare_storage(&data, &device.state(), &data, None).is_err());
+    let ssd = common::Ssd::new();
+    let mut choices = common::choices("x", &data);
+    choices.other_folder = ssd.folder().to_str().unwrap().to_string();
+    choices.device = sync_engine::add_drive(&device.state(), "SSD", ssd.top.path())
+        .unwrap()
+        .id;
+    let refused = add_rule(&device.state(), &choices).unwrap_err();
+    assert!(refused.to_string().contains("its own data"), "{refused}");
     assert!(LocalFolder::device(&device.state(), &device.state()).is_err());
+}
+
+#[test]
+fn two_updated_devices_go_on_where_they_were() {
+    let pair = common::Paired::new();
+    let (phone, mac) = (&pair.phone, &pair.mac);
+    phone.write("photo", "p");
+    // Synced by an older version, which kept the records by device.
+    for (one, two, name) in [(phone, mac, &pair.mac_id), (mac, phone, &pair.phone_id)] {
+        let link = Link {
+            id: name.clone(),
+            ..Default::default()
+        };
+        let options = FolderSyncOptions::default();
+        sync_folders(&mut one.folder(), &mut two.folder(), &link, &options).unwrap();
+    }
+    // One of them had already chosen a mode.
+    let modes = serde_json::json!([{"folder": "main", "device": pair.mac_id, "mode": "backup",
+        "source": phone.id(), "chosen": 5}]);
+    fs::write(phone.state.join("rules.json"), modes.to_string()).unwrap();
+    for device in [phone, mac] {
+        let old = OldSetup {
+            folder: device.root.to_str().unwrap().to_string(),
+            ..Default::default()
+        };
+        let data = device.make(".syncflow");
+        prepare_storage(&device.state, &data, &old).unwrap();
+    }
+    let ids = [phone, mac].map(|device| list_rules(&device.state).unwrap().remove(0).id);
+    assert_eq!(ids[0], ids[1]);
+    phone.delete("photo");
+    let report = phone.sync(&ids[0]).unwrap();
+    assert_eq!(
+        report.mode,
+        SyncMode::TwoWay,
+        "no answer for both means both ways"
+    );
+    assert_eq!(report.pending_deletions.len(), 1, "both know it was there");
+}
+
+#[test]
+fn a_new_user_starts_without_rules() {
+    let device = Device::new();
+    prepare_storage(&device.state(), &device.data(), &OldSetup::default()).unwrap();
+    let seen = overview(&device.state(), &[]).unwrap();
+    assert!(seen.rules.is_empty() && seen.devices.is_empty());
+    assert_eq!(device.names(), [""; 0]);
+}
+
+#[test]
+fn old_copies_of_a_removed_rule_stay_until_they_expire() {
+    let device = Device::new();
+    prepare_storage(&device.state(), &device.data(), &OldSetup::default()).unwrap();
+    let ssd = common::Ssd::new();
+    let photos = device.photos();
+    fs::write(photos.join("a.txt"), "text").unwrap();
+    let drive = sync_engine::add_drive(&device.state(), "SSD", ssd.top.path()).unwrap();
+    let mut choices = common::choices(&drive.id, &photos);
+    choices.other_folder = ssd.folder().to_str().unwrap().to_string();
+    let rule = add_rule(&device.state(), &choices).unwrap();
+    let mut options = FolderSyncOptions::default();
+    let run = |options: &FolderSyncOptions<'_>| {
+        sync_rule(&device.state(), &rule, &common::client(0), options).unwrap()
+    };
+    run(&options);
+    fs::remove_file(ssd.folder().join("a.txt")).unwrap();
+    options.decisions.insert("a.txt".into(), Decision::Delete);
+    run(&options);
+    assert!(retired_folders(&device.state()).unwrap().is_empty());
+
+    remove_rule(&device.state(), &rule).unwrap();
+    let left = retired_folders(&device.state()).unwrap();
+    assert_eq!((left.len(), left[0].deleted), (1, 4));
+    assert_eq!(old_copies(&device.state()).unwrap().deleted, 4);
+    let folder = PathBuf::from(&left[0].folder);
+    let trash = list_trash(&folder, &device.state()).unwrap();
+    restore_trashed(&folder, &device.state(), &trash[0].id).unwrap();
+    assert_eq!(device.names(), ["a.txt"]);
+    assert!(retired_folders(&device.state()).unwrap().is_empty());
 }

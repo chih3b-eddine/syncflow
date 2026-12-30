@@ -11,23 +11,21 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::folder::{self, Folder, LinkBase, LocalFolder, Opened, StoredBase, Transfer};
+use crate::folder::{self, Folder, Link, LinkBase, LocalFolder, Opened, StoredBase, Transfer};
 use crate::model::{FileEntry, Manifest};
 use crate::network::{
     discover_peers, msg_str, msg_type, msg_u64, validate_peer_manifest, DeviceRegistry, FrameIo,
     PeerClient, PeerClientConfig, PeerError, PeerResult, DEFAULT_DISCOVERY_PORT,
     NETWORK_CHUNK_SIZE,
 };
-use crate::rules::{self, Rule};
+use crate::rules::{self, Way};
 use crate::tls::{device_identity, ServerCheck};
 use crate::transfer::{resume_offset, write_sidecar, CHECKPOINT_BYTES};
 use crate::{usb, util};
 
 const PARTNERS_FILE: &str = "partners.json";
-/// How long an older version, which sends no sign of life, may take to list its folder.
-const SCAN_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 /// How often a device that is still listing its folder says so.
-const SIGN_OF_LIFE: Duration = Duration::from_secs(10);
+pub(crate) const SIGN_OF_LIFE: Duration = Duration::from_secs(10);
 
 /// A device this one is paired with.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -44,9 +42,6 @@ pub struct Partner {
     pub token: String,
     /// The registry entry this device issued to the partner.
     pub local_device_id: String,
-    /// Its sync folder, as of the last time this device connected.
-    #[serde(default)]
-    pub folder: String,
     /// Its certificate, pinned at pairing; `None` for plaintext links.
     #[serde(default)]
     pub fingerprint: Option<String>,
@@ -100,8 +95,8 @@ fn find_partner(state_dir: &Path, id: &str) -> PeerResult<Partner> {
         .ok_or_else(|| PeerError::InvalidInput("that device is no longer paired".to_string()))
 }
 
-/// Forget a partner: revoke its access and drop the shared history. No
-/// files are touched.
+/// Forget a partner: revoke its access and drop its rules. No files are
+/// touched.
 pub fn unpair(state_dir: &Path, id: &str) -> PeerResult<()> {
     let mut partners = read_partners(state_dir)?;
     if let Some(partner) = partners.remove(id) {
@@ -110,8 +105,7 @@ pub fn unpair(state_dir: &Path, id: &str) -> PeerResult<()> {
         let _ = registry.revoke(&partner.local_device_id);
         write_partners(state_dir, &partners)?;
     }
-    rules::remove_rule(state_dir, id)?;
-    folder::remove_base(state_dir, id)
+    rules::remove_rules_with(state_dir, id)
 }
 
 /// Pair with a device showing `code`. Both sides end up able to start a
@@ -168,7 +162,6 @@ pub fn pair_partner(
         device_id: msg_str(&reply, "device_id").to_string(),
         token: msg_str(&reply, "token").to_string(),
         local_device_id: registered.id,
-        folder: String::new(),
         fingerprint: client.server_fingerprint(),
     };
     save_partner(state_dir, partner.clone())?;
@@ -201,7 +194,6 @@ pub(crate) fn accept_partner(
             device_id: msg_str(partner, "device_id").to_string(),
             token: msg_str(partner, "token").to_string(),
             local_device_id: local_device_id.to_string(),
-            folder: String::new(),
             fingerprint: partner["fingerprint"].as_str().map(str::to_string),
         },
     )
@@ -238,12 +230,10 @@ pub(crate) fn set_address(state_dir: &Path, id: &str, host: &str, port: u16) -> 
 
 // --- Client side ---
 
-/// The sync folder of a paired device.
+/// A paired device, and its folder once a sync has opened it.
 pub struct RemoteFolder {
     io: FrameIo,
     id: String,
-    state_dir: PathBuf,
-    timeout: Duration,
     /// Set when a copy was stopped halfway, which leaves the conversation out of step.
     broken: bool,
 }
@@ -264,7 +254,7 @@ impl RemoteFolder {
             if let Some(fingerprint) = &partner.fingerprint {
                 config.tls = Some(ServerCheck::Fingerprint(fingerprint.clone()));
             }
-            Self::authenticate(config, &partner, state_dir)
+            Self::authenticate(config, &partner)
         };
         // A cable is faster than the network, so it is tried first.
         for port in usb::ports() {
@@ -296,12 +286,7 @@ impl RemoteFolder {
         Err(first_error)
     }
 
-    fn authenticate(
-        config: PeerClientConfig,
-        partner: &Partner,
-        state_dir: &Path,
-    ) -> PeerResult<Self> {
-        let timeout = config.timeout;
+    fn authenticate(config: PeerClientConfig, partner: &Partner) -> PeerResult<Self> {
         let client = PeerClient::new(config);
         let mut io = client.open()?;
         // Check identity before handing over the token.
@@ -325,23 +310,27 @@ impl RemoteFolder {
         Ok(RemoteFolder {
             io,
             id: partner.id.clone(),
-            state_dir: state_dir.to_path_buf(),
-            timeout,
             broken: false,
         })
+    }
+
+    /// Tell the other device the rules it has with this one, and take in its own. Returns
+    /// whether anything changed here.
+    pub fn compare_rules(&mut self, state_dir: &Path) -> PeerResult<bool> {
+        let notes = rules::notes_for(state_dir, &self.id)?;
+        self.io
+            .send_msg(&json!({"type": "rules", "rules": notes}))?;
+        let reply = self.io.recv_msg()?;
+        if msg_type(&reply) != "rules" {
+            return Err(PeerError::Protocol(msg_str(&reply, "reason").to_string()));
+        }
+        let notes = serde_json::from_value(reply["rules"].clone())?;
+        rules::merge_notes(state_dir, &self.id, notes)
     }
 
     fn expect_ok(&mut self) -> PeerResult<()> {
         let reply = self.io.recv_msg()?;
         check_result(&reply)
-    }
-}
-
-/// The rule in a message; an older version sends none.
-fn rule_in(message: &Value) -> PeerResult<Option<Rule>> {
-    match message.get("rule") {
-        Some(rule) => Ok(Some(serde_json::from_value(rule.clone())?)),
-        None => Ok(None),
     }
 }
 
@@ -359,16 +348,13 @@ impl Folder for RemoteFolder {
         &self.id
     }
 
-    fn open(&mut self, other_id: &str, rule: &Rule) -> PeerResult<Opened> {
+    fn open(&mut self, link: &Link) -> PeerResult<Opened> {
         self.io.send_msg(&json!({
             "type": "folder_open",
-            "node_id": other_id,
-            "signs_of_life": true,
-            "rule": rule,
+            "rule": link.id,
+            "way": link.way,
         }))?;
-        self.io.set_read_timeout(SCAN_TIMEOUT);
         let mut reply = self.io.recv_msg()?;
-        self.io.set_read_timeout(self.timeout);
         while msg_type(&reply) == "working" {
             reply = self.io.recv_msg()?;
         }
@@ -378,20 +364,9 @@ impl Folder for RemoteFolder {
         let manifest: Manifest = serde_json::from_value(reply["manifest"].clone())?;
         validate_peer_manifest(&manifest)?;
         let base: StoredBase = serde_json::from_value(reply["base"].clone())?;
-        let mut partner = find_partner(&self.state_dir, &self.id)?;
-        partner.folder = msg_str(&reply, "root").to_string();
-        let name = partner.name.clone();
-        save_partner(&self.state_dir, partner)?;
-        let agreed = rule_in(&reply)?;
-        if agreed.is_none() && rule.is_one_way() {
-            return Err(PeerError::InvalidInput(format!(
-                "{name} has an older SyncFlow that can only sync both ways; update it first"
-            )));
-        }
         Ok(Opened {
             files: manifest,
             base,
-            rule: agreed.unwrap_or_default(),
         })
     }
 
@@ -457,7 +432,7 @@ impl Folder for RemoteFolder {
         self.expect_ok()
     }
 
-    fn save(&mut self, _other_id: &str, base: &LinkBase) -> PeerResult<()> {
+    fn save(&mut self, _link: &Link, base: &LinkBase) -> PeerResult<()> {
         if self.broken {
             // This side's record is enough; the newer of the two is used next time.
             return Ok(());
@@ -618,44 +593,57 @@ fn write_chunks(
 
 // --- Server side ---
 
-/// Serve one folder session, from `folder_open` to `folder_close`.
+/// The paired device behind an entry of the registry.
+fn partner_of(state_dir: &Path, local_device_id: &str) -> PeerResult<Partner> {
+    read_partners(state_dir)?
+        .into_values()
+        .find(|partner| partner.local_device_id == local_device_id)
+        .ok_or_else(|| PeerError::Authentication("this device is no longer paired".to_string()))
+}
+
+/// Compare rules with the device that asks. Returns whether anything changed here.
+pub(crate) fn serve_rules(
+    state_dir: &Path,
+    io: &mut FrameIo,
+    local_device_id: &str,
+    request: &Value,
+) -> PeerResult<bool> {
+    let partner = partner_of(state_dir, local_device_id)?;
+    let notes = serde_json::from_value(request["rules"].clone())?;
+    let changed = rules::merge_notes(state_dir, &partner.id, notes)?;
+    let notes = rules::notes_for(state_dir, &partner.id)?;
+    io.send_msg(&json!({"type": "rules", "rules": notes}))?;
+    Ok(changed)
+}
+
+/// Serve the folder of one rule, from `folder_open` to `folder_close`.
 pub(crate) fn serve_folder(
-    root: &Path,
     state_dir: &Path,
     io: &mut FrameIo,
     local_device_id: &str,
     request: &Value,
 ) -> PeerResult<()> {
-    let other_id = msg_str(request, "node_id").to_string();
-    folder::validate_node_id(&other_id)?;
-    let owner = read_partners(state_dir)?
-        .into_values()
-        .find(|partner| partner.local_device_id == local_device_id);
-    if owner.is_some_and(|partner| partner.id != other_id) {
-        return Err(PeerError::Authentication(
-            "device id does not match its pairing".to_string(),
-        ));
-    }
-    let theirs = rule_in(request)?;
-    if theirs.is_none() && rules::load_rule(state_dir, &other_id)?.is_one_way() {
+    let partner = partner_of(state_dir, local_device_id)?;
+    // Only a folder that was accepted for this very device.
+    let rule = rules::find_rule(state_dir, msg_str(request, "rule"))
+        .ok()
+        .filter(|rule| rule.device == partner.id)
+        .ok_or_else(|| PeerError::InvalidInput("this rule was removed".to_string()))?;
+    rule.ensure_ready()?;
+    let way: Way = serde_json::from_value(request["way"].clone())?;
+    if way != *rule.way() {
         return Err(PeerError::InvalidInput(
-            "this folder does not sync both ways with your device; update SyncFlow on it first"
-                .to_string(),
+            "this rule was changed just now; try again".to_string(),
         ));
     }
-    let theirs = theirs.unwrap_or_default();
-    let mut local = LocalFolder::device(root, state_dir)?;
-    let opened = if request["signs_of_life"] == json!(true) {
-        open_with_signs_of_life(&mut local, io, &other_id, &theirs, SIGN_OF_LIFE)?
-    } else {
-        local.open(&other_id, &theirs)?
-    };
+    rules::ensure_fits(state_dir, &rule)?;
+    let link = Link { id: rule.id, way };
+    let mut local = LocalFolder::device(Path::new(&rule.folder), state_dir)?;
+    let opened = open_with_signs_of_life(&mut local, io, &link, SIGN_OF_LIFE)?;
     io.send_msg(&json!({
         "type": "folder_opened",
-        "root": util::path_string(local.root()),
         "manifest": opened.files,
         "base": opened.base,
-        "rule": opened.rule,
     }))?;
     loop {
         let message = io.recv_msg()?;
@@ -674,7 +662,7 @@ pub(crate) fn serve_folder(
             ),
             "folder_save" => serde_json::from_value::<LinkBase>(message["base"].clone())
                 .map_err(PeerError::from)
-                .and_then(|base| local.save(&other_id, &base)),
+                .and_then(|base| local.save(&link, &base)),
             other => {
                 return Err(PeerError::Protocol(format!("unexpected {other}")));
             }
@@ -691,14 +679,13 @@ pub(crate) fn serve_folder(
 fn open_with_signs_of_life(
     local: &mut LocalFolder,
     io: &mut FrameIo,
-    other_id: &str,
-    rule: &Rule,
+    link: &Link,
     every: Duration,
 ) -> PeerResult<Opened> {
     std::thread::scope(|scope| {
         let (done, listed) = std::sync::mpsc::channel();
         scope.spawn(move || {
-            let _ = done.send(local.open(other_id, rule));
+            let _ = done.send(local.open(link));
         });
         loop {
             match listed.recv_timeout(every) {

@@ -4,12 +4,16 @@ use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
 
 use sync_engine::ffi::{
-    folder_overview, pair_device, pairing_fingerprint, settle_versions, start_device_server,
-    sync_folder_with_device, FolderOptions, PeerConnectionConfig, PeerSyncError,
+    accept_rule, add_rule, contact_device, pair_device, pairing_fingerprint, rules_overview,
+    settle_versions, start_device_server, sync_rule, FolderOptions, PeerConnectionConfig,
+    PeerSyncError,
 };
-use sync_engine::{FolderSyncReport, KeepVersion, Overview};
+use sync_engine::{
+    FolderSyncReport, KeepVersion, Overview, RuleChoices, RuleState, Side, SyncMode,
+};
 
 const CODE: &str = "123-456";
 const SERVER: &str = "SYNCFLOW_TEST_SERVER";
@@ -21,17 +25,20 @@ fn other_device() {
         return;
     };
     let state = format!("{base}/mac-state");
-    let server = start_device_server(
-        format!("{base}/mac"),
-        state.clone(),
-        0,
-        "Mac".to_string(),
-        Some(CODE.to_string()),
-    )
-    .unwrap();
-    let fingerprint = pairing_fingerprint(state).unwrap();
+    let server =
+        start_device_server(state.clone(), 0, "Mac".to_string(), Some(CODE.to_string())).unwrap();
+    let fingerprint = pairing_fingerprint(state.clone()).unwrap();
     println!("\nready {} {fingerprint}", server.port());
-    // Until the test is done.
+    // Someone here accepts every rule, until the test is done.
+    std::thread::spawn(move || loop {
+        let seen = rules_overview(state.clone(), String::new()).unwrap();
+        for rule in seen.rules {
+            if rule.state == RuleState::Asked {
+                accept_rule(state.clone(), rule.id, format!("{base}/mac")).unwrap();
+            }
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    });
     let _ = std::io::stdin().read_to_end(&mut Vec::new());
 }
 
@@ -101,11 +108,29 @@ impl Devices {
         )
     }
 
-    fn sync(&self, device: &str) -> Result<FolderSyncReport, PeerSyncError> {
-        sync_folder_with_device(
-            self.root(),
+    /// Add a rule with the paired device and wait until it is accepted there.
+    fn share(&self, device: &str) -> String {
+        let choices = RuleChoices {
+            device: device.to_string(),
+            folder: self.root(),
+            other_folder: String::new(),
+            mode: SyncMode::TwoWay,
+            source: Side::ThisDevice,
+            automatic: true,
+        };
+        let id = add_rule(self.state(), choices).unwrap();
+        let end = Instant::now() + Duration::from_secs(10);
+        while self.look().rules[0].state != RuleState::Ready {
+            assert!(Instant::now() < end, "never accepted");
+            contact_device(self.state(), device.to_string(), self.connection.clone());
+        }
+        id
+    }
+
+    fn sync(&self, rule: &str) -> Result<FolderSyncReport, PeerSyncError> {
+        sync_rule(
             self.state(),
-            device.to_string(),
+            rule.to_string(),
             self.connection.clone(),
             FolderOptions::default(),
             None,
@@ -114,7 +139,7 @@ impl Devices {
     }
 
     fn look(&self) -> Overview {
-        folder_overview(self.root(), self.state(), String::new()).unwrap()
+        rules_overview(self.state(), String::new()).unwrap()
     }
 
     fn turn_off(&mut self) {
@@ -140,10 +165,11 @@ fn a_typed_code_pairs_and_syncs_both_ways() {
     let devices = Devices::new();
     assert!(devices.pair("000-000", None).is_err());
     let mac = devices.pair(CODE, None).unwrap();
+    let rule = devices.share(&mac);
     write(&devices.phone(), "photos/one.jpg", &vec![b'p'; 3_000_000]);
     write(&devices.mac(), "notes.txt", b"from the mac");
 
-    let report = devices.sync(&mac).unwrap();
+    let report = devices.sync(&rule).unwrap();
 
     assert_eq!(report.sent, ["photos/one.jpg"]);
     assert_eq!(report.received, ["notes.txt"]);
@@ -159,18 +185,19 @@ fn a_typed_code_pairs_and_syncs_both_ways() {
 fn a_conflict_is_settled_on_both_devices() {
     let devices = Devices::new();
     let mac = devices.pair(CODE, None).unwrap();
+    let rule = devices.share(&mac);
     write(&devices.phone(), "notes.txt", b"first");
-    devices.sync(&mac).unwrap();
-    assert!(!devices.look().devices[0].sync_due);
+    devices.sync(&rule).unwrap();
+    assert!(!devices.look().rules[0].sync_due);
     write(&devices.phone(), "notes.txt", b"from the phone");
     write(&devices.mac(), "notes.txt", b"from the mac!");
-    assert!(devices.look().devices[0].sync_due);
-    assert_eq!(devices.sync(&mac).unwrap().conflicts, ["notes.txt"]);
+    assert!(devices.look().rules[0].sync_due);
+    assert_eq!(devices.sync(&rule).unwrap().conflicts, ["notes.txt"]);
 
-    let copy = devices.look().conflicts.remove(0).copy.path;
+    let copy = devices.look().rules.remove(0).conflicts.remove(0).copy.path;
     let wanted = fs::read(devices.phone().join(&copy)).unwrap();
     settle_versions(devices.root(), devices.state(), copy, KeepVersion::Copy).unwrap();
-    assert!(devices.sync(&mac).unwrap().complete());
+    assert!(devices.sync(&rule).unwrap().complete());
 
     for folder in [devices.phone(), devices.mac()] {
         let files: Vec<_> = fs::read_dir(&folder)
@@ -182,15 +209,16 @@ fn a_conflict_is_settled_on_both_devices() {
         assert_eq!(files, ["notes.txt"]);
         assert_eq!(fs::read(folder.join("notes.txt")).unwrap(), wanted);
     }
-    assert!(!devices.look().devices[0].sync_due);
+    assert!(!devices.look().rules[0].sync_due);
 }
 
 #[test]
 fn a_device_that_is_off_is_reported_as_such() {
     let mut devices = Devices::new();
     let mac = devices.pair(CODE, None).unwrap();
+    let rule = devices.share(&mac);
     devices.turn_off();
-    let err = devices.sync(&mac).unwrap_err();
+    let err = devices.sync(&rule).unwrap_err();
     assert!(matches!(err, PeerSyncError::Unreachable { .. }), "{err}");
 }
 

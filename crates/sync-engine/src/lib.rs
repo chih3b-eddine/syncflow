@@ -6,6 +6,7 @@ uniffi::setup_scaffolding!("syncflow");
 mod auto;
 mod conflicts;
 mod control;
+mod drives;
 mod error;
 pub mod ffi;
 mod folder;
@@ -24,6 +25,7 @@ mod retention;
 mod rules;
 mod scan;
 mod storage;
+mod sync;
 mod tls;
 mod transfer;
 pub mod usb;
@@ -34,23 +36,30 @@ mod version;
 
 pub use auto::note_auto_sync;
 pub use control::{CancellationToken, SyncProgress};
+pub use drives::{
+    add_drive, drive_rules, find_mounted, list_drives, remove_drive, Drive, DriveRule,
+};
 pub use error::{Error, Result};
 pub use folder::{
     link_status, load_base, sync_folders, ConflictCopy, Decision, FailedFile, Folder,
-    FolderSyncOptions, FolderSyncReport, LinkBase, LinkStatus, LocalFolder, Opened,
+    FolderSyncOptions, FolderSyncReport, Link, LinkBase, LinkStatus, LocalFolder, Opened,
     PendingDeletion, Side, StoredBase, Transfer,
 };
 pub use folder_net::{list_partners, pair_partner, unpair, Identity, Partner, RemoteFolder};
 pub use home::{
-    add_drive, delete_old_copies, delete_old_copy, limit_old_copies, limit_would_free, list_drives,
-    list_replaced, list_trash, old_copies, overview, remove_drive, remove_duplicates,
-    resolve_two_versions, restore_replaced, restore_trashed, DeviceKind, DeviceSummary, Drive,
-    KeepVersion, Overview, TrashedFile, TwoVersions, VersionFile,
+    delete_old_copies, delete_old_copy, limit_old_copies, limit_would_free, list_replaced,
+    list_trash, old_copies, overview, remove_duplicates, resolve_two_versions, restore_replaced,
+    restore_trashed, retired_folders, DeviceKind, DeviceSummary, KeepVersion, Overview,
+    RetiredFolder, RuleSummary, TrashedFile, TwoVersions, VersionFile,
 };
 pub use model::{FileEntry, Manifest};
 pub use network::{PeerClientConfig, PeerError, PeerResult, PeerServer, PeerServerConfig};
-pub use place::prepare_storage;
-pub use rules::{set_sync_mode, Rule, SyncMode};
+pub use place::{prepare_storage, OldSetup};
+pub use rules::{
+    accept_rule, add_rule, answer_change, edit_rule, list_rules, remove_rule, rule_problem, Rule,
+    RuleChange, RuleChoices, RuleState, SyncMode, Way,
+};
+pub use sync::{contact, sync_rule};
 pub use tls::{device_identity, DeviceIdentity, ServerCheck};
 
 /// SyncFlow version, from the repo's `VERSION` file (see build.rs).

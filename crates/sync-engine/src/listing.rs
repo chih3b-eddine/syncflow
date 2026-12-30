@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use unicode_normalization::UnicodeNormalization;
 
-/// A file of this device's sync folder.
+/// A file of a sync folder on this device.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OverviewFile {
     pub path: String,
@@ -194,6 +194,25 @@ fn by_count(names: impl Iterator<Item = String>) -> Vec<String> {
 }
 
 /// Totals for the Dashboard, from each file's path and size.
+impl Usage {
+    /// Count another folder too.
+    pub(crate) fn add(&mut self, other: &Usage) {
+        self.files += other.files;
+        self.folders += other.folders;
+        self.bytes += other.bytes;
+        for kind in &other.kinds {
+            match self.kinds.iter_mut().find(|own| own.kind == kind.kind) {
+                Some(own) => {
+                    own.files += kind.files;
+                    own.bytes += kind.bytes;
+                }
+                None => self.kinds.push(kind.clone()),
+            }
+        }
+        self.kinds.sort_by_key(|kind| kind.kind);
+    }
+}
+
 pub(crate) fn usage<'a>(files: impl Iterator<Item = (&'a str, u64)>) -> Usage {
     let mut total = Usage::default();
     let mut folders = BTreeSet::new();

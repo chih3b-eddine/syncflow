@@ -1,6 +1,8 @@
 //! Pairing and syncing through a tunnel, as over a USB cable.
 #![cfg(unix)]
 
+mod common;
+
 use std::fs;
 use std::os::unix::net::UnixStream;
 use std::thread;
@@ -8,8 +10,8 @@ use std::time::{Duration, Instant};
 
 use sync_engine::usb::{is_on_usb, Link};
 use sync_engine::{
-    pair_partner, sync_folders, Identity, LocalFolder, PeerClientConfig, PeerServer,
-    PeerServerConfig, RemoteFolder,
+    accept_rule, add_rule, contact, pair_partner, sync_rule, Identity, PeerClientConfig,
+    PeerServer, PeerServerConfig,
 };
 
 #[test]
@@ -28,7 +30,7 @@ fn pairs_and_syncs_through_the_cable() {
         host: "127.0.0.1".to_string(),
         port: 0,
         pairing_code: Some("123456".to_string()),
-        ..PeerServerConfig::new(&mac, &mac_state)
+        ..PeerServerConfig::new(&mac_state)
     })
     .unwrap();
 
@@ -56,10 +58,11 @@ fn pairs_and_syncs_through_the_cable() {
 
     // The template's address is useless: only the cable leads anywhere.
     let template = PeerClientConfig::new("127.0.0.1", 0, "Test Phone");
-    let mut remote = RemoteFolder::connect(&phone_state, &partner.id, &template).unwrap();
+    let rule = add_rule(&phone_state, &common::choices(&partner.id, &phone)).unwrap();
+    contact(&phone_state, &partner.id, &template).unwrap();
     assert!(is_on_usb(&partner.id));
-    let mut local = LocalFolder::device(&phone, &phone_state).unwrap();
-    let report = sync_folders(&mut local, &mut remote, &Default::default()).unwrap();
+    accept_rule(&mac_state, &rule, mac.to_str().unwrap()).unwrap();
+    let report = sync_rule(&phone_state, &rule, &template, &Default::default()).unwrap();
     assert!(report.complete(), "{report:?}");
     assert_eq!(fs::read_to_string(mac.join("big.bin")).unwrap(), large);
     assert_eq!(

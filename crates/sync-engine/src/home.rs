@@ -10,73 +10,21 @@ use serde::{Deserialize, Serialize};
 
 use crate::auto;
 use crate::conflicts::{conflict_relative_path, original_of};
+use crate::drives::{find_mounted, list_drives};
 use crate::folder::{self, Folder, LocalFolder, Side, StoredBase};
 use crate::folder_net::list_partners;
 use crate::hash::hash_file;
+use crate::lease::{acquire_lease, DEFAULT_LEASE_TTL};
 use crate::listing::{usage, FileList, OverviewFile, Usage};
 use crate::local::LocalEndpoint;
 use crate::model::{FileEntry, Manifest};
 use crate::network::{is_excluded, PeerError, PeerResult};
-use crate::place::drive_metadata;
+use crate::place::{drive_metadata, kept_data};
 use crate::retention;
-use crate::rules::{self, SyncMode};
+use crate::rules::{list_rules, rules_at, Rule, RuleChange, RuleState, SyncMode};
 use crate::util;
 
-const DRIVES_FILE: &str = "drives.json";
-
 const OLD_COPIES_FILE: &str = "old-copies.json";
-
-/// An SSD or USB drive this device syncs with.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
-pub struct Drive {
-    pub id: String,
-    pub name: String,
-    /// The sync folder on the drive, as mounted on this device.
-    pub path: String,
-}
-
-pub fn list_drives(state_dir: &Path) -> PeerResult<Vec<Drive>> {
-    let path = state_dir.join(DRIVES_FILE);
-    if !path.is_file() {
-        return Ok(Vec::new());
-    }
-    Ok(serde_json::from_str(&fs::read_to_string(path)?)?)
-}
-
-fn write_drives(state_dir: &Path, drives: &[Drive]) -> PeerResult<()> {
-    fs::create_dir_all(state_dir)?;
-    util::write_json_atomic(&state_dir.join(DRIVES_FILE), &drives)?;
-    Ok(())
-}
-
-/// Remember the sync folder on a drive. Adding a drive again (for example
-/// after it mounted at a new path) updates it.
-pub fn add_drive(state_dir: &Path, name: &str, path: &Path) -> PeerResult<Drive> {
-    let drive = Drive {
-        id: LocalFolder::drive(path)?.id().to_string(),
-        name: name.to_string(),
-        path: util::path_string(path),
-    };
-    let mut drives = list_drives(state_dir)?;
-    drives.retain(|other| other.id != drive.id);
-    drives.push(drive.clone());
-    drives.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
-    write_drives(state_dir, &drives)?;
-    // A drive that was here before remembers how it was synced.
-    let me = folder::node_id(state_dir)?;
-    let remembered = rules::load_rule(LocalFolder::drive(path)?.metadata(), &me)?;
-    rules::agree(state_dir, &me, &drive.id, &remembered)?;
-    Ok(drive)
-}
-
-/// Forget a drive. Nothing on it is touched.
-pub fn remove_drive(state_dir: &Path, id: &str) -> PeerResult<()> {
-    let mut drives = list_drives(state_dir)?;
-    drives.retain(|drive| drive.id != id);
-    write_drives(state_dir, &drives)?;
-    rules::remove_rule(state_dir, id)?;
-    folder::remove_base(state_dir, id)
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum DeviceKind {
@@ -90,31 +38,55 @@ pub struct DeviceSummary {
     pub name: String,
     pub kind: DeviceKind,
     pub platform: String,
-    /// Its sync folder; empty until first contact.
+    /// What its folders held after their last sync.
+    pub usage: Usage,
+    /// Its latest sync; empty if never synced.
+    pub synced_at: String,
+}
+
+/// A sync rule, with what its folder on this device holds.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct RuleSummary {
+    pub id: String,
+    pub name: String,
+    /// The id of the other device or drive.
+    pub device: String,
+    pub device_name: String,
+    pub kind: DeviceKind,
+    /// The folder here; empty until it is chosen.
     pub folder: String,
+    /// The folder there, if known. On a drive, counted from its top.
+    pub other_folder: String,
+    pub mode: SyncMode,
+    /// Where files come from, if one way.
+    pub source: Side,
+    pub automatic: bool,
+    pub state: RuleState,
+    /// A new mirror that waits for a yes, here or on the other device.
+    pub change: Option<RuleChange>,
     /// Empty if never synced.
     pub synced_at: String,
-    /// What it held after the last sync.
-    pub usage: Usage,
-    /// Changes made here that it does not have yet, ignored files aside.
+    /// Changes made here that the other side does not have yet, ignored files aside.
     pub waiting: u64,
     /// Identifies those changes, for [`crate::note_auto_sync`].
     pub change_id: String,
-    /// Whether an automatic sync should run now, if it can be reached.
+    /// Whether an automatic sync should run now, if the other side can be reached.
     pub sync_due: bool,
-    /// How it is synced, and from which side if one way; see [`crate::set_sync_mode`].
-    pub mode: SyncMode,
-    pub source: Side,
-}
-
-/// Everything the Home, Files, Duplicates and Dashboard screens show.
-#[derive(Debug, Clone, Default, PartialEq, uniffi::Record)]
-pub struct Overview {
     pub files: Arc<FileList>,
     pub usage: Usage,
-    pub devices: Vec<DeviceSummary>,
     /// Files with two versions, until the user picks one.
     pub conflicts: Vec<TwoVersions>,
+    /// Why the folder here cannot be read; empty if it can.
+    pub problem: String,
+}
+
+/// Everything the screens show.
+#[derive(Debug, Clone, Default, PartialEq, uniffi::Record)]
+pub struct Overview {
+    pub rules: Vec<RuleSummary>,
+    pub devices: Vec<DeviceSummary>,
+    /// All sync folders on this device together.
+    pub usage: Usage,
 }
 
 /// A file that was changed on two devices, and the copy that kept the other version.
@@ -159,88 +131,171 @@ fn usage_of(entries: &BTreeMap<String, FileEntry>) -> Usage {
     usage(entries.values().map(|e| (e.path.as_str(), e.size)))
 }
 
-/// Scan the sync folder and compare it with every device's last sync.
-/// Works offline.
-pub fn overview(root: &Path, state_dir: &Path, exclusions: &[String]) -> PeerResult<Overview> {
-    let local = LocalFolder::device(root, state_dir)?;
+/// A folder of this device, read once for all the rules that use it.
+struct Seen {
+    root: PathBuf,
+    manifest: Manifest,
+    usage: Usage,
+    conflicts: Vec<TwoVersions>,
+    /// Which devices had each file, with this content, at their last sync.
+    synced_to: BTreeMap<String, Vec<String>>,
+}
+
+fn look(folder: &str, state_dir: &Path) -> PeerResult<Seen> {
+    let local = LocalFolder::device(Path::new(folder), state_dir)?;
     let manifest = local.scan()?;
-
-    let mut devices: Vec<DeviceSummary> = list_partners(state_dir)?
-        .into_iter()
-        .map(|p| summary(p.id, p.name, DeviceKind::Device, p.platform, p.folder))
-        .collect();
-    devices.extend(
-        list_drives(state_dir)?
-            .into_iter()
-            .map(|d| summary(d.id, d.name, DeviceKind::Drive, String::new(), d.path)),
-    );
-
-    let mut synced_to: BTreeMap<&str, Vec<String>> = BTreeMap::new();
-    for device in &mut devices {
-        let base = folder::load_base(state_dir, &device.id, local.root())?;
-        let rule = rules::load_rule(state_dir, &device.id)?;
-        device.mode = rule.mode;
-        device.source = rule.source_side(local.id());
-        let mut status = folder::link_status_by(&manifest, &base, &rule, local.id());
-        status.waiting.retain(|path| !is_excluded(path, exclusions));
-        status.deleted.retain(|path| !is_excluded(path, exclusions));
-        device.change_id = auto::change_id(&status, &manifest);
-        device.sync_due = auto::is_due(state_dir, &device.id, &device.change_id, &status);
-        device.synced_at = status.synced_at;
-        device.waiting = (status.waiting.len() + status.deleted.len()) as u64;
-        if let StoredBase::Current(base) = base {
-            device.usage = usage_of(&base.entries);
-            for (path, entry) in &manifest.entries {
-                if base.entries.get(path).map(|b| &b.hash) == Some(&entry.hash) {
-                    synced_to.entry(path).or_default().push(device.id.clone());
-                }
-            }
-        }
-    }
-
-    let files = manifest
-        .entries
-        .values()
-        .map(|entry| OverviewFile {
-            path: entry.path.clone(),
-            size: entry.size,
-            mtime: entry.mtime,
-            hash: entry.hash.clone(),
-            synced_to: synced_to.remove(entry.path.as_str()).unwrap_or_default(),
-        })
-        .collect();
-    Ok(Overview {
-        conflicts: two_versions(&manifest),
+    Ok(Seen {
+        root: local.root().to_path_buf(),
         usage: usage_of(&manifest.entries),
-        files: Arc::new(FileList { files }),
-        devices,
+        conflicts: two_versions(&manifest),
+        manifest,
+        synced_to: BTreeMap::new(),
     })
 }
 
-fn summary(
-    id: String,
-    name: String,
-    kind: DeviceKind,
-    platform: String,
-    folder: String,
-) -> DeviceSummary {
+impl Seen {
+    fn list(&mut self) -> FileList {
+        let mut synced_to = std::mem::take(&mut self.synced_to);
+        let entries = self.manifest.entries.values();
+        FileList {
+            files: entries
+                .map(|entry| OverviewFile {
+                    path: entry.path.clone(),
+                    size: entry.size,
+                    mtime: entry.mtime,
+                    hash: entry.hash.clone(),
+                    synced_to: synced_to.remove(&entry.path).unwrap_or_default(),
+                })
+                .collect(),
+        }
+    }
+}
+
+/// Read the folder of every rule and compare it with that rule's last sync.
+/// Works offline.
+pub fn overview(state_dir: &Path, exclusions: &[String]) -> PeerResult<Overview> {
+    let me = folder::node_id(state_dir)?;
+    let mut devices: Vec<DeviceSummary> = list_partners(state_dir)?
+        .into_iter()
+        .map(|p| device_summary(p.id, p.name, DeviceKind::Device, p.platform))
+        .collect();
+    let drives = list_drives(state_dir)?.into_iter();
+    devices.extend(drives.map(|d| device_summary(d.id, d.name, DeviceKind::Drive, String::new())));
+
+    let mut seen: BTreeMap<String, Result<Seen, String>> = BTreeMap::new();
+    let mut counted: BTreeSet<(String, String)> = BTreeSet::new();
+    let mut summaries = Vec::new();
+    for rule in list_rules(state_dir)? {
+        let Some(device) = devices.iter_mut().find(|device| device.id == rule.device) else {
+            continue;
+        };
+        let mut summary = rule_summary(&rule, device, &me);
+        if rule.folder.is_empty() {
+            summaries.push(summary);
+            continue;
+        }
+        let folder = seen
+            .entry(rule.folder.clone())
+            .or_insert_with(|| look(&rule.folder, state_dir).map_err(|err| err.detail()));
+        let folder = match folder {
+            Ok(folder) => folder,
+            Err(problem) => {
+                summary.problem = problem.clone();
+                summaries.push(summary);
+                continue;
+            }
+        };
+        let base = folder::load_base(state_dir, &rule.id, &folder.root)?;
+        let mut status = folder::link_status_by(&folder.manifest, &base, rule.way(), &me);
+        status.waiting.retain(|path| !is_excluded(path, exclusions));
+        status.deleted.retain(|path| !is_excluded(path, exclusions));
+        summary.change_id = auto::change_id(&status, &folder.manifest);
+        summary.sync_due = rule.automatic()
+            && rule.state() == RuleState::Ready
+            && match device.kind {
+                DeviceKind::Drive => auto::is_drive_due(state_dir, &rule.id, &status),
+                DeviceKind::Device => {
+                    auto::is_due(state_dir, &rule.id, &summary.change_id, &status)
+                }
+            };
+        summary.waiting = (status.waiting.len() + status.deleted.len()) as u64;
+        summary.synced_at = status.synced_at;
+        if let StoredBase::Current(base) = base {
+            // Two rules can fill the same folder there.
+            if counted.insert((rule.device.clone(), rule.other_folder.clone())) {
+                device.usage.add(&usage_of(&base.entries));
+            }
+            if base.synced_at > device.synced_at {
+                device.synced_at = base.synced_at.clone();
+            }
+            for (path, entry) in &folder.manifest.entries {
+                if base.entries.get(path).map(|b| &b.hash) == Some(&entry.hash) {
+                    let ids = folder.synced_to.entry(path.clone()).or_default();
+                    if !ids.contains(&rule.device) {
+                        ids.push(rule.device.clone());
+                    }
+                }
+            }
+        }
+        summaries.push(summary);
+    }
+
+    let mut usage = Usage::default();
+    for (folder, seen) in &mut seen {
+        let Ok(seen) = seen else { continue };
+        usage.add(&seen.usage);
+        let files = Arc::new(seen.list());
+        for rule in summaries.iter_mut().filter(|rule| rule.folder == *folder) {
+            rule.files = Arc::clone(&files);
+            rule.usage = seen.usage.clone();
+            rule.conflicts = seen.conflicts.clone();
+        }
+    }
+    Ok(Overview {
+        rules: summaries,
+        devices,
+        usage,
+    })
+}
+
+fn device_summary(id: String, name: String, kind: DeviceKind, platform: String) -> DeviceSummary {
     DeviceSummary {
         id,
         name,
         kind,
         platform,
-        folder,
-        synced_at: String::new(),
         usage: Usage::default(),
-        waiting: 0,
-        change_id: String::new(),
-        sync_due: false,
-        mode: SyncMode::default(),
-        source: Side::default(),
+        synced_at: String::new(),
     }
 }
 
-/// Move duplicates to the trash and approve deleting them on `also_on` at the next sync.
+fn rule_summary(rule: &Rule, device: &DeviceSummary, me: &str) -> RuleSummary {
+    RuleSummary {
+        id: rule.id.clone(),
+        name: rule.name().to_string(),
+        device: device.id.clone(),
+        device_name: device.name.clone(),
+        kind: device.kind,
+        folder: rule.folder.clone(),
+        other_folder: rule.other_folder.clone(),
+        mode: rule.way().mode,
+        source: rule.way().source_side(me),
+        automatic: rule.automatic(),
+        state: rule.state(),
+        change: rule.change(me),
+        synced_at: String::new(),
+        waiting: 0,
+        change_id: String::new(),
+        sync_due: false,
+        files: Arc::default(),
+        usage: Usage::default(),
+        conflicts: Vec::new(),
+        problem: String::new(),
+    }
+}
+
+/// Move duplicates to the trash and approve deleting them on the other side of the rules
+/// `also_on` at the next sync.
 /// Refuses to remove the last copy.
 pub fn remove_duplicates(
     root: &Path,
@@ -325,60 +380,106 @@ pub(crate) fn old_copies_limit(state_dir: &Path) -> Option<u64> {
     serde_json::from_str::<OldCopiesSetting>(&text).ok()?.limit
 }
 
-pub fn old_copies(root: &Path, state_dir: &Path) -> PeerResult<OldCopies> {
-    let local = LocalFolder::device(root, state_dir)?;
+pub fn old_copies(state_dir: &Path) -> PeerResult<OldCopies> {
+    let kept = kept_data(state_dir)?;
+    let used = |area| {
+        kept.iter()
+            .map(|(_, data)| retention::used(data, area))
+            .sum()
+    };
     Ok(OldCopies {
-        deleted: retention::used(local.metadata(), retention::TRASH),
-        replaced: retention::used(local.metadata(), retention::VERSIONS),
+        deleted: used(retention::TRASH),
+        replaced: used(retention::VERSIONS),
         limit: old_copies_limit(state_dir),
     })
 }
 
 /// Bytes that this limit would delete, here and on the drives plugged in now.
-pub fn limit_would_free(root: &Path, state_dir: &Path, limit: Option<u64>) -> PeerResult<u64> {
-    let local = LocalFolder::device(root, state_dir)?;
+pub fn limit_would_free(state_dir: &Path, limit: Option<u64>) -> PeerResult<u64> {
+    let mut places: BTreeSet<PathBuf> = kept_data(state_dir)?.into_iter().map(|k| k.1).collect();
     let drives = list_drives(state_dir)?;
-    let drives = drives
+    for rule in list_rules(state_dir)? {
+        let drive = drives.iter().find(|drive| drive.id == rule.device);
+        if let Some(top) = drive.and_then(find_mounted) {
+            let folder = LocalEndpoint::new(&top.join(&rule.other_folder));
+            places.extend(drive_metadata(&folder).ok());
+        }
+    }
+    Ok(places
         .iter()
-        .filter_map(|drive| drive_metadata(&LocalEndpoint::new(Path::new(&drive.path))).ok());
-    Ok(std::iter::once(local.metadata().to_path_buf())
-        .chain(drives)
-        .map(|metadata| retention::would_free(&metadata, limit))
+        .map(|metadata| retention::would_free(metadata, limit))
         .sum())
 }
 
-/// Limit the space of old copies, here and on the drives this device syncs.
+/// Limit the space of old copies of each sync folder, here and on the drives this device syncs.
 /// The oldest are deleted now if there are too many, and after each sync.
-pub fn limit_old_copies(root: &Path, state_dir: &Path, limit: Option<u64>) -> PeerResult<()> {
-    let mut local = LocalFolder::device(root, state_dir)?;
+pub fn limit_old_copies(state_dir: &Path, limit: Option<u64>) -> PeerResult<()> {
     util::write_json_atomic(
         &state_dir.join(OLD_COPIES_FILE),
         &OldCopiesSetting { limit },
     )?;
-    // During a sync, this waits for its end.
-    if local.lock().is_ok() {
-        retention::prune(local.metadata(), limit);
+    for (_, metadata) in kept_data(state_dir)? {
+        // During a sync, this waits for its end.
+        if let Ok(_lease) = acquire_lease(&metadata, DEFAULT_LEASE_TTL) {
+            retention::prune(&metadata, limit);
+        }
     }
     Ok(())
 }
 
 /// Delete all deleted files, all replaced ones, or both, for good. Only on this
 /// device: drives keep theirs. Returns the bytes freed.
-pub fn delete_old_copies(
-    root: &Path,
-    state_dir: &Path,
-    deleted: bool,
-    replaced: bool,
-) -> PeerResult<u64> {
-    let mut local = LocalFolder::device(root, state_dir)?;
-    local.lock()?;
+pub fn delete_old_copies(state_dir: &Path, deleted: bool, replaced: bool) -> PeerResult<u64> {
+    let kept = kept_data(state_dir)?;
+    // All at once, so a sync in one folder does not leave half of it done.
+    let _leases = kept
+        .iter()
+        .map(|(_, metadata)| acquire_lease(metadata, DEFAULT_LEASE_TTL))
+        .collect::<crate::Result<Vec<_>>>()?;
     let mut freed = 0;
     for (chosen, area) in [(deleted, retention::TRASH), (replaced, retention::VERSIONS)] {
-        if chosen {
-            freed += retention::clear(local.metadata(), area)?;
+        for (_, metadata) in kept.iter().filter(|_| chosen) {
+            freed += retention::clear(metadata, area)?;
         }
     }
     Ok(freed)
+}
+
+/// A folder no rule uses any more, with old copies that can still be restored.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RetiredFolder {
+    pub folder: String,
+    /// Bytes of deleted and of replaced files.
+    pub deleted: u64,
+    pub replaced: u64,
+}
+
+pub fn retired_folders(state_dir: &Path) -> PeerResult<Vec<RetiredFolder>> {
+    let used: BTreeSet<PathBuf> = list_rules(state_dir)?
+        .iter()
+        .filter(|rule| !rule.folder.is_empty())
+        .map(|rule| LocalEndpoint::new(Path::new(&rule.folder)).root)
+        .collect();
+    let mut retired: Vec<RetiredFolder> = Vec::new();
+    for (folder, metadata) in kept_data(state_dir)? {
+        if used.contains(Path::new(&folder)) {
+            continue;
+        }
+        // Nothing else looks at its age.
+        retention::prune(&metadata, None);
+        let (deleted, replaced) = (
+            retention::used(&metadata, retention::TRASH),
+            retention::used(&metadata, retention::VERSIONS),
+        );
+        if deleted + replaced > 0 {
+            retired.push(RetiredFolder {
+                folder,
+                deleted,
+                replaced,
+            });
+        }
+    }
+    Ok(retired)
 }
 
 /// Delete one copy from [`list_trash`], or from [`list_replaced`] if `replaced`, for good.
@@ -511,11 +612,10 @@ pub fn resolve_two_versions(
             "{original} is no longer there, so its copy was kept"
         )));
     }
-    let mut others: Vec<String> = list_partners(state_dir)?
+    let others: Vec<String> = rules_at(state_dir, root)?
         .into_iter()
-        .map(|p| p.id)
+        .map(|rule| rule.id)
         .collect();
-    others.extend(list_drives(state_dir)?.into_iter().map(|d| d.id));
     folder::approve_deletions(state_dir, &others, std::slice::from_ref(entry))?;
     if keep == KeepVersion::File {
         local.remove(entry)?;

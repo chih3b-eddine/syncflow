@@ -1,4 +1,4 @@
-//! Sync of one folder per device, compared with what both held after their last sync.
+//! Sync of two folders, compared with what both held after their last sync.
 //! It goes both ways or from one side only, see [`crate::rules`].
 //! Deletions need approval; replaced and deleted files are kept in `versions/` and `trash/`.
 
@@ -17,7 +17,7 @@ use crate::model::{ActionKind, Direction, FileEntry, Manifest, PlanAction};
 use crate::network::{apply_exclusions, is_excluded, PeerError, PeerResult};
 use crate::place;
 use crate::plan::{build_one_way_plan, build_plan, detect_renames};
-use crate::rules::{self, Rule, SyncMode};
+use crate::rules::{SyncMode, Way};
 use crate::scan::{scan_directory_with_cache, ScanCache};
 use crate::transfer::{
     copy_resumable, move_into_place, preserve_file, staging_paths, DEFAULT_CHUNK_SIZE,
@@ -33,8 +33,8 @@ const APPROVALS_FILE: &str = "approved-deletions.json";
 /// are also over a quarter of the target: the source may have lost them by accident.
 const MANY_DELETIONS: usize = 10;
 
-/// Deletions the user has already agreed to, per other side: path to the
-/// content hash that was approved for removal.
+/// Deletions the user has already agreed to, per rule: path to the content
+/// hash that was approved for removal.
 type Approvals = BTreeMap<String, BTreeMap<String, String>>;
 
 fn read_approvals(state_dir: &Path) -> PeerResult<Approvals> {
@@ -45,18 +45,18 @@ fn read_approvals(state_dir: &Path) -> PeerResult<Approvals> {
     Ok(serde_json::from_str(&fs::read_to_string(path)?)?)
 }
 
-/// Agree in advance that these files may be deleted on `other_ids` the
-/// next time each is synced.
+/// Agree in advance that these files may be deleted on the other side of
+/// `rules` the next time each is synced.
 pub(crate) fn approve_deletions(
     state_dir: &Path,
-    other_ids: &[String],
+    rules: &[String],
     files: &[FileEntry],
 ) -> PeerResult<()> {
-    if other_ids.is_empty() {
+    if rules.is_empty() {
         return Ok(());
     }
     let mut approvals = read_approvals(state_dir)?;
-    for id in other_ids {
+    for id in rules {
         validate_node_id(id)?;
         let paths = approvals.entry(id.clone()).or_default();
         for file in files {
@@ -65,6 +65,28 @@ pub(crate) fn approve_deletions(
     }
     fs::create_dir_all(state_dir)?;
     util::write_json_atomic(&state_dir.join(APPROVALS_FILE), &approvals)?;
+    Ok(())
+}
+
+pub(crate) fn remove_approvals(state_dir: &Path, rule: &str) -> PeerResult<()> {
+    let mut approvals = read_approvals(state_dir)?;
+    if approvals.remove(rule).is_some() {
+        util::write_json_atomic(&state_dir.join(APPROVALS_FILE), &approvals)?;
+    }
+    Ok(())
+}
+
+/// Older versions kept these records under the other side's id instead of the rule's.
+pub(crate) fn rename_link(state_dir: &Path, old: &str, new: &str) -> PeerResult<()> {
+    let (from, to) = (base_path(state_dir, old)?, base_path(state_dir, new)?);
+    if from.is_file() && !to.exists() {
+        fs::rename(from, to)?;
+    }
+    let mut approvals = read_approvals(state_dir)?;
+    if let Some(approved) = approvals.remove(old) {
+        approvals.insert(new.to_string(), approved);
+        util::write_json_atomic(&state_dir.join(APPROVALS_FILE), &approvals)?;
+    }
     Ok(())
 }
 
@@ -120,7 +142,7 @@ pub struct LinkBase {
     pub entries: BTreeMap<String, FileEntry>,
 }
 
-/// A side's memory of its link with another.
+/// A side's memory of a rule.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "state", content = "base", rename_all = "lowercase")]
 pub enum StoredBase {
@@ -132,13 +154,13 @@ pub enum StoredBase {
     Current(LinkBase),
 }
 
-fn base_path(state_dir: &Path, other_id: &str) -> PeerResult<PathBuf> {
-    validate_node_id(other_id)?;
-    Ok(state_dir.join(LINKS_DIR).join(format!("{other_id}.json")))
+fn base_path(state_dir: &Path, rule: &str) -> PeerResult<PathBuf> {
+    validate_node_id(rule)?;
+    Ok(state_dir.join(LINKS_DIR).join(format!("{rule}.json")))
 }
 
-pub fn load_base(state_dir: &Path, other_id: &str, root: &Path) -> PeerResult<StoredBase> {
-    let path = base_path(state_dir, other_id)?;
+pub fn load_base(state_dir: &Path, rule: &str, root: &Path) -> PeerResult<StoredBase> {
+    let path = base_path(state_dir, rule)?;
     if !path.is_file() {
         return Ok(StoredBase::Absent);
     }
@@ -150,20 +172,20 @@ pub fn load_base(state_dir: &Path, other_id: &str, root: &Path) -> PeerResult<St
     })
 }
 
-pub(crate) fn has_base(state_dir: &Path, other_id: &str) -> PeerResult<bool> {
-    Ok(base_path(state_dir, other_id)?.is_file())
+pub(crate) fn has_base(state_dir: &Path, rule: &str) -> PeerResult<bool> {
+    Ok(base_path(state_dir, rule)?.is_file())
 }
 
-pub fn save_base(state_dir: &Path, other_id: &str, base: &LinkBase) -> PeerResult<()> {
-    let path = base_path(state_dir, other_id)?;
+pub fn save_base(state_dir: &Path, rule: &str, base: &LinkBase) -> PeerResult<()> {
+    let path = base_path(state_dir, rule)?;
     fs::create_dir_all(state_dir.join(LINKS_DIR))?;
     // One entry per file, so not indented: smaller and faster.
     util::write_bytes_atomic(&path, &serde_json::to_vec(base)?)?;
     Ok(())
 }
 
-pub fn remove_base(state_dir: &Path, other_id: &str) -> PeerResult<()> {
-    let path = base_path(state_dir, other_id)?;
+pub fn remove_base(state_dir: &Path, rule: &str) -> PeerResult<()> {
+    let path = base_path(state_dir, rule)?;
     if path.is_file() {
         fs::remove_file(path)?;
     }
@@ -197,16 +219,20 @@ pub struct Transfer<'a> {
 /// What a side shows when a sync starts.
 pub struct Opened {
     pub files: Manifest,
-    /// Its memory of the other side.
     pub base: StoredBase,
-    /// The rule it goes by, now that it has seen the other side's.
-    pub rule: Rule,
+}
+
+/// The rule two folders are synced by.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Link {
+    pub id: String,
+    pub way: Way,
 }
 
 pub trait Folder {
     fn id(&self) -> &str;
-    /// Everything in the folder, and this side's memory of `other_id`, whose rule is `rule`.
-    fn open(&mut self, other_id: &str, rule: &Rule) -> PeerResult<Opened>;
+    /// Everything in the folder, and this side's memory of the rule.
+    fn open(&mut self, link: &Link) -> PeerResult<Opened>;
     /// Copy `entry` out of this folder to `destination` on this machine.
     fn fetch(
         &mut self,
@@ -226,7 +252,7 @@ pub trait Folder {
     /// Rename without copying; fails if the content is not `hash`.
     fn rename(&mut self, from: &str, to: &str, hash: &str) -> PeerResult<()>;
     /// Remember the outcome of this sync.
-    fn save(&mut self, other_id: &str, base: &LinkBase) -> PeerResult<()>;
+    fn save(&mut self, link: &Link, base: &LinkBase) -> PeerResult<()>;
 }
 
 /// A sync folder on a disk attached to this machine.
@@ -244,7 +270,7 @@ pub struct LocalFolder {
 }
 
 impl LocalFolder {
-    /// The sync folder of this device; its identity and history are kept
+    /// A sync folder of this device; its identity and history are kept
     /// in the app's private `state_dir`.
     pub fn device(root: &Path, state_dir: &Path) -> PeerResult<Self> {
         Self::open_root(root, Some(state_dir))
@@ -280,6 +306,7 @@ impl LocalFolder {
         for subdir in ["versions", "trash", "staging", "manifests"] {
             fs::create_dir_all(metadata.join(subdir))?;
         }
+        place::note_origin(&endpoint.root, &metadata);
         let state_dir = state_dir.map_or_else(|| metadata.clone(), Path::to_path_buf);
         let id = node_id(&state_dir)?;
         let stamp = format!("{}-{}", util::timestamp_slug(), &util::unique_suffix()[..6]);
@@ -382,18 +409,12 @@ impl Folder for LocalFolder {
         &self.id
     }
 
-    fn open(&mut self, other_id: &str, rule: &Rule) -> PeerResult<Opened> {
+    fn open(&mut self, link: &Link) -> PeerResult<Opened> {
         self.lock()?;
-        let rule = rules::agree(&self.state_dir, &self.id, other_id, rule)?;
-        // A drive cannot tell which devices still use it, so only devices check.
-        if self.state_dir != self.metadata {
-            rules::ensure_no_clash(&self.state_dir, &self.id, other_id, &rule)?;
-        }
-        let base = load_base(&self.state_dir, other_id, &self.endpoint.root)?;
+        let base = load_base(&self.state_dir, &link.id, &self.endpoint.root)?;
         Ok(Opened {
             files: self.scan()?,
             base,
-            rule,
         })
     }
 
@@ -487,11 +508,11 @@ impl Folder for LocalFolder {
         Ok(())
     }
 
-    fn save(&mut self, other_id: &str, base: &LinkBase) -> PeerResult<()> {
+    fn save(&mut self, link: &Link, base: &LinkBase) -> PeerResult<()> {
         self.ensure_held()?;
         let mut base = base.clone();
         base.root = util::path_string(&self.endpoint.root);
-        save_base(&self.state_dir, other_id, &base)?;
+        save_base(&self.state_dir, &link.id, &base)?;
         let limit =
             crate::home::old_copies_limit(self.limit_from.as_ref().unwrap_or(&self.state_dir));
         crate::retention::prune(&self.metadata, limit);
@@ -855,30 +876,29 @@ fn plan_action(
     }
 }
 
-/// Make two sync folders match. `mine` is the device running the sync.
+/// Make two sync folders match, by the rule `link`. `mine` is the device running the sync.
 pub fn sync_folders(
     mine: &mut LocalFolder,
     other: &mut dyn Folder,
+    link: &Link,
     options: &FolderSyncOptions<'_>,
 ) -> PeerResult<FolderSyncReport> {
-    let other_id = other.id().to_string();
     let my_id = mine.id().to_string();
-    if other_id == my_id {
+    if other.id() == my_id {
         return Err(PeerError::InvalidInput(
             "a folder cannot be synced with itself".to_string(),
         ));
     }
-    let my_rule = rules::load_rule(&mine.state_dir, &other_id)?;
     mine.lock()?;
-    let theirs = other.open(&my_id, &my_rule)?;
-    let ours = mine.open(&other_id, &theirs.rule)?;
+    let theirs = other.open(link)?;
+    let ours = mine.open(link)?;
     let (my_files, their_files) = (ours.files, theirs.files);
     let base = newest(ours.base, theirs.base);
-    let rule = ours.rule;
-    let source = rule.source_side(&my_id);
+    let way = &link.way;
+    let source = way.source_side(&my_id);
 
     let mut approvals = read_approvals(&mine.state_dir)?;
-    let mut approved = approvals.remove(&other_id).unwrap_or_default();
+    let mut approved = approvals.remove(&link.id).unwrap_or_default();
     // An approval only covers the exact content the user saw.
     approved.retain(|path, hash| {
         !my_files.entries.contains_key(path)
@@ -888,7 +908,7 @@ pub fn sync_folders(
     for path in approved.keys() {
         decisions.entry(path.clone()).or_insert(Decision::Delete);
     }
-    let how = (rule.mode, source);
+    let how = (way.mode, source);
     let mut planned = plan(
         &my_files,
         &their_files,
@@ -897,9 +917,9 @@ pub fn sync_folders(
         how,
         options,
     );
-    // The other side may just have made this a mirror; then the user here must see it first.
-    let settled = rule == my_rule && base.mirror_of == rule.source;
-    if options.mirror_deletes && rule.mode == SyncMode::Mirror && settled {
+    // The first time, the user must see what a mirror deletes.
+    let settled = base.mirror_of == way.source;
+    if options.mirror_deletes && way.is_mirror() && settled {
         let pending = &planned.report.pending_deletions;
         let target = match source {
             Side::ThisDevice => &their_files,
@@ -988,10 +1008,8 @@ pub fn sync_folders(
         generation: base.generation + 1,
         root: String::new(),
         synced_at: util::utc_now_iso(),
-        mirror_of: if rule.mode == SyncMode::Mirror
-            && (base.mirror_of == rule.source || (report.complete() && !kept_extra))
-        {
-            rule.source.clone()
+        mirror_of: if way.is_mirror() && (settled || (report.complete() && !kept_extra)) {
+            way.source.clone()
         } else {
             String::new()
         },
@@ -1000,13 +1018,13 @@ pub fn sync_folders(
     // Keep only approvals that could not be carried out yet.
     approved.retain(|path, _| record.entries.contains_key(path));
     if !approved.is_empty() {
-        approvals.insert(other_id.clone(), approved);
+        approvals.insert(link.id.clone(), approved);
     }
     if mine.state_dir.join(APPROVALS_FILE).is_file() {
         util::write_json_atomic(&mine.state_dir.join(APPROVALS_FILE), &approvals)?;
     }
-    mine.save(&other_id, &record)?;
-    other.save(&my_id, &record)?;
+    mine.save(link, &record)?;
+    other.save(link, &record)?;
     Ok(report)
 }
 
@@ -1141,18 +1159,18 @@ pub struct LinkStatus {
     pub deleted: Vec<String>,
 }
 
-/// [`link_status`] without the changes that the rule keeps from the other side.
+/// [`link_status`] without the changes that never go to the other side.
 pub(crate) fn link_status_by(
     current: &Manifest,
     base: &StoredBase,
-    rule: &Rule,
+    way: &Way,
     me: &str,
 ) -> LinkStatus {
     let mut status = link_status(current, base);
-    if rule.source_side(me) == Side::OtherDevice {
+    if way.source_side(me) == Side::OtherDevice {
         status.waiting.clear();
         status.deleted.clear();
-    } else if rule.mode == SyncMode::Backup {
+    } else if way.mode == SyncMode::Backup {
         status.deleted.clear();
     }
     status

@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 use sync_engine::{
-    list_partners, pair_partner, set_sync_mode, Identity, Partner, PeerClientConfig, PeerError,
-    PeerResult, PeerServer, PeerServerConfig, RemoteFolder, Side, SyncMode,
+    list_partners, pair_partner, Identity, Partner, PeerClientConfig, PeerError, PeerResult,
+    PeerServer, PeerServerConfig, RemoteFolder,
 };
 
 struct Pair {
@@ -31,7 +31,7 @@ impl Pair {
             port: 0,
             name: "Test Mac".to_string(),
             pairing_code: Some("123-456".to_string()),
-            ..PeerServerConfig::new(&mac, &mac_state)
+            ..PeerServerConfig::new(&mac_state)
         })
         .unwrap();
         Pair {
@@ -112,11 +112,12 @@ fn talk(port: u16, messages: &[Value]) -> Value {
 fn a_device_that_is_not_paired_sees_nothing() {
     let pair = Pair::new();
     let partner = pair.pair("123456").unwrap();
-    let hello = json!({"type": "hello", "protocol": 1, "device_name": "someone"});
+    let hello = json!({"type": "hello", "protocol": 2, "device_name": "someone"});
     let login = |id: &str, token: &str| json!({"type": "auth", "device_id": id, "token": token});
     let port = pair.server.port();
     for attempt in [
-        json!({"type": "folder_open", "node_id": "someone"}),
+        json!({"type": "folder_open", "rule": "any"}),
+        json!({"type": "rules", "rules": []}),
         login("nonexistent", "bogus"),
         login(&partner.device_id, "wrong"),
     ] {
@@ -128,8 +129,8 @@ fn a_device_that_is_not_paired_sees_nothing() {
         talk(port, &[hello.clone(), right.clone()])["type"],
         "auth_ok"
     );
-    // Paired, but naming a device it is not.
-    let other = json!({"type": "folder_open", "node_id": "someone-else"});
+    // Paired, but no rule was accepted for it.
+    let other = json!({"type": "folder_open", "rule": "any", "way": {"mode": "two_way"}});
     let answer = talk(port, &[hello.clone(), right.clone(), other]);
     assert_eq!(answer["type"], "error", "{answer}");
     // A request only old versions send.
@@ -138,29 +139,12 @@ fn a_device_that_is_not_paired_sees_nothing() {
 }
 
 #[test]
-fn an_older_version_cannot_sync_a_folder_that_goes_one_way() {
+fn an_older_version_is_told_to_update() {
     let pair = Pair::new();
-    let partner = pair.pair("123456").unwrap();
-    let phone = list_partners(&pair.mac_state).unwrap().remove(0).id;
-    let open = || {
-        let login = json!({"type": "auth", "device_id": partner.device_id, "token": partner.token});
-        talk(
-            pair.server.port(),
-            &[
-                json!({"type": "hello", "protocol": 1, "device_name": "old"}),
-                login,
-                // An older version sends no rule.
-                json!({"type": "folder_open", "node_id": phone}),
-            ],
-        )
-    };
-    assert_eq!(open()["type"], "folder_opened");
-    for mode in [SyncMode::Mirror, SyncMode::Backup] {
-        set_sync_mode(&pair.mac_state, &phone, mode, Side::OtherDevice).unwrap();
-        let answer = open();
-        assert_eq!(answer["type"], "error");
-        assert!(answer["reason"].as_str().unwrap().contains("update"));
-    }
+    let hello = json!({"type": "hello", "protocol": 1, "device_name": "old"});
+    let answer = talk(pair.server.port(), &[hello]);
+    assert_eq!(answer["type"], "rejected");
+    assert!(answer["reason"].as_str().unwrap().contains("update"));
 }
 
 #[test]
