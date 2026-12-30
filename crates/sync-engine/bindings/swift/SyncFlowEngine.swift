@@ -942,6 +942,11 @@ public protocol PeerServerHandleProtocol: AnyObject, Sendable {
     func isSyncing()  -> Bool
     
     /**
+     * Grows whenever another device paired, changed the rules or finished a sync.
+     */
+    func news()  -> UInt64
+    
+    /**
      * The bound TCP port (useful when started with port 0).
      */
     func port()  -> UInt16
@@ -1021,6 +1026,18 @@ open func isSyncing() -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_sync_engine_fn_method_peerserverhandle_is_syncing(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Grows whenever another device paired, changed the rules or finished a sync.
+     */
+open func news() -> UInt64  {
+    return try!  FfiConverterUInt64.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_peerserverhandle_news(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -1457,71 +1474,29 @@ public struct DeviceSummary: Equatable, Hashable {
     public var kind: DeviceKind
     public var platform: String
     /**
-     * Its sync folder; empty until first contact.
-     */
-    public var folder: String
-    /**
-     * Empty if never synced.
-     */
-    public var syncedAt: String
-    /**
-     * What it held after the last sync.
+     * What its folders held after their last sync.
      */
     public var usage: Usage
     /**
-     * Changes made here that it does not have yet, ignored files aside.
+     * Its latest sync; empty if never synced.
      */
-    public var waiting: UInt64
-    /**
-     * Identifies those changes, for [`crate::note_auto_sync`].
-     */
-    public var changeId: String
-    /**
-     * Whether an automatic sync should run now, if it can be reached.
-     */
-    public var syncDue: Bool
-    /**
-     * How it is synced, and from which side if one way; see [`crate::set_sync_mode`].
-     */
-    public var mode: SyncMode
-    public var source: Side
+    public var syncedAt: String
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
     public init(id: String, name: String, kind: DeviceKind, platform: String, 
         /**
-         * Its sync folder; empty until first contact.
-         */folder: String, 
-        /**
-         * Empty if never synced.
-         */syncedAt: String, 
-        /**
-         * What it held after the last sync.
+         * What its folders held after their last sync.
          */usage: Usage, 
         /**
-         * Changes made here that it does not have yet, ignored files aside.
-         */waiting: UInt64, 
-        /**
-         * Identifies those changes, for [`crate::note_auto_sync`].
-         */changeId: String, 
-        /**
-         * Whether an automatic sync should run now, if it can be reached.
-         */syncDue: Bool, 
-        /**
-         * How it is synced, and from which side if one way; see [`crate::set_sync_mode`].
-         */mode: SyncMode, source: Side) {
+         * Its latest sync; empty if never synced.
+         */syncedAt: String) {
         self.id = id
         self.name = name
         self.kind = kind
         self.platform = platform
-        self.folder = folder
-        self.syncedAt = syncedAt
         self.usage = usage
-        self.waiting = waiting
-        self.changeId = changeId
-        self.syncDue = syncDue
-        self.mode = mode
-        self.source = source
+        self.syncedAt = syncedAt
     }
 
     
@@ -1544,14 +1519,8 @@ public struct FfiConverterTypeDeviceSummary: FfiConverterRustBuffer {
                 name: FfiConverterString.read(from: &buf), 
                 kind: FfiConverterTypeDeviceKind.read(from: &buf), 
                 platform: FfiConverterString.read(from: &buf), 
-                folder: FfiConverterString.read(from: &buf), 
-                syncedAt: FfiConverterString.read(from: &buf), 
                 usage: FfiConverterTypeUsage.read(from: &buf), 
-                waiting: FfiConverterUInt64.read(from: &buf), 
-                changeId: FfiConverterString.read(from: &buf), 
-                syncDue: FfiConverterBool.read(from: &buf), 
-                mode: FfiConverterTypeSyncMode.read(from: &buf), 
-                source: FfiConverterTypeSide.read(from: &buf)
+                syncedAt: FfiConverterString.read(from: &buf)
         )
     }
 
@@ -1560,14 +1529,8 @@ public struct FfiConverterTypeDeviceSummary: FfiConverterRustBuffer {
         FfiConverterString.write(value.name, into: &buf)
         FfiConverterTypeDeviceKind.write(value.kind, into: &buf)
         FfiConverterString.write(value.platform, into: &buf)
-        FfiConverterString.write(value.folder, into: &buf)
-        FfiConverterString.write(value.syncedAt, into: &buf)
         FfiConverterTypeUsage.write(value.usage, into: &buf)
-        FfiConverterUInt64.write(value.waiting, into: &buf)
-        FfiConverterString.write(value.changeId, into: &buf)
-        FfiConverterBool.write(value.syncDue, into: &buf)
-        FfiConverterTypeSyncMode.write(value.mode, into: &buf)
-        FfiConverterTypeSide.write(value.source, into: &buf)
+        FfiConverterString.write(value.syncedAt, into: &buf)
     }
 }
 
@@ -1588,25 +1551,39 @@ public func FfiConverterTypeDeviceSummary_lift(_ buf: RustBuffer) throws -> Devi
 
 
 /**
- * An SSD or USB drive this device syncs with.
+ * A rule that some device has with a drive.
  */
-public struct Drive: Equatable, Hashable {
+public struct DriveRule: Equatable, Hashable {
     public var id: String
     public var name: String
     /**
-     * The sync folder on the drive, as mounted on this device.
+     * Counted from the top of the drive.
      */
-    public var path: String
+    public var folder: String
+    public var mode: SyncMode
+    /**
+     * Seen from the device: `ThisDevice` if files go to the drive.
+     */
+    public var source: Side
+    public var device: String
+    public var deviceName: String
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
     public init(id: String, name: String, 
         /**
-         * The sync folder on the drive, as mounted on this device.
-         */path: String) {
+         * Counted from the top of the drive.
+         */folder: String, mode: SyncMode, 
+        /**
+         * Seen from the device: `ThisDevice` if files go to the drive.
+         */source: Side, device: String, deviceName: String) {
         self.id = id
         self.name = name
-        self.path = path
+        self.folder = folder
+        self.mode = mode
+        self.source = source
+        self.device = device
+        self.deviceName = deviceName
     }
 
     
@@ -1615,26 +1592,34 @@ public struct Drive: Equatable, Hashable {
 }
 
 #if compiler(>=6)
-extension Drive: Sendable {}
+extension DriveRule: Sendable {}
 #endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public struct FfiConverterTypeDrive: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Drive {
+public struct FfiConverterTypeDriveRule: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DriveRule {
         return
-            try Drive(
+            try DriveRule(
                 id: FfiConverterString.read(from: &buf), 
                 name: FfiConverterString.read(from: &buf), 
-                path: FfiConverterString.read(from: &buf)
+                folder: FfiConverterString.read(from: &buf), 
+                mode: FfiConverterTypeSyncMode.read(from: &buf), 
+                source: FfiConverterTypeSide.read(from: &buf), 
+                device: FfiConverterString.read(from: &buf), 
+                deviceName: FfiConverterString.read(from: &buf)
         )
     }
 
-    public static func write(_ value: Drive, into buf: inout [UInt8]) {
+    public static func write(_ value: DriveRule, into buf: inout [UInt8]) {
         FfiConverterString.write(value.id, into: &buf)
         FfiConverterString.write(value.name, into: &buf)
-        FfiConverterString.write(value.path, into: &buf)
+        FfiConverterString.write(value.folder, into: &buf)
+        FfiConverterTypeSyncMode.write(value.mode, into: &buf)
+        FfiConverterTypeSide.write(value.source, into: &buf)
+        FfiConverterString.write(value.device, into: &buf)
+        FfiConverterString.write(value.deviceName, into: &buf)
     }
 }
 
@@ -1642,15 +1627,15 @@ public struct FfiConverterTypeDrive: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeDrive_lift(_ buf: RustBuffer) throws -> Drive {
-    return try FfiConverterTypeDrive.lift(buf)
+public func FfiConverterTypeDriveRule_lift(_ buf: RustBuffer) throws -> DriveRule {
+    return try FfiConverterTypeDriveRule.lift(buf)
 }
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-@Sendable public func FfiConverterTypeDrive_lower(_ value: Drive) -> RustBuffer {
-    return FfiConverterTypeDrive.lower(value)
+@Sendable public func FfiConverterTypeDriveRule_lower(_ value: DriveRule) -> RustBuffer {
+    return FfiConverterTypeDriveRule.lower(value)
 }
 
 
@@ -2508,27 +2493,108 @@ public func FfiConverterTypeOldCopies_lift(_ buf: RustBuffer) throws -> OldCopie
 
 
 /**
- * Everything the Home, Files, Duplicates and Dashboard screens show.
+ * What a version with one sync folder leaves behind.
  */
-public struct Overview {
-    public var files: FileList
-    public var usage: Usage
-    public var devices: [DeviceSummary]
+public struct OldSetup: Equatable, Hashable {
     /**
-     * Files with two versions, until the user picks one.
+     * Where its records were, if elsewhere.
      */
-    public var conflicts: [TwoVersions]
+    public var stateDir: String?
+    /**
+     * Its sync folder.
+     */
+    public var folder: String
+    /**
+     * Whether it synced by itself, and whether it synced drives once a day.
+     */
+    public var automatic: Bool
+    public var automaticDrives: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(files: FileList, usage: Usage, devices: [DeviceSummary], 
+    public init(
         /**
-         * Files with two versions, until the user picks one.
-         */conflicts: [TwoVersions]) {
-        self.files = files
-        self.usage = usage
+         * Where its records were, if elsewhere.
+         */stateDir: String?, 
+        /**
+         * Its sync folder.
+         */folder: String, 
+        /**
+         * Whether it synced by itself, and whether it synced drives once a day.
+         */automatic: Bool, automaticDrives: Bool) {
+        self.stateDir = stateDir
+        self.folder = folder
+        self.automatic = automatic
+        self.automaticDrives = automaticDrives
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension OldSetup: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOldSetup: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OldSetup {
+        return
+            try OldSetup(
+                stateDir: FfiConverterOptionString.read(from: &buf), 
+                folder: FfiConverterString.read(from: &buf), 
+                automatic: FfiConverterBool.read(from: &buf), 
+                automaticDrives: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: OldSetup, into buf: inout [UInt8]) {
+        FfiConverterOptionString.write(value.stateDir, into: &buf)
+        FfiConverterString.write(value.folder, into: &buf)
+        FfiConverterBool.write(value.automatic, into: &buf)
+        FfiConverterBool.write(value.automaticDrives, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOldSetup_lift(_ buf: RustBuffer) throws -> OldSetup {
+    return try FfiConverterTypeOldSetup.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeOldSetup_lower(_ value: OldSetup) -> RustBuffer {
+    return FfiConverterTypeOldSetup.lower(value)
+}
+
+
+/**
+ * Everything the screens show.
+ */
+public struct Overview {
+    public var rules: [RuleSummary]
+    public var devices: [DeviceSummary]
+    /**
+     * All sync folders on this device together.
+     */
+    public var usage: Usage
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(rules: [RuleSummary], devices: [DeviceSummary], 
+        /**
+         * All sync folders on this device together.
+         */usage: Usage) {
+        self.rules = rules
         self.devices = devices
-        self.conflicts = conflicts
+        self.usage = usage
     }
 
     
@@ -2547,18 +2613,16 @@ public struct FfiConverterTypeOverview: FfiConverterRustBuffer {
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Overview {
         return
             try Overview(
-                files: FfiConverterTypeFileList.read(from: &buf), 
-                usage: FfiConverterTypeUsage.read(from: &buf), 
+                rules: FfiConverterSequenceTypeRuleSummary.read(from: &buf), 
                 devices: FfiConverterSequenceTypeDeviceSummary.read(from: &buf), 
-                conflicts: FfiConverterSequenceTypeTwoVersions.read(from: &buf)
+                usage: FfiConverterTypeUsage.read(from: &buf)
         )
     }
 
     public static func write(_ value: Overview, into buf: inout [UInt8]) {
-        FfiConverterTypeFileList.write(value.files, into: &buf)
-        FfiConverterTypeUsage.write(value.usage, into: &buf)
+        FfiConverterSequenceTypeRuleSummary.write(value.rules, into: &buf)
         FfiConverterSequenceTypeDeviceSummary.write(value.devices, into: &buf)
-        FfiConverterSequenceTypeTwoVersions.write(value.conflicts, into: &buf)
+        FfiConverterTypeUsage.write(value.usage, into: &buf)
     }
 }
 
@@ -2698,6 +2762,432 @@ public func FfiConverterTypePendingDeletion_lift(_ buf: RustBuffer) throws -> Pe
 #endif
 @Sendable public func FfiConverterTypePendingDeletion_lower(_ value: PendingDeletion) -> RustBuffer {
     return FfiConverterTypePendingDeletion.lower(value)
+}
+
+
+/**
+ * A folder no rule uses any more, with old copies that can still be restored.
+ */
+public struct RetiredFolder: Equatable, Hashable {
+    public var folder: String
+    /**
+     * Bytes of deleted and of replaced files.
+     */
+    public var deleted: UInt64
+    public var replaced: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(folder: String, 
+        /**
+         * Bytes of deleted and of replaced files.
+         */deleted: UInt64, replaced: UInt64) {
+        self.folder = folder
+        self.deleted = deleted
+        self.replaced = replaced
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension RetiredFolder: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRetiredFolder: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RetiredFolder {
+        return
+            try RetiredFolder(
+                folder: FfiConverterString.read(from: &buf), 
+                deleted: FfiConverterUInt64.read(from: &buf), 
+                replaced: FfiConverterUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RetiredFolder, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.folder, into: &buf)
+        FfiConverterUInt64.write(value.deleted, into: &buf)
+        FfiConverterUInt64.write(value.replaced, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRetiredFolder_lift(_ buf: RustBuffer) throws -> RetiredFolder {
+    return try FfiConverterTypeRetiredFolder.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeRetiredFolder_lower(_ value: RetiredFolder) -> RustBuffer {
+    return FfiConverterTypeRetiredFolder.lower(value)
+}
+
+
+/**
+ * A change that waits for a yes on one of the devices.
+ */
+public struct RuleChange: Equatable, Hashable {
+    public var mode: SyncMode
+    public var source: Side
+    /**
+     * Whether this device is the one to answer.
+     */
+    public var askHere: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(mode: SyncMode, source: Side, 
+        /**
+         * Whether this device is the one to answer.
+         */askHere: Bool) {
+        self.mode = mode
+        self.source = source
+        self.askHere = askHere
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension RuleChange: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRuleChange: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RuleChange {
+        return
+            try RuleChange(
+                mode: FfiConverterTypeSyncMode.read(from: &buf), 
+                source: FfiConverterTypeSide.read(from: &buf), 
+                askHere: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RuleChange, into buf: inout [UInt8]) {
+        FfiConverterTypeSyncMode.write(value.mode, into: &buf)
+        FfiConverterTypeSide.write(value.source, into: &buf)
+        FfiConverterBool.write(value.askHere, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRuleChange_lift(_ buf: RustBuffer) throws -> RuleChange {
+    return try FfiConverterTypeRuleChange.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeRuleChange_lower(_ value: RuleChange) -> RustBuffer {
+    return FfiConverterTypeRuleChange.lower(value)
+}
+
+
+/**
+ * What the user chooses for a rule.
+ */
+public struct RuleChoices: Equatable, Hashable {
+    /**
+     * The paired device or drive.
+     */
+    public var device: String
+    /**
+     * The folder here.
+     */
+    public var folder: String
+    /**
+     * The folder on a drive, as it is mounted now. A paired device chooses its own.
+     */
+    public var otherFolder: String
+    public var mode: SyncMode
+    /**
+     * Where files come from, if one way.
+     */
+    public var source: Side
+    public var automatic: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The paired device or drive.
+         */device: String, 
+        /**
+         * The folder here.
+         */folder: String, 
+        /**
+         * The folder on a drive, as it is mounted now. A paired device chooses its own.
+         */otherFolder: String, mode: SyncMode, 
+        /**
+         * Where files come from, if one way.
+         */source: Side, automatic: Bool) {
+        self.device = device
+        self.folder = folder
+        self.otherFolder = otherFolder
+        self.mode = mode
+        self.source = source
+        self.automatic = automatic
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension RuleChoices: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRuleChoices: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RuleChoices {
+        return
+            try RuleChoices(
+                device: FfiConverterString.read(from: &buf), 
+                folder: FfiConverterString.read(from: &buf), 
+                otherFolder: FfiConverterString.read(from: &buf), 
+                mode: FfiConverterTypeSyncMode.read(from: &buf), 
+                source: FfiConverterTypeSide.read(from: &buf), 
+                automatic: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RuleChoices, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.device, into: &buf)
+        FfiConverterString.write(value.folder, into: &buf)
+        FfiConverterString.write(value.otherFolder, into: &buf)
+        FfiConverterTypeSyncMode.write(value.mode, into: &buf)
+        FfiConverterTypeSide.write(value.source, into: &buf)
+        FfiConverterBool.write(value.automatic, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRuleChoices_lift(_ buf: RustBuffer) throws -> RuleChoices {
+    return try FfiConverterTypeRuleChoices.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeRuleChoices_lower(_ value: RuleChoices) -> RustBuffer {
+    return FfiConverterTypeRuleChoices.lower(value)
+}
+
+
+/**
+ * A sync rule, with what its folder on this device holds.
+ */
+public struct RuleSummary {
+    public var id: String
+    public var name: String
+    /**
+     * The id of the other device or drive.
+     */
+    public var device: String
+    public var deviceName: String
+    public var kind: DeviceKind
+    /**
+     * The folder here; empty until it is chosen.
+     */
+    public var folder: String
+    /**
+     * The folder there, if known. On a drive, counted from its top.
+     */
+    public var otherFolder: String
+    public var mode: SyncMode
+    /**
+     * Where files come from, if one way.
+     */
+    public var source: Side
+    public var automatic: Bool
+    public var state: RuleState
+    /**
+     * A new mirror that waits for a yes, here or on the other device.
+     */
+    public var change: RuleChange?
+    /**
+     * Empty if never synced.
+     */
+    public var syncedAt: String
+    /**
+     * Changes made here that the other side does not have yet, ignored files aside.
+     */
+    public var waiting: UInt64
+    /**
+     * Identifies those changes, for [`crate::note_auto_sync`].
+     */
+    public var changeId: String
+    /**
+     * Whether an automatic sync should run now, if the other side can be reached.
+     */
+    public var syncDue: Bool
+    public var files: FileList
+    public var usage: Usage
+    /**
+     * Files with two versions, until the user picks one.
+     */
+    public var conflicts: [TwoVersions]
+    /**
+     * Why the folder here cannot be read; empty if it can.
+     */
+    public var problem: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, name: String, 
+        /**
+         * The id of the other device or drive.
+         */device: String, deviceName: String, kind: DeviceKind, 
+        /**
+         * The folder here; empty until it is chosen.
+         */folder: String, 
+        /**
+         * The folder there, if known. On a drive, counted from its top.
+         */otherFolder: String, mode: SyncMode, 
+        /**
+         * Where files come from, if one way.
+         */source: Side, automatic: Bool, state: RuleState, 
+        /**
+         * A new mirror that waits for a yes, here or on the other device.
+         */change: RuleChange?, 
+        /**
+         * Empty if never synced.
+         */syncedAt: String, 
+        /**
+         * Changes made here that the other side does not have yet, ignored files aside.
+         */waiting: UInt64, 
+        /**
+         * Identifies those changes, for [`crate::note_auto_sync`].
+         */changeId: String, 
+        /**
+         * Whether an automatic sync should run now, if the other side can be reached.
+         */syncDue: Bool, files: FileList, usage: Usage, 
+        /**
+         * Files with two versions, until the user picks one.
+         */conflicts: [TwoVersions], 
+        /**
+         * Why the folder here cannot be read; empty if it can.
+         */problem: String) {
+        self.id = id
+        self.name = name
+        self.device = device
+        self.deviceName = deviceName
+        self.kind = kind
+        self.folder = folder
+        self.otherFolder = otherFolder
+        self.mode = mode
+        self.source = source
+        self.automatic = automatic
+        self.state = state
+        self.change = change
+        self.syncedAt = syncedAt
+        self.waiting = waiting
+        self.changeId = changeId
+        self.syncDue = syncDue
+        self.files = files
+        self.usage = usage
+        self.conflicts = conflicts
+        self.problem = problem
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension RuleSummary: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRuleSummary: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RuleSummary {
+        return
+            try RuleSummary(
+                id: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                device: FfiConverterString.read(from: &buf), 
+                deviceName: FfiConverterString.read(from: &buf), 
+                kind: FfiConverterTypeDeviceKind.read(from: &buf), 
+                folder: FfiConverterString.read(from: &buf), 
+                otherFolder: FfiConverterString.read(from: &buf), 
+                mode: FfiConverterTypeSyncMode.read(from: &buf), 
+                source: FfiConverterTypeSide.read(from: &buf), 
+                automatic: FfiConverterBool.read(from: &buf), 
+                state: FfiConverterTypeRuleState.read(from: &buf), 
+                change: FfiConverterOptionTypeRuleChange.read(from: &buf), 
+                syncedAt: FfiConverterString.read(from: &buf), 
+                waiting: FfiConverterUInt64.read(from: &buf), 
+                changeId: FfiConverterString.read(from: &buf), 
+                syncDue: FfiConverterBool.read(from: &buf), 
+                files: FfiConverterTypeFileList.read(from: &buf), 
+                usage: FfiConverterTypeUsage.read(from: &buf), 
+                conflicts: FfiConverterSequenceTypeTwoVersions.read(from: &buf), 
+                problem: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RuleSummary, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.device, into: &buf)
+        FfiConverterString.write(value.deviceName, into: &buf)
+        FfiConverterTypeDeviceKind.write(value.kind, into: &buf)
+        FfiConverterString.write(value.folder, into: &buf)
+        FfiConverterString.write(value.otherFolder, into: &buf)
+        FfiConverterTypeSyncMode.write(value.mode, into: &buf)
+        FfiConverterTypeSide.write(value.source, into: &buf)
+        FfiConverterBool.write(value.automatic, into: &buf)
+        FfiConverterTypeRuleState.write(value.state, into: &buf)
+        FfiConverterOptionTypeRuleChange.write(value.change, into: &buf)
+        FfiConverterString.write(value.syncedAt, into: &buf)
+        FfiConverterUInt64.write(value.waiting, into: &buf)
+        FfiConverterString.write(value.changeId, into: &buf)
+        FfiConverterBool.write(value.syncDue, into: &buf)
+        FfiConverterTypeFileList.write(value.files, into: &buf)
+        FfiConverterTypeUsage.write(value.usage, into: &buf)
+        FfiConverterSequenceTypeTwoVersions.write(value.conflicts, into: &buf)
+        FfiConverterString.write(value.problem, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRuleSummary_lift(_ buf: RustBuffer) throws -> RuleSummary {
+    return try FfiConverterTypeRuleSummary.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeRuleSummary_lower(_ value: RuleSummary) -> RustBuffer {
+    return FfiConverterTypeRuleSummary.lower(value)
 }
 
 
@@ -3722,6 +4212,98 @@ public func FfiConverterTypePeerSyncError_lift(_ buf: RustBuffer) throws -> Peer
 
 
 /**
+ * What a rule is waiting for.
+ */
+
+public enum RuleState: Equatable, Hashable {
+    
+    case ready
+    /**
+     * The other device added it; choose a folder here, or decline.
+     */
+    case asked
+    /**
+     * The other device has not accepted it yet.
+     */
+    case waiting
+    /**
+     * The other device declined it.
+     */
+    case declined
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension RuleState: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRuleState: FfiConverterRustBuffer {
+    typealias SwiftType = RuleState
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RuleState {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .ready
+        
+        case 2: return .asked
+        
+        case 3: return .waiting
+        
+        case 4: return .declined
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: RuleState, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .ready:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .asked:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .waiting:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .declined:
+            writeInt(&buf, Int32(4))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRuleState_lift(_ buf: RustBuffer) throws -> RuleState {
+    return try FfiConverterTypeRuleState.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeRuleState_lower(_ value: RuleState) -> RustBuffer {
+    return FfiConverterTypeRuleState.lower(value)
+}
+
+
+
+/**
  * Which side of the sync, seen from the device running it.
  */
 
@@ -4242,6 +4824,30 @@ fileprivate struct FfiConverterOptionTypeSyncCancelHandle: FfiConverterRustBuffe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeRuleChange: FfiConverterRustBuffer {
+    typealias SwiftType = RuleChange?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeRuleChange.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeRuleChange.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeDeviceFilter: FfiConverterRustBuffer {
     typealias SwiftType = DeviceFilter?
 
@@ -4381,6 +4987,31 @@ fileprivate struct FfiConverterSequenceTypeDeviceSummary: FfiConverterRustBuffer
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeDeviceSummary.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeDriveRule: FfiConverterRustBuffer {
+    typealias SwiftType = [DriveRule]
+
+    public static func write(_ value: [DriveRule], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDriveRule.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DriveRule] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [DriveRule]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDriveRule.read(from: &buf))
         }
         return seq
     }
@@ -4539,6 +5170,56 @@ fileprivate struct FfiConverterSequenceTypePendingDeletion: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeRetiredFolder: FfiConverterRustBuffer {
+    typealias SwiftType = [RetiredFolder]
+
+    public static func write(_ value: [RetiredFolder], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeRetiredFolder.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [RetiredFolder] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [RetiredFolder]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeRetiredFolder.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeRuleSummary: FfiConverterRustBuffer {
+    typealias SwiftType = [RuleSummary]
+
+    public static func write(_ value: [RuleSummary], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeRuleSummary.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [RuleSummary] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [RuleSummary]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeRuleSummary.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeTrashedFile: FfiConverterRustBuffer {
     typealias SwiftType = [TrashedFile]
 
@@ -4638,10 +5319,34 @@ fileprivate struct FfiConverterDictionaryStringTypeDecision: FfiConverterRustBuf
     }
 }
 /**
- * Add the sync folder chosen on an SSD or USB drive.
+ * Accept a rule the other device added, with `folder` here.
  */
-public func addSyncDrive(stateDir: String, name: String, path: String)throws  -> Drive  {
-    return try  FfiConverterTypeDrive_lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+public func acceptRule(stateDir: String, id: String, folder: String)throws   {try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_accept_rule(
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(id),
+        FfiConverterString.lower(folder),uniffiCallStatus
+    )
+}
+}
+/**
+ * Add a rule and return its id. A paired device must accept it before anything is copied.
+ */
+public func addRule(stateDir: String, choices: RuleChoices)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_add_rule(
+        FfiConverterString.lower(stateDir),
+        FfiConverterTypeRuleChoices_lower(choices),uniffiCallStatus
+    )
+})
+}
+/**
+ * Remember an SSD or USB drive mounted at `path`, and return its id.
+ */
+public func addSyncDrive(stateDir: String, name: String, path: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
         uniffiCallStatus in
     uniffi_sync_engine_fn_func_add_sync_drive(
         FfiConverterString.lower(stateDir),
@@ -4651,14 +5356,39 @@ public func addSyncDrive(stateDir: String, name: String, path: String)throws  ->
 })
 }
 /**
+ * Say yes or no to a new mirror, or to one in the other direction.
+ */
+public func answerRuleChange(stateDir: String, id: String, accept: Bool)throws   {try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_answer_rule_change(
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(id),
+        FfiConverterBool.lower(accept),uniffiCallStatus
+    )
+}
+}
+/**
+ * Whether a paired device answers right now. If so, both learn what changed in their rules.
+ * Blocks for a few seconds when it does not.
+ */
+public func contactDevice(stateDir: String, deviceId: String, connection: PeerConnectionConfig) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_contact_device(
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(deviceId),
+        FfiConverterTypePeerConnectionConfig_lower(connection),uniffiCallStatus
+    )
+})
+}
+/**
  * Delete deleted files, replaced ones, or both, for good, on this device only.
  * Returns the bytes freed.
  */
-public func deleteOldCopies(root: String, stateDir: String, deleted: Bool, replaced: Bool)throws  -> UInt64  {
+public func deleteOldCopies(stateDir: String, deleted: Bool, replaced: Bool)throws  -> UInt64  {
     return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
         uniffiCallStatus in
     uniffi_sync_engine_fn_func_delete_old_copies(
-        FfiConverterString.lower(root),
         FfiConverterString.lower(stateDir),
         FfiConverterBool.lower(deleted),
         FfiConverterBool.lower(replaced),uniffiCallStatus
@@ -4679,21 +5409,32 @@ public func deleteOldCopy(root: String, stateDir: String, id: String, replaced: 
 }
 }
 /**
- * Files, their sync state and every device. Works offline.
- * `ignored` is the setting, see [`FolderOptions`].
+ * Where a drive is mounted now; none if it is not plugged in.
  */
-public func folderOverview(root: String, stateDir: String, ignored: String)throws  -> Overview  {
-    return try  FfiConverterTypeOverview_lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+public func driveLocation(stateDir: String, id: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
         uniffiCallStatus in
-    uniffi_sync_engine_fn_func_folder_overview(
-        FfiConverterString.lower(root),
+    uniffi_sync_engine_fn_func_drive_location(
         FfiConverterString.lower(stateDir),
-        FfiConverterString.lower(ignored),uniffiCallStatus
+        FfiConverterString.lower(id),uniffiCallStatus
     )
 })
 }
 /**
- * Unpair a device or forget a drive. No files are deleted.
+ * Change a rule. A new mirror, or one in the other direction, waits until the other device
+ * accepts it.
+ */
+public func editRule(stateDir: String, id: String, choices: RuleChoices)throws   {try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_edit_rule(
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(id),
+        FfiConverterTypeRuleChoices_lower(choices),uniffiCallStatus
+    )
+}
+}
+/**
+ * Unpair a device or forget a drive, with its rules. No files are deleted.
  */
 public func forgetDevice(stateDir: String, id: String)throws   {try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
         uniffiCallStatus in
@@ -4715,20 +5456,6 @@ public func isDeviceOnUsb(deviceId: String) -> Bool  {
 })
 }
 /**
- * Whether a paired device answers right now. Blocks for a few seconds
- * when it does not.
- */
-public func isDeviceReachable(stateDir: String, deviceId: String, connection: PeerConnectionConfig) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_sync_engine_fn_func_is_device_reachable(
-        FfiConverterString.lower(stateDir),
-        FfiConverterString.lower(deviceId),
-        FfiConverterTypePeerConnectionConfig_lower(connection),uniffiCallStatus
-    )
-})
-}
-/**
  * Whether the other app is reachable through a cable right now.
  */
 public func isUsbConnected() -> Bool  {
@@ -4739,13 +5466,12 @@ public func isUsbConnected() -> Bool  {
 })
 }
 /**
- * Limit the space of old copies, in bytes. If they take more, the oldest are deleted
- * now, and on a drive at its next sync.
+ * Limit the space of old copies of each folder, in bytes. If they take more, the oldest are
+ * deleted now, and on a drive at its next sync.
  */
-public func limitOldCopies(root: String, stateDir: String, limit: UInt64?)throws   {try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+public func limitOldCopies(stateDir: String, limit: UInt64?)throws   {try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
         uniffiCallStatus in
     uniffi_sync_engine_fn_func_limit_old_copies(
-        FfiConverterString.lower(root),
         FfiConverterString.lower(stateDir),
         FfiConverterOptionUInt64.lower(limit),uniffiCallStatus
     )
@@ -4754,37 +5480,35 @@ public func limitOldCopies(root: String, stateDir: String, limit: UInt64?)throws
 /**
  * Bytes of old copies that a limit would delete, on plugged-in drives too.
  */
-public func limitWouldFree(root: String, stateDir: String, limit: UInt64?)throws  -> UInt64  {
+public func limitWouldFree(stateDir: String, limit: UInt64?)throws  -> UInt64  {
     return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
         uniffiCallStatus in
     uniffi_sync_engine_fn_func_limit_would_free(
-        FfiConverterString.lower(root),
         FfiConverterString.lower(stateDir),
         FfiConverterOptionUInt64.lower(limit),uniffiCallStatus
     )
 })
 }
 /**
- * Remember an automatic sync; see `DeviceSummary.sync_due`.
+ * Remember an automatic sync; see `RuleSummary.sync_due`.
  */
-public func noteAutoSync(stateDir: String, deviceId: String, changeId: String, finished: Bool)throws   {try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+public func noteAutoSync(stateDir: String, ruleId: String, changeId: String, finished: Bool)throws   {try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
         uniffiCallStatus in
     uniffi_sync_engine_fn_func_note_auto_sync(
         FfiConverterString.lower(stateDir),
-        FfiConverterString.lower(deviceId),
+        FfiConverterString.lower(ruleId),
         FfiConverterString.lower(changeId),
         FfiConverterBool.lower(finished),uniffiCallStatus
     )
 }
 }
 /**
- * Space taken by deleted and replaced files, and its limit.
+ * Space taken by deleted and replaced files of all folders, and its limit for each.
  */
-public func oldCopies(root: String, stateDir: String)throws  -> OldCopies  {
+public func oldCopies(stateDir: String)throws  -> OldCopies  {
     return try  FfiConverterTypeOldCopies_lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
         uniffiCallStatus in
     uniffi_sync_engine_fn_func_old_copies(
-        FfiConverterString.lower(root),
         FfiConverterString.lower(stateDir),uniffiCallStatus
     )
 })
@@ -4828,16 +5552,15 @@ public func pollUsbPhone(serverPort: UInt16) -> UsbPhone  {
 })
 }
 /**
- * Keep SyncFlow's own files in `data_dir`, not in the sync folder. Call it before anything else,
- * and again when the sync folder changes. Brings over what older versions kept elsewhere.
+ * Keep SyncFlow's own files in `data_dir`, not in the sync folders. Call it before anything
+ * else. Brings over what a version with one sync folder left.
  */
-public func prepareStorage(root: String, stateDir: String, dataDir: String, oldStateDir: String?)throws   {try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+public func prepareStorage(stateDir: String, dataDir: String, old: OldSetup)throws   {try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
         uniffiCallStatus in
     uniffi_sync_engine_fn_func_prepare_storage(
-        FfiConverterString.lower(root),
         FfiConverterString.lower(stateDir),
         FfiConverterString.lower(dataDir),
-        FfiConverterOptionString.lower(oldStateDir),uniffiCallStatus
+        FfiConverterTypeOldSetup_lower(old),uniffiCallStatus
     )
 }
 }
@@ -4851,7 +5574,8 @@ public func recentlyDeleted(root: String, stateDir: String)throws  -> [TrashedFi
 })
 }
 /**
- * Trash duplicate copies here, and approve deleting them on `also_on`.
+ * Trash duplicate copies here, and approve deleting them on the other side of the rules
+ * `also_on`.
  */
 public func removeDuplicateFiles(root: String, stateDir: String, paths: [String], alsoOn: [String])throws  -> UInt64  {
     return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
@@ -4863,6 +5587,17 @@ public func removeDuplicateFiles(root: String, stateDir: String, paths: [String]
         FfiConverterSequenceString.lower(alsoOn),uniffiCallStatus
     )
 })
+}
+/**
+ * Remove or decline a rule, on both devices. No files are touched.
+ */
+public func removeRule(stateDir: String, id: String)throws   {try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_remove_rule(
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+}
 }
 /**
  * Earlier versions of files that were replaced.
@@ -4903,18 +5638,53 @@ public func restoreVersion(root: String, stateDir: String, id: String)throws  ->
 })
 }
 /**
- * Choose how a device or drive is synced, and which side is the `source` if one way.
- * It takes effect at the next sync, on both sides.
+ * Folders no rule uses any more, with old copies that can still be restored.
  */
-public func setSyncMode(stateDir: String, deviceId: String, mode: SyncMode, source: Side)throws   {try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+public func retiredFolders(stateDir: String)throws  -> [RetiredFolder]  {
+    return try  FfiConverterSequenceTypeRetiredFolder.lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
         uniffiCallStatus in
-    uniffi_sync_engine_fn_func_set_sync_mode(
-        FfiConverterString.lower(stateDir),
-        FfiConverterString.lower(deviceId),
-        FfiConverterTypeSyncMode_lower(mode),
-        FfiConverterTypeSide_lower(source),uniffiCallStatus
+    uniffi_sync_engine_fn_func_retired_folders(
+        FfiConverterString.lower(stateDir),uniffiCallStatus
     )
+})
 }
+/**
+ * Why a rule cannot be added, changed or accepted like this; empty if it can.
+ */
+public func ruleProblem(stateDir: String, id: String?, choices: RuleChoices)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_rule_problem(
+        FfiConverterString.lower(stateDir),
+        FfiConverterOptionString.lower(id),
+        FfiConverterTypeRuleChoices_lower(choices),uniffiCallStatus
+    )
+})
+}
+/**
+ * Folders on a plugged-in drive that other devices sync with it.
+ */
+public func rulesOnDrive(stateDir: String, id: String)throws  -> [DriveRule]  {
+    return try  FfiConverterSequenceTypeDriveRule.lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_rules_on_drive(
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+})
+}
+/**
+ * Every rule with its files, and every device. Works offline.
+ * `ignored` is the setting, see [`FolderOptions`].
+ */
+public func rulesOverview(stateDir: String, ignored: String)throws  -> Overview  {
+    return try  FfiConverterTypeOverview_lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_rules_overview(
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(ignored),uniffiCallStatus
+    )
+})
 }
 /**
  * Settle a file with two versions; `copy` is the copy's path.
@@ -4933,11 +5703,10 @@ public func settleVersions(root: String, stateDir: String, copy: String, keep: K
 /**
  * Answer paired devices, encrypted with this device's own certificate.
  */
-public func startDeviceServer(root: String, stateDir: String, port: UInt16, name: String, pairingCode: String?)throws  -> PeerServerHandle  {
+public func startDeviceServer(stateDir: String, port: UInt16, name: String, pairingCode: String?)throws  -> PeerServerHandle  {
     return try  FfiConverterTypePeerServerHandle_lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
         uniffiCallStatus in
     uniffi_sync_engine_fn_func_start_device_server(
-        FfiConverterString.lower(root),
         FfiConverterString.lower(stateDir),
         FfiConverterUInt16.lower(port),
         FfiConverterString.lower(name),
@@ -4959,32 +5728,15 @@ public func startUsbLink(fd: Int32, serverPort: UInt16)throws  -> UsbLinkHandle 
 })
 }
 /**
- * Sync this device's folder with a paired device's.
+ * Sync the two folders of a rule.
  */
-public func syncFolderWithDevice(root: String, stateDir: String, deviceId: String, connection: PeerConnectionConfig, options: FolderOptions, listener: SyncProgressListener?, cancel: SyncCancelHandle?)throws  -> FolderSyncReport  {
+public func syncRule(stateDir: String, ruleId: String, connection: PeerConnectionConfig, options: FolderOptions, listener: SyncProgressListener?, cancel: SyncCancelHandle?)throws  -> FolderSyncReport  {
     return try  FfiConverterTypeFolderSyncReport_lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
         uniffiCallStatus in
-    uniffi_sync_engine_fn_func_sync_folder_with_device(
-        FfiConverterString.lower(root),
+    uniffi_sync_engine_fn_func_sync_rule(
         FfiConverterString.lower(stateDir),
-        FfiConverterString.lower(deviceId),
+        FfiConverterString.lower(ruleId),
         FfiConverterTypePeerConnectionConfig_lower(connection),
-        FfiConverterTypeFolderOptions_lower(options),
-        FfiConverterOptionCallbackInterfaceSyncProgressListener.lower(listener),
-        FfiConverterOptionTypeSyncCancelHandle.lower(cancel),uniffiCallStatus
-    )
-})
-}
-/**
- * Sync this device's folder with the folder on a plugged-in drive.
- */
-public func syncFolderWithDrive(root: String, stateDir: String, driveId: String, options: FolderOptions, listener: SyncProgressListener?, cancel: SyncCancelHandle?)throws  -> FolderSyncReport  {
-    return try  FfiConverterTypeFolderSyncReport_lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
-        uniffiCallStatus in
-    uniffi_sync_engine_fn_func_sync_folder_with_drive(
-        FfiConverterString.lower(root),
-        FfiConverterString.lower(stateDir),
-        FfiConverterString.lower(driveId),
         FfiConverterTypeFolderOptions_lower(options),
         FfiConverterOptionCallbackInterfaceSyncProgressListener.lower(listener),
         FfiConverterOptionTypeSyncCancelHandle.lower(cancel),uniffiCallStatus
@@ -5053,40 +5805,52 @@ private let initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
-    if (uniffi_sync_engine_checksum_func_add_sync_drive() != 11083) {
+    if (uniffi_sync_engine_checksum_func_accept_rule() != 49335) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_func_delete_old_copies() != 10043) {
+    if (uniffi_sync_engine_checksum_func_add_rule() != 49757) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_add_sync_drive() != 43927) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_answer_rule_change() != 32756) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_contact_device() != 46024) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_delete_old_copies() != 1557) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_delete_old_copy() != 52432) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_func_folder_overview() != 42041) {
+    if (uniffi_sync_engine_checksum_func_drive_location() != 43848) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_func_forget_device() != 45339) {
+    if (uniffi_sync_engine_checksum_func_edit_rule() != 841) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_forget_device() != 39519) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_is_device_on_usb() != 49424) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_func_is_device_reachable() != 7544) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_sync_engine_checksum_func_is_usb_connected() != 42782) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_func_limit_old_copies() != 33579) {
+    if (uniffi_sync_engine_checksum_func_limit_old_copies() != 44028) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_func_limit_would_free() != 50131) {
+    if (uniffi_sync_engine_checksum_func_limit_would_free() != 43038) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_func_note_auto_sync() != 62782) {
+    if (uniffi_sync_engine_checksum_func_note_auto_sync() != 48969) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_func_old_copies() != 40315) {
+    if (uniffi_sync_engine_checksum_func_old_copies() != 48424) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_pair_device() != 824) {
@@ -5098,13 +5862,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sync_engine_checksum_func_poll_usb_phone() != 26819) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_func_prepare_storage() != 55812) {
+    if (uniffi_sync_engine_checksum_func_prepare_storage() != 60136) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_recently_deleted() != 48769) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_func_remove_duplicate_files() != 10219) {
+    if (uniffi_sync_engine_checksum_func_remove_duplicate_files() != 15771) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_remove_rule() != 52329) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_replaced_files() != 3539) {
@@ -5116,22 +5883,28 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sync_engine_checksum_func_restore_version() != 19707) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_func_set_sync_mode() != 32840) {
+    if (uniffi_sync_engine_checksum_func_retired_folders() != 31937) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_rule_problem() != 57332) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_rules_on_drive() != 5738) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_rules_overview() != 22393) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_settle_versions() != 45336) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_func_start_device_server() != 41268) {
+    if (uniffi_sync_engine_checksum_func_start_device_server() != 47276) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_start_usb_link() != 20944) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_func_sync_folder_with_device() != 9507) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_sync_engine_checksum_func_sync_folder_with_drive() != 12477) {
+    if (uniffi_sync_engine_checksum_func_sync_rule() != 52778) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_generate_pairing_code() != 60752) {
@@ -5156,6 +5929,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_method_peerserverhandle_is_syncing() != 47227) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_method_peerserverhandle_news() != 38705) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_method_peerserverhandle_port() != 48888) {

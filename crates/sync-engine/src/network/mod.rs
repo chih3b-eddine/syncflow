@@ -24,8 +24,8 @@ use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::net::{IpAddr, TcpListener, TcpStream, ToSocketAddrs, UdpSocket};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -40,9 +40,9 @@ use crate::tls::{self, DeviceIdentity, ServerCheck, Stream};
 use crate::{folder, folder_net, pake, util};
 
 /// Wire protocol version.
-pub const PROTOCOL_VERSION: u32 = 1;
+pub const PROTOCOL_VERSION: u32 = 2;
 /// The oldest version this one still talks to.
-const MIN_PROTOCOL_VERSION: u32 = 1;
+const MIN_PROTOCOL_VERSION: u32 = 2;
 /// Default TCP port for peer sync.
 pub const DEFAULT_PEER_PORT: u16 = 49320;
 /// Default UDP port for discovery probes/announcements.

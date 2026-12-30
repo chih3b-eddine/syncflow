@@ -13,12 +13,12 @@ use crate::hash::hash_bytes;
 use crate::lease::{acquire_lease, DEFAULT_LEASE_TTL};
 use crate::local::LocalEndpoint;
 use crate::network::{PeerError, PeerResult};
-use crate::rules::RULES_FILE;
+use crate::rules::{self, RULES_FILE};
 use crate::transfer::preserve_file;
 use crate::util;
 
 /// The folder's name at the root of a drive; the apps choose the place on a device.
-const DATA_DIR: &str = ".syncflow";
+pub(crate) const DATA_DIR: &str = ".syncflow";
 /// In the state folder: where this device's data folder is.
 const SETTING_FILE: &str = "data-folder.json";
 /// What older versions kept inside a sync folder. The identity comes last, so that a move
@@ -38,16 +38,28 @@ struct Setting {
     path: PathBuf,
 }
 
+/// In the data of a sync folder: which folder it is.
+const ORIGIN_FILE: &str = "folder.json";
+/// Where macOS and Android mount external drives.
+pub(crate) const MOUNTS: [&str; 2] = ["/Volumes", "/storage"];
+
+/// What a version with one sync folder leaves behind.
+#[derive(Debug, Clone, Default, uniffi::Record)]
+pub struct OldSetup {
+    /// Where its records were, if elsewhere.
+    pub state_dir: Option<String>,
+    /// Its sync folder.
+    pub folder: String,
+    /// Whether it synced by itself, and whether it synced drives once a day.
+    pub automatic: bool,
+    pub automatic_drives: bool,
+}
+
 /// Keep this device's data in `data_dir` from now on, and bring over what older versions kept
-/// elsewhere: the whole state folder from `old_state_dir`, and `.syncflow` from the sync folder.
-pub fn prepare_storage(
-    root: &Path,
-    state_dir: &Path,
-    data_dir: &Path,
-    old_state_dir: Option<&Path>,
-) -> PeerResult<()> {
-    ensure_apart(root, data_dir)?;
-    if let Some(old) = old_state_dir {
+/// elsewhere: the whole state folder, and `.syncflow` from the sync folder. That folder becomes
+/// a rule with each device.
+pub fn prepare_storage(state_dir: &Path, data_dir: &Path, old: &OldSetup) -> PeerResult<()> {
+    if let Some(old) = old.state_dir.as_deref().map(Path::new) {
         if old.join(NODE_FILE).is_file() && !state_dir.exists() {
             if let Some(parent) = state_dir.parent() {
                 fs::create_dir_all(parent)?;
@@ -60,25 +72,103 @@ pub fn prepare_storage(
         path: data_dir.to_path_buf(),
     };
     util::write_json_atomic(&state_dir.join(SETTING_FILE), &setting)?;
-    if root.is_dir() {
-        LocalFolder::device(root, state_dir)?;
+    // Even if no device was paired, it may hold deleted files.
+    let folder = Path::new(&old.folder);
+    if folder.is_dir() {
+        LocalFolder::device(folder, state_dir)?;
     }
-    Ok(())
+    rules::adopt_old_folder(state_dir, &old.folder, old.automatic, old.automatic_drives)
+}
+
+fn data_setting(state_dir: &Path) -> PeerResult<Option<PathBuf>> {
+    let path = state_dir.join(SETTING_FILE);
+    if !path.is_file() {
+        return Ok(None);
+    }
+    let setting: Setting = serde_json::from_str(&fs::read_to_string(path)?)?;
+    Ok(Some(setting.path))
+}
+
+/// Refuse a folder that holds SyncFlow's own data, or is part of it.
+pub(crate) fn ensure_syncable(folder: &Path, state_dir: &Path) -> PeerResult<()> {
+    if let Some(volume) = volume_of(folder) {
+        ensure_apart(folder, &volume.join(DATA_DIR))?;
+    }
+    match data_setting(state_dir)? {
+        Some(data) => ensure_apart(folder, &data),
+        None => Ok(()),
+    }
+}
+
+/// The top of the drive holding `path`, and the rest of the path; all of it is the drive if it
+/// is mounted in no usual place.
+pub(crate) fn split_volume(path: &Path) -> (PathBuf, String) {
+    let Some(top) = volume_of(path) else {
+        return (path.to_path_buf(), String::new());
+    };
+    let rest = resolved(path);
+    let rest = rest.strip_prefix(&top).map(util::path_string);
+    (top, rest.unwrap_or_default())
+}
+
+#[derive(Serialize, Deserialize)]
+struct Origin {
+    path: String,
+}
+
+/// Note which folder `metadata` belongs to, for when no rule uses it any more.
+pub(crate) fn note_origin(root: &Path, metadata: &Path) {
+    if metadata.starts_with(root) {
+        return;
+    }
+    let origin = Origin {
+        path: util::path_string(root),
+    };
+    let file = metadata.join(ORIGIN_FILE);
+    if !file.is_file() {
+        let _ = util::write_json_atomic(&file, &origin);
+    }
+}
+
+/// The data kept for sync folders on this device, used or not: each with its folder.
+pub(crate) fn kept_data(state_dir: &Path) -> PeerResult<Vec<(String, PathBuf)>> {
+    let mut kept: Vec<(String, PathBuf)> = Vec::new();
+    for rule in rules::list_rules(state_dir)? {
+        if rule.folder.is_empty() {
+            continue;
+        }
+        let endpoint = LocalEndpoint::new(Path::new(&rule.folder));
+        let metadata = device_metadata(&endpoint, state_dir)?;
+        if metadata.is_dir() && !kept.iter().any(|(_, other)| *other == metadata) {
+            kept.push((util::path_string(&endpoint.root), metadata));
+        }
+    }
+    let folders = data_setting(state_dir)?.map(|data| data.join("folders"));
+    let folders = folders.and_then(|folders| fs::read_dir(folders).ok());
+    for child in folders.into_iter().flatten().flatten() {
+        let metadata = child.path();
+        if kept.iter().any(|(_, other)| *other == metadata) {
+            continue;
+        }
+        let origin = fs::read_to_string(metadata.join(ORIGIN_FILE)).unwrap_or_default();
+        if let Ok(origin) = serde_json::from_str::<Origin>(&origin) {
+            kept.push((origin.path, metadata));
+        }
+    }
+    Ok(kept)
 }
 
 /// Where the data of this device's sync folder is kept.
 pub(crate) fn device_metadata(folder: &LocalEndpoint, state_dir: &Path) -> PeerResult<PathBuf> {
-    let setting = state_dir.join(SETTING_FILE);
-    if !setting.is_file() {
+    let Some(data) = data_setting(state_dir)? else {
         return Ok(folder.metadata_root());
-    }
-    let setting: Setting = serde_json::from_str(&fs::read_to_string(setting)?)?;
+    };
     // On another disk, moving a file to the trash would mean copying it.
     if volume_of(&folder.root).is_some() {
         return drive_metadata(folder);
     }
-    ensure_apart(&folder.root, &setting.path)?;
-    Ok(folder_data(&setting.path, &folder.root))
+    ensure_apart(&folder.root, &data)?;
+    Ok(folder_data(&data, &folder.root))
 }
 
 /// Where the data of a sync folder on a drive is kept: on that drive.
@@ -167,7 +257,7 @@ fn folder_data(data: &Path, root: &Path) -> PathBuf {
 /// The top of the external drive holding `path`, as macOS and Android mount them.
 fn volume_of(path: &Path) -> Option<PathBuf> {
     let path = resolved(path);
-    ["/Volumes", "/storage"].iter().find_map(|mounts| {
+    MOUNTS.iter().find_map(|mounts| {
         let name = path.strip_prefix(mounts).ok()?.components().next()?;
         let internal = ["emulated", "self"]
             .iter()
@@ -193,7 +283,7 @@ fn ensure_apart(root: &Path, data: &Path) -> PeerResult<()> {
 }
 
 /// Without symlinks, also when the last part does not exist yet.
-fn resolved(path: &Path) -> PathBuf {
+pub(crate) fn resolved(path: &Path) -> PathBuf {
     if let Ok(path) = fs::canonicalize(path) {
         return path;
     }

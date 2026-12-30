@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::folder::{validate_node_id, LinkStatus};
 use crate::model::Manifest;
 use crate::network::PeerResult;
+use crate::retention::stamp_epoch;
 use crate::util;
 
 const AUTO_FILE: &str = "auto-sync.json";
@@ -17,8 +18,10 @@ const AUTO_FILE: &str = "auto-sync.json";
 const RETRY_AFTER: u64 = 5 * 60;
 /// When a sync finished but some files could not be copied.
 const REPEAT_AFTER: u64 = 60 * 60;
+/// How often a plugged-in drive is synced.
+const DAY: u64 = 24 * 60 * 60;
 
-/// The last automatic sync with one device.
+/// The last automatic sync of one rule.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Attempt {
     change_id: String,
@@ -58,9 +61,24 @@ pub(crate) fn change_id(status: &LinkStatus, current: &Manifest) -> String {
     hasher.finalize().to_hex().to_string()
 }
 
-/// Whether it is time to sync by itself. The first sync is always the user's.
+/// Whether an automatic rule with a drive should run: once a day.
+pub(crate) fn is_drive_due(state_dir: &Path, rule: &str, status: &LinkStatus) -> bool {
+    let day_ago = util::epoch_now_secs() - DAY as f64;
+    let is_recent =
+        stamp_epoch(&status.synced_at.replace(['-', ':'], "")).is_some_and(|at| at > day_ago);
+    if is_recent {
+        return false;
+    }
+    let attempts = read(state_dir);
+    attempts.get(rule).is_none_or(|last| {
+        let elapsed = now().checked_sub(last.at).unwrap_or(u64::MAX);
+        elapsed >= if last.finished { DAY } else { RETRY_AFTER }
+    })
+}
+
+/// Whether an automatic rule with a device should run.
 pub(crate) fn is_due(state_dir: &Path, id: &str, change_id: &str, status: &LinkStatus) -> bool {
-    if status.synced_at.is_empty() || change_id.is_empty() {
+    if change_id.is_empty() {
         return false;
     }
     let attempts = read(state_dir);

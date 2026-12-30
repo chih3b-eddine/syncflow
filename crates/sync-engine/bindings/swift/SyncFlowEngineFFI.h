@@ -309,6 +309,11 @@ void uniffi_sync_engine_fn_free_peerserverhandle(uint64_t handle, RustCallStatus
 int8_t uniffi_sync_engine_fn_method_peerserverhandle_is_syncing(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_PEERSERVERHANDLE_NEWS
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_PEERSERVERHANDLE_NEWS
+uint64_t uniffi_sync_engine_fn_method_peerserverhandle_news(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_PEERSERVERHANDLE_PORT
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_PEERSERVERHANDLE_PORT
 uint16_t uniffi_sync_engine_fn_method_peerserverhandle_port(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -385,14 +390,34 @@ int8_t uniffi_sync_engine_fn_method_filelist_uniffi_trait_eq_ne(uint64_t ptr, ui
 void uniffi_sync_engine_fn_init_callback_vtable_syncprogresslistener(const UniffiVTableCallbackInterfaceSyncProgressListener* _Nonnull vtable
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_ACCEPT_RULE
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_ACCEPT_RULE
+void uniffi_sync_engine_fn_func_accept_rule(RustBuffer state_dir, RustBuffer id, RustBuffer folder, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_ADD_RULE
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_ADD_RULE
+RustBuffer uniffi_sync_engine_fn_func_add_rule(RustBuffer state_dir, RustBuffer choices, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_ADD_SYNC_DRIVE
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_ADD_SYNC_DRIVE
 RustBuffer uniffi_sync_engine_fn_func_add_sync_drive(RustBuffer state_dir, RustBuffer name, RustBuffer path, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_ANSWER_RULE_CHANGE
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_ANSWER_RULE_CHANGE
+void uniffi_sync_engine_fn_func_answer_rule_change(RustBuffer state_dir, RustBuffer id, int8_t accept, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_CONTACT_DEVICE
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_CONTACT_DEVICE
+int8_t uniffi_sync_engine_fn_func_contact_device(RustBuffer state_dir, RustBuffer device_id, RustBuffer connection, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_DELETE_OLD_COPIES
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_DELETE_OLD_COPIES
-uint64_t uniffi_sync_engine_fn_func_delete_old_copies(RustBuffer root, RustBuffer state_dir, int8_t deleted, int8_t replaced, RustCallStatus *_Nonnull out_status
+uint64_t uniffi_sync_engine_fn_func_delete_old_copies(RustBuffer state_dir, int8_t deleted, int8_t replaced, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_DELETE_OLD_COPY
@@ -400,9 +425,14 @@ uint64_t uniffi_sync_engine_fn_func_delete_old_copies(RustBuffer root, RustBuffe
 void uniffi_sync_engine_fn_func_delete_old_copy(RustBuffer root, RustBuffer state_dir, RustBuffer id, int8_t replaced, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_FOLDER_OVERVIEW
-#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_FOLDER_OVERVIEW
-RustBuffer uniffi_sync_engine_fn_func_folder_overview(RustBuffer root, RustBuffer state_dir, RustBuffer ignored, RustCallStatus *_Nonnull out_status
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_DRIVE_LOCATION
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_DRIVE_LOCATION
+RustBuffer uniffi_sync_engine_fn_func_drive_location(RustBuffer state_dir, RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_EDIT_RULE
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_EDIT_RULE
+void uniffi_sync_engine_fn_func_edit_rule(RustBuffer state_dir, RustBuffer id, RustBuffer choices, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_FORGET_DEVICE
@@ -415,11 +445,6 @@ void uniffi_sync_engine_fn_func_forget_device(RustBuffer state_dir, RustBuffer i
 int8_t uniffi_sync_engine_fn_func_is_device_on_usb(RustBuffer device_id, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_IS_DEVICE_REACHABLE
-#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_IS_DEVICE_REACHABLE
-int8_t uniffi_sync_engine_fn_func_is_device_reachable(RustBuffer state_dir, RustBuffer device_id, RustBuffer connection, RustCallStatus *_Nonnull out_status
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_IS_USB_CONNECTED
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_IS_USB_CONNECTED
 int8_t uniffi_sync_engine_fn_func_is_usb_connected(RustCallStatus *_Nonnull out_status
@@ -428,22 +453,22 @@ int8_t uniffi_sync_engine_fn_func_is_usb_connected(RustCallStatus *_Nonnull out_
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_LIMIT_OLD_COPIES
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_LIMIT_OLD_COPIES
-void uniffi_sync_engine_fn_func_limit_old_copies(RustBuffer root, RustBuffer state_dir, RustBuffer limit, RustCallStatus *_Nonnull out_status
+void uniffi_sync_engine_fn_func_limit_old_copies(RustBuffer state_dir, RustBuffer limit, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_LIMIT_WOULD_FREE
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_LIMIT_WOULD_FREE
-uint64_t uniffi_sync_engine_fn_func_limit_would_free(RustBuffer root, RustBuffer state_dir, RustBuffer limit, RustCallStatus *_Nonnull out_status
+uint64_t uniffi_sync_engine_fn_func_limit_would_free(RustBuffer state_dir, RustBuffer limit, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_NOTE_AUTO_SYNC
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_NOTE_AUTO_SYNC
-void uniffi_sync_engine_fn_func_note_auto_sync(RustBuffer state_dir, RustBuffer device_id, RustBuffer change_id, int8_t finished, RustCallStatus *_Nonnull out_status
+void uniffi_sync_engine_fn_func_note_auto_sync(RustBuffer state_dir, RustBuffer rule_id, RustBuffer change_id, int8_t finished, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_OLD_COPIES
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_OLD_COPIES
-RustBuffer uniffi_sync_engine_fn_func_old_copies(RustBuffer root, RustBuffer state_dir, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_sync_engine_fn_func_old_copies(RustBuffer state_dir, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_PAIR_DEVICE
@@ -463,7 +488,7 @@ RustBuffer uniffi_sync_engine_fn_func_poll_usb_phone(uint16_t server_port, RustC
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_PREPARE_STORAGE
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_PREPARE_STORAGE
-void uniffi_sync_engine_fn_func_prepare_storage(RustBuffer root, RustBuffer state_dir, RustBuffer data_dir, RustBuffer old_state_dir, RustCallStatus *_Nonnull out_status
+void uniffi_sync_engine_fn_func_prepare_storage(RustBuffer state_dir, RustBuffer data_dir, RustBuffer old, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_RECENTLY_DELETED
@@ -474,6 +499,11 @@ RustBuffer uniffi_sync_engine_fn_func_recently_deleted(RustBuffer root, RustBuff
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_REMOVE_DUPLICATE_FILES
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_REMOVE_DUPLICATE_FILES
 uint64_t uniffi_sync_engine_fn_func_remove_duplicate_files(RustBuffer root, RustBuffer state_dir, RustBuffer paths, RustBuffer also_on, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_REMOVE_RULE
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_REMOVE_RULE
+void uniffi_sync_engine_fn_func_remove_rule(RustBuffer state_dir, RustBuffer id, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_REPLACED_FILES
@@ -491,9 +521,24 @@ RustBuffer uniffi_sync_engine_fn_func_restore_deleted(RustBuffer root, RustBuffe
 RustBuffer uniffi_sync_engine_fn_func_restore_version(RustBuffer root, RustBuffer state_dir, RustBuffer id, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_SET_SYNC_MODE
-#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_SET_SYNC_MODE
-void uniffi_sync_engine_fn_func_set_sync_mode(RustBuffer state_dir, RustBuffer device_id, RustBuffer mode, RustBuffer source, RustCallStatus *_Nonnull out_status
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_RETIRED_FOLDERS
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_RETIRED_FOLDERS
+RustBuffer uniffi_sync_engine_fn_func_retired_folders(RustBuffer state_dir, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_RULE_PROBLEM
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_RULE_PROBLEM
+RustBuffer uniffi_sync_engine_fn_func_rule_problem(RustBuffer state_dir, RustBuffer id, RustBuffer choices, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_RULES_ON_DRIVE
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_RULES_ON_DRIVE
+RustBuffer uniffi_sync_engine_fn_func_rules_on_drive(RustBuffer state_dir, RustBuffer id, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_RULES_OVERVIEW
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_RULES_OVERVIEW
+RustBuffer uniffi_sync_engine_fn_func_rules_overview(RustBuffer state_dir, RustBuffer ignored, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_SETTLE_VERSIONS
@@ -503,7 +548,7 @@ RustBuffer uniffi_sync_engine_fn_func_settle_versions(RustBuffer root, RustBuffe
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_START_DEVICE_SERVER
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_START_DEVICE_SERVER
-uint64_t uniffi_sync_engine_fn_func_start_device_server(RustBuffer root, RustBuffer state_dir, uint16_t port, RustBuffer name, RustBuffer pairing_code, RustCallStatus *_Nonnull out_status
+uint64_t uniffi_sync_engine_fn_func_start_device_server(RustBuffer state_dir, uint16_t port, RustBuffer name, RustBuffer pairing_code, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_START_USB_LINK
@@ -511,14 +556,9 @@ uint64_t uniffi_sync_engine_fn_func_start_device_server(RustBuffer root, RustBuf
 uint64_t uniffi_sync_engine_fn_func_start_usb_link(int32_t fd, uint16_t server_port, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_SYNC_FOLDER_WITH_DEVICE
-#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_SYNC_FOLDER_WITH_DEVICE
-RustBuffer uniffi_sync_engine_fn_func_sync_folder_with_device(RustBuffer root, RustBuffer state_dir, RustBuffer device_id, RustBuffer connection, RustBuffer options, RustBuffer listener, RustBuffer cancel, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_SYNC_FOLDER_WITH_DRIVE
-#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_SYNC_FOLDER_WITH_DRIVE
-RustBuffer uniffi_sync_engine_fn_func_sync_folder_with_drive(RustBuffer root, RustBuffer state_dir, RustBuffer drive_id, RustBuffer options, RustBuffer listener, RustBuffer cancel, RustCallStatus *_Nonnull out_status
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_SYNC_RULE
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_SYNC_RULE
+RustBuffer uniffi_sync_engine_fn_func_sync_rule(RustBuffer state_dir, RustBuffer rule_id, RustBuffer connection, RustBuffer options, RustBuffer listener, RustBuffer cancel, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_GENERATE_PAIRING_CODE
@@ -802,9 +842,33 @@ void ffi_sync_engine_rust_future_free_void(uint64_t handle
 void ffi_sync_engine_rust_future_complete_void(uint64_t handle, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_ACCEPT_RULE
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_ACCEPT_RULE
+uint16_t uniffi_sync_engine_checksum_func_accept_rule(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_ADD_RULE
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_ADD_RULE
+uint16_t uniffi_sync_engine_checksum_func_add_rule(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_ADD_SYNC_DRIVE
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_ADD_SYNC_DRIVE
 uint16_t uniffi_sync_engine_checksum_func_add_sync_drive(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_ANSWER_RULE_CHANGE
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_ANSWER_RULE_CHANGE
+uint16_t uniffi_sync_engine_checksum_func_answer_rule_change(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_CONTACT_DEVICE
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_CONTACT_DEVICE
+uint16_t uniffi_sync_engine_checksum_func_contact_device(void
     
 );
 #endif
@@ -820,9 +884,15 @@ uint16_t uniffi_sync_engine_checksum_func_delete_old_copy(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_FOLDER_OVERVIEW
-#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_FOLDER_OVERVIEW
-uint16_t uniffi_sync_engine_checksum_func_folder_overview(void
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_DRIVE_LOCATION
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_DRIVE_LOCATION
+uint16_t uniffi_sync_engine_checksum_func_drive_location(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_EDIT_RULE
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_EDIT_RULE
+uint16_t uniffi_sync_engine_checksum_func_edit_rule(void
     
 );
 #endif
@@ -835,12 +905,6 @@ uint16_t uniffi_sync_engine_checksum_func_forget_device(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_IS_DEVICE_ON_USB
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_IS_DEVICE_ON_USB
 uint16_t uniffi_sync_engine_checksum_func_is_device_on_usb(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_IS_DEVICE_REACHABLE
-#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_IS_DEVICE_REACHABLE
-uint16_t uniffi_sync_engine_checksum_func_is_device_reachable(void
     
 );
 #endif
@@ -910,6 +974,12 @@ uint16_t uniffi_sync_engine_checksum_func_remove_duplicate_files(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_REMOVE_RULE
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_REMOVE_RULE
+uint16_t uniffi_sync_engine_checksum_func_remove_rule(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_REPLACED_FILES
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_REPLACED_FILES
 uint16_t uniffi_sync_engine_checksum_func_replaced_files(void
@@ -928,9 +998,27 @@ uint16_t uniffi_sync_engine_checksum_func_restore_version(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_SET_SYNC_MODE
-#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_SET_SYNC_MODE
-uint16_t uniffi_sync_engine_checksum_func_set_sync_mode(void
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_RETIRED_FOLDERS
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_RETIRED_FOLDERS
+uint16_t uniffi_sync_engine_checksum_func_retired_folders(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_RULE_PROBLEM
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_RULE_PROBLEM
+uint16_t uniffi_sync_engine_checksum_func_rule_problem(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_RULES_ON_DRIVE
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_RULES_ON_DRIVE
+uint16_t uniffi_sync_engine_checksum_func_rules_on_drive(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_RULES_OVERVIEW
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_RULES_OVERVIEW
+uint16_t uniffi_sync_engine_checksum_func_rules_overview(void
     
 );
 #endif
@@ -952,15 +1040,9 @@ uint16_t uniffi_sync_engine_checksum_func_start_usb_link(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_SYNC_FOLDER_WITH_DEVICE
-#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_SYNC_FOLDER_WITH_DEVICE
-uint16_t uniffi_sync_engine_checksum_func_sync_folder_with_device(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_SYNC_FOLDER_WITH_DRIVE
-#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_SYNC_FOLDER_WITH_DRIVE
-uint16_t uniffi_sync_engine_checksum_func_sync_folder_with_drive(void
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_SYNC_RULE
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_SYNC_RULE
+uint16_t uniffi_sync_engine_checksum_func_sync_rule(void
     
 );
 #endif
@@ -1009,6 +1091,12 @@ uint16_t uniffi_sync_engine_checksum_method_discoveryresponderhandle_stop(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_PEERSERVERHANDLE_IS_SYNCING
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_PEERSERVERHANDLE_IS_SYNCING
 uint16_t uniffi_sync_engine_checksum_method_peerserverhandle_is_syncing(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_PEERSERVERHANDLE_NEWS
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_PEERSERVERHANDLE_NEWS
+uint16_t uniffi_sync_engine_checksum_method_peerserverhandle_news(void
     
 );
 #endif

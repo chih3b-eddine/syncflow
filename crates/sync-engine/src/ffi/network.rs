@@ -60,6 +60,15 @@ impl PeerServerHandle {
             .is_some_and(|server| server.is_syncing())
     }
 
+    /// Grows whenever another device paired, changed the rules or finished a sync.
+    pub fn news(&self) -> u64 {
+        self.inner
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .as_ref()
+            .map_or(0, |server| server.news())
+    }
+
     /// Offer or withdraw pairing with a short code shown out of band.
     pub fn set_pairing_code(&self, pairing_code: Option<String>) {
         if let Some(server) = self

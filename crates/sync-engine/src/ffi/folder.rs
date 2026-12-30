@@ -1,4 +1,4 @@
-//! Syncing the folder, and everything the apps show about it.
+//! Sync rules, syncing, and everything the apps show about them.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -7,14 +7,14 @@ use std::sync::Arc;
 use super::{
     PeerConnectionConfig, PeerServerHandle, PeerSyncError, SyncCancelHandle, SyncProgressListener,
 };
-use crate::folder::{
-    self, Decision, Folder, FolderSyncOptions, FolderSyncReport, LocalFolder, Side,
-};
-use crate::folder_net::{self, Identity, RemoteFolder};
-use crate::home::{self, Drive, KeepVersion, OldCopies, Overview, TrashedFile};
+use crate::drives::{self, DriveRule};
+use crate::folder::{Decision, FolderSyncOptions, FolderSyncReport};
+use crate::folder_net::{self, Identity};
+use crate::home::{self, KeepVersion, OldCopies, Overview, RetiredFolder, TrashedFile};
 use crate::listing::ignored_patterns;
 use crate::network::{PeerError, PeerServer, PeerServerConfig};
-use crate::rules::{self, SyncMode};
+use crate::place::OldSetup;
+use crate::rules::{self, RuleChoices};
 use crate::tls::{device_identity, ServerCheck};
 use crate::usb;
 
@@ -42,14 +42,13 @@ pub fn pairing_fingerprint(state_dir: String) -> FolderResult<String> {
 /// Answer paired devices, encrypted with this device's own certificate.
 #[uniffi::export]
 pub fn start_device_server(
-    root: String,
     state_dir: String,
     port: u16,
     name: String,
     pairing_code: Option<String>,
 ) -> FolderResult<Arc<PeerServerHandle>> {
     let identity = device_identity(Path::new(&state_dir))?;
-    let mut config = PeerServerConfig::new(root, state_dir);
+    let mut config = PeerServerConfig::new(state_dir);
     config.port = port;
     config.name = name;
     config.pairing_code = pairing_code;
@@ -93,50 +92,88 @@ pub fn pair_device(
     Ok(partner.id)
 }
 
-/// Unpair a device or forget a drive. No files are deleted.
+/// Unpair a device or forget a drive, with its rules. No files are deleted.
 #[uniffi::export]
 pub fn forget_device(state_dir: String, id: String) -> FolderResult<()> {
     let state_dir = Path::new(&state_dir);
-    home::remove_drive(state_dir, &id)?;
+    drives::remove_drive(state_dir, &id)?;
     Ok(folder_net::unpair(state_dir, &id)?)
 }
 
-/// Choose how a device or drive is synced, and which side is the `source` if one way.
-/// It takes effect at the next sync, on both sides.
+/// Remember an SSD or USB drive mounted at `path`, and return its id.
 #[uniffi::export]
-pub fn set_sync_mode(
+pub fn add_sync_drive(state_dir: String, name: String, path: String) -> FolderResult<String> {
+    Ok(drives::add_drive(Path::new(&state_dir), &name, Path::new(&path))?.id)
+}
+
+/// Where a drive is mounted now; none if it is not plugged in.
+#[uniffi::export]
+pub fn drive_location(state_dir: String, id: String) -> Option<String> {
+    let drive = drives::find_drive(Path::new(&state_dir), &id).ok()??;
+    let top = drives::find_mounted(&drive)?;
+    Some(top.to_string_lossy().into_owned())
+}
+
+/// Folders on a plugged-in drive that other devices sync with it.
+#[uniffi::export]
+pub fn rules_on_drive(state_dir: String, id: String) -> FolderResult<Vec<DriveRule>> {
+    Ok(drives::drive_rules(Path::new(&state_dir), &id)?)
+}
+
+/// Add a rule and return its id. A paired device must accept it before anything is copied.
+#[uniffi::export]
+pub fn add_rule(state_dir: String, choices: RuleChoices) -> FolderResult<String> {
+    Ok(rules::add_rule(Path::new(&state_dir), &choices)?)
+}
+
+/// Change a rule. A new mirror, or one in the other direction, waits until the other device
+/// accepts it.
+#[uniffi::export]
+pub fn edit_rule(state_dir: String, id: String, choices: RuleChoices) -> FolderResult<()> {
+    Ok(rules::edit_rule(Path::new(&state_dir), &id, &choices)?)
+}
+
+/// Why a rule cannot be added, changed or accepted like this; empty if it can.
+#[uniffi::export]
+pub fn rule_problem(
     state_dir: String,
-    device_id: String,
-    mode: SyncMode,
-    source: Side,
-) -> FolderResult<()> {
-    Ok(rules::set_sync_mode(
+    id: Option<String>,
+    choices: RuleChoices,
+) -> FolderResult<String> {
+    Ok(rules::rule_problem(
         Path::new(&state_dir),
-        &device_id,
-        mode,
-        source,
+        id.as_deref(),
+        &choices,
     )?)
 }
 
-/// Add the sync folder chosen on an SSD or USB drive.
+/// Accept a rule the other device added, with `folder` here.
 #[uniffi::export]
-pub fn add_sync_drive(state_dir: String, name: String, path: String) -> FolderResult<Drive> {
-    Ok(home::add_drive(
-        Path::new(&state_dir),
-        &name,
-        Path::new(&path),
-    )?)
+pub fn accept_rule(state_dir: String, id: String, folder: String) -> FolderResult<()> {
+    Ok(rules::accept_rule(Path::new(&state_dir), &id, &folder)?)
 }
 
-/// Whether a paired device answers right now. Blocks for a few seconds
-/// when it does not.
+/// Say yes or no to a new mirror, or to one in the other direction.
 #[uniffi::export]
-pub fn is_device_reachable(
+pub fn answer_rule_change(state_dir: String, id: String, accept: bool) -> FolderResult<()> {
+    Ok(rules::answer_change(Path::new(&state_dir), &id, accept)?)
+}
+
+/// Remove or decline a rule, on both devices. No files are touched.
+#[uniffi::export]
+pub fn remove_rule(state_dir: String, id: String) -> FolderResult<()> {
+    Ok(rules::remove_rule(Path::new(&state_dir), &id)?)
+}
+
+/// Whether a paired device answers right now. If so, both learn what changed in their rules.
+/// Blocks for a few seconds when it does not.
+#[uniffi::export]
+pub fn contact_device(
     state_dir: String,
     device_id: String,
     connection: PeerConnectionConfig,
 ) -> bool {
-    RemoteFolder::connect(
+    crate::sync::contact(
         Path::new(&state_dir),
         &device_id,
         &connection.client_config(),
@@ -144,9 +181,12 @@ pub fn is_device_reachable(
     .is_ok()
 }
 
-fn run(
-    mut mine: LocalFolder,
-    other: &mut dyn Folder,
+/// Sync the two folders of a rule.
+#[uniffi::export]
+pub fn sync_rule(
+    state_dir: String,
+    rule_id: String,
+    connection: PeerConnectionConfig,
     options: FolderOptions,
     listener: Option<Box<dyn SyncProgressListener>>,
     cancel: Option<Arc<SyncCancelHandle>>,
@@ -164,103 +204,59 @@ fn run(
         cancel: cancel.map(|c| c.token.clone()).unwrap_or_default(),
         progress: Some(&progress),
     };
-    Ok(folder::sync_folders(&mut mine, other, &options)?)
-}
-
-/// Sync this device's folder with a paired device's.
-#[uniffi::export]
-pub fn sync_folder_with_device(
-    root: String,
-    state_dir: String,
-    device_id: String,
-    connection: PeerConnectionConfig,
-    options: FolderOptions,
-    listener: Option<Box<dyn SyncProgressListener>>,
-    cancel: Option<Arc<SyncCancelHandle>>,
-) -> FolderResult<FolderSyncReport> {
-    let mine = LocalFolder::device(Path::new(&root), Path::new(&state_dir))?;
-    // Hash new files before connecting: the other device does not wait long.
-    mine.scan()?;
-    let mut remote = RemoteFolder::connect(
+    Ok(crate::sync::sync_rule(
         Path::new(&state_dir),
-        &device_id,
+        &rule_id,
         &connection.client_config(),
-    )?;
-    run(mine, &mut remote, options, listener, cancel)
-}
-
-/// Sync this device's folder with the folder on a plugged-in drive.
-#[uniffi::export]
-pub fn sync_folder_with_drive(
-    root: String,
-    state_dir: String,
-    drive_id: String,
-    options: FolderOptions,
-    listener: Option<Box<dyn SyncProgressListener>>,
-    cancel: Option<Arc<SyncCancelHandle>>,
-) -> FolderResult<FolderSyncReport> {
-    let drive = home::list_drives(Path::new(&state_dir))?
-        .into_iter()
-        .find(|drive| drive.id == drive_id)
-        .ok_or_else(|| PeerError::InvalidInput("that drive was removed".to_string()))?;
-    let mut other =
-        LocalFolder::drive(Path::new(&drive.path))?.limit_copies_as(Path::new(&state_dir));
-    if other.id() != drive.id {
-        return Err(PeerError::InvalidInput(format!(
-            "a different drive is mounted at {}",
-            drive.path
-        ))
-        .into());
-    }
-    let mine = LocalFolder::device(Path::new(&root), Path::new(&state_dir))?;
-    run(mine, &mut other, options, listener, cancel)
-}
-
-/// Keep SyncFlow's own files in `data_dir`, not in the sync folder. Call it before anything else,
-/// and again when the sync folder changes. Brings over what older versions kept elsewhere.
-#[uniffi::export]
-pub fn prepare_storage(
-    root: String,
-    state_dir: String,
-    data_dir: String,
-    old_state_dir: Option<String>,
-) -> FolderResult<()> {
-    Ok(crate::place::prepare_storage(
-        Path::new(&root),
-        Path::new(&state_dir),
-        Path::new(&data_dir),
-        old_state_dir.as_deref().map(Path::new),
+        &options,
     )?)
 }
 
-/// Files, their sync state and every device. Works offline.
+/// Keep SyncFlow's own files in `data_dir`, not in the sync folders. Call it before anything
+/// else. Brings over what a version with one sync folder left.
+#[uniffi::export]
+pub fn prepare_storage(state_dir: String, data_dir: String, old: OldSetup) -> FolderResult<()> {
+    Ok(crate::place::prepare_storage(
+        Path::new(&state_dir),
+        Path::new(&data_dir),
+        &old,
+    )?)
+}
+
+/// Every rule with its files, and every device. Works offline.
 /// `ignored` is the setting, see [`FolderOptions`].
 #[uniffi::export]
-pub fn folder_overview(root: String, state_dir: String, ignored: String) -> FolderResult<Overview> {
+pub fn rules_overview(state_dir: String, ignored: String) -> FolderResult<Overview> {
     Ok(home::overview(
-        Path::new(&root),
         Path::new(&state_dir),
         &ignored_patterns(&ignored),
     )?)
 }
 
-/// Remember an automatic sync; see `DeviceSummary.sync_due`.
+/// Remember an automatic sync; see `RuleSummary.sync_due`.
 #[uniffi::export]
 pub fn note_auto_sync(
     state_dir: String,
-    device_id: String,
+    rule_id: String,
     change_id: String,
     finished: bool,
 ) -> FolderResult<()> {
     Ok(crate::auto::note_auto_sync(
         Path::new(&state_dir),
-        &device_id,
+        &rule_id,
         &change_id,
         finished,
     )?)
 }
 
-/// Trash duplicate copies here, and approve deleting them on `also_on`.
+/// Folders no rule uses any more, with old copies that can still be restored.
+#[uniffi::export]
+pub fn retired_folders(state_dir: String) -> FolderResult<Vec<RetiredFolder>> {
+    Ok(home::retired_folders(Path::new(&state_dir))?)
+}
+
+/// Trash duplicate copies here, and approve deleting them on the other side of the rules
+/// `also_on`.
 #[uniffi::export]
 pub fn remove_duplicate_files(
     root: String,
@@ -326,44 +322,30 @@ pub fn restore_deleted(root: String, state_dir: String, id: String) -> FolderRes
     )?)
 }
 
-/// Space taken by deleted and replaced files, and its limit.
+/// Space taken by deleted and replaced files of all folders, and its limit for each.
 #[uniffi::export]
-pub fn old_copies(root: String, state_dir: String) -> FolderResult<OldCopies> {
-    Ok(home::old_copies(Path::new(&root), Path::new(&state_dir))?)
+pub fn old_copies(state_dir: String) -> FolderResult<OldCopies> {
+    Ok(home::old_copies(Path::new(&state_dir))?)
 }
 
 /// Bytes of old copies that a limit would delete, on plugged-in drives too.
 #[uniffi::export]
-pub fn limit_would_free(root: String, state_dir: String, limit: Option<u64>) -> FolderResult<u64> {
-    Ok(home::limit_would_free(
-        Path::new(&root),
-        Path::new(&state_dir),
-        limit,
-    )?)
+pub fn limit_would_free(state_dir: String, limit: Option<u64>) -> FolderResult<u64> {
+    Ok(home::limit_would_free(Path::new(&state_dir), limit)?)
 }
 
-/// Limit the space of old copies, in bytes. If they take more, the oldest are deleted
-/// now, and on a drive at its next sync.
+/// Limit the space of old copies of each folder, in bytes. If they take more, the oldest are
+/// deleted now, and on a drive at its next sync.
 #[uniffi::export]
-pub fn limit_old_copies(root: String, state_dir: String, limit: Option<u64>) -> FolderResult<()> {
-    Ok(home::limit_old_copies(
-        Path::new(&root),
-        Path::new(&state_dir),
-        limit,
-    )?)
+pub fn limit_old_copies(state_dir: String, limit: Option<u64>) -> FolderResult<()> {
+    Ok(home::limit_old_copies(Path::new(&state_dir), limit)?)
 }
 
 /// Delete deleted files, replaced ones, or both, for good, on this device only.
 /// Returns the bytes freed.
 #[uniffi::export]
-pub fn delete_old_copies(
-    root: String,
-    state_dir: String,
-    deleted: bool,
-    replaced: bool,
-) -> FolderResult<u64> {
+pub fn delete_old_copies(state_dir: String, deleted: bool, replaced: bool) -> FolderResult<u64> {
     Ok(home::delete_old_copies(
-        Path::new(&root),
         Path::new(&state_dir),
         deleted,
         replaced,

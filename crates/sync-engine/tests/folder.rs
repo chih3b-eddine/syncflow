@@ -1,62 +1,27 @@
-//! One-folder sync between a device, a drive and a networked peer.
+//! One folder kept the same as another: between devices, a drive and a networked peer.
+
+mod common;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
+use common::{client, link, Device, Paired, Ssd};
 use sync_engine::{
-    add_drive, delete_old_copies, delete_old_copy, device_identity, limit_old_copies,
-    limit_would_free, link_status, list_partners, list_replaced, list_trash, load_base,
-    note_auto_sync, old_copies, overview, pair_partner, remove_drive, remove_duplicates,
-    resolve_two_versions, restore_replaced, restore_trashed, sync_folders, unpair,
+    accept_rule, add_rule, contact, delete_old_copies, delete_old_copy, device_identity,
+    limit_old_copies, limit_would_free, link_status, list_partners, list_replaced, list_trash,
+    load_base, old_copies, overview, pair_partner, remove_drive, remove_duplicates,
+    resolve_two_versions, restore_replaced, restore_trashed, sync_folders, sync_rule, unpair,
     CancellationToken, Decision, Folder, FolderSyncOptions, FolderSyncReport, Identity,
-    KeepVersion, LocalFolder, PeerClientConfig, PeerServer, PeerServerConfig, RemoteFolder, Rule,
-    ServerCheck, Side, Transfer,
+    KeepVersion, Link, LocalFolder, PeerServer, PeerServerConfig, RemoteFolder, ServerCheck, Side,
+    Transfer,
 };
-
-struct Device {
-    _temp: tempfile::TempDir,
-    root: PathBuf,
-    state: PathBuf,
-}
-
-impl Device {
-    fn new() -> Self {
-        let temp = tempfile::tempdir().unwrap();
-        let root = temp.path().join("folder");
-        let state = temp.path().join("state");
-        fs::create_dir_all(&root).unwrap();
-        Device {
-            _temp: temp,
-            root,
-            state,
-        }
-    }
-
-    fn folder(&self) -> LocalFolder {
-        LocalFolder::device(&self.root, &self.state).unwrap()
-    }
-
-    fn write(&self, path: &str, text: &str) {
-        let target = self.root.join(path);
-        fs::create_dir_all(target.parent().unwrap()).unwrap();
-        fs::write(target, text).unwrap();
-    }
-
-    fn read(&self, path: &str) -> String {
-        fs::read_to_string(self.root.join(path)).unwrap()
-    }
-
-    fn exists(&self, path: &str) -> bool {
-        self.root.join(path).exists()
-    }
-}
 
 fn sync(a: &Device, b: &Device) -> FolderSyncReport {
     sync_with(a, b, &FolderSyncOptions::default())
 }
 
 fn sync_with(a: &Device, b: &Device, options: &FolderSyncOptions<'_>) -> FolderSyncReport {
-    sync_folders(&mut a.folder(), &mut b.folder(), options).unwrap()
+    sync_folders(&mut a.folder(), &mut b.folder(), &link(), options).unwrap()
 }
 
 fn decide(path: &str, decision: Decision) -> FolderSyncOptions<'static> {
@@ -229,8 +194,7 @@ fn a_dry_run_changes_nothing_and_status_tracks_the_last_sync() {
 
     sync(&a, &b);
     a.write("two.txt", "2");
-    let other = b.folder().id().to_string();
-    let base = load_base(&a.state, &other, a.folder().root()).unwrap();
+    let base = load_base(&a.state, &link().id, a.folder().root()).unwrap();
     let status = link_status(&a.folder().scan().unwrap(), &base);
     assert_eq!(status.waiting, ["two.txt"]);
     assert!(!status.synced_at.is_empty());
@@ -241,8 +205,13 @@ fn a_drive_carries_changes_between_two_computers() {
     let (phone, mac) = (Device::new(), Device::new());
     let drive_dir = tempfile::tempdir().unwrap();
     let through_drive = |device: &Device, options: &FolderSyncOptions<'_>| {
+        // Each device has a rule of its own with the drive.
+        let rule = Link {
+            id: device.id(),
+            ..Default::default()
+        };
         let mut drive = LocalFolder::drive(drive_dir.path()).unwrap();
-        sync_folders(&mut device.folder(), &mut drive, options).unwrap()
+        sync_folders(&mut device.folder(), &mut drive, &rule, options).unwrap()
     };
     let nothing = FolderSyncOptions::default();
 
@@ -258,54 +227,24 @@ fn a_drive_carries_changes_between_two_computers() {
     assert!(mac.exists("song.mp3"));
 }
 
-fn serve(device: &Device) -> PeerServer {
-    PeerServer::start(PeerServerConfig {
-        host: "127.0.0.1".to_string(),
-        port: 0,
-        name: "Test Mac".to_string(),
-        pairing_code: Some("123456".to_string()),
-        ..PeerServerConfig::new(&device.root, &device.state)
-    })
-    .unwrap()
-}
-
-fn client_config(port: u16) -> PeerClientConfig {
-    PeerClientConfig::new("127.0.0.1", port, "Test Phone")
-}
-
 #[test]
 fn either_paired_device_can_start_a_sync() {
-    let (phone, mac) = (Device::new(), Device::new());
-    let mac_server = serve(&mac);
-    let phone_server = serve(&phone);
-    let identity = Identity {
-        name: "Test Phone".to_string(),
-        platform: "android".to_string(),
-        port: phone_server.port(),
-    };
-    let partner = pair_partner(
-        client_config(mac_server.port()),
-        "123456",
-        &identity,
-        &phone.state,
-    )
-    .unwrap();
-    assert_eq!(partner.name, "Test Mac");
+    let pair = Paired::new();
+    let (phone, mac) = (&pair.phone, &pair.mac);
     let back = list_partners(&mac.state).unwrap().remove(0);
     assert_eq!(
         (back.name.as_str(), back.port),
-        ("Test Phone", phone_server.port())
+        ("Phone", pair.servers[0].port())
     );
+    let rule = pair.share(|_| {});
 
     let large = "0123456789".repeat(100_000);
     phone.write("big.bin", &large);
     mac.write("sub/from-mac.txt", "hello");
 
-    let run = |from: &Device, to: &str, options: &FolderSyncOptions<'_>| {
-        let mut remote = RemoteFolder::connect(&from.state, to, &client_config(0)).unwrap();
-        sync_folders(&mut from.folder(), &mut remote, options).unwrap()
-    };
-    let report = run(&phone, &partner.id, &FolderSyncOptions::default());
+    let run =
+        |from: &Device, options: &FolderSyncOptions<'_>| from.sync_with(&rule, options).unwrap();
+    let report = run(phone, &FolderSyncOptions::default());
     assert!(report.complete(), "{report:?}");
     assert_eq!(mac.read("big.bin"), large);
     assert_eq!(phone.read("sub/from-mac.txt"), "hello");
@@ -313,49 +252,43 @@ fn either_paired_device_can_start_a_sync() {
     // Now the other way round, with a deletion, an edit and a conflict.
     mac.write("big.bin", "short now");
     fs::remove_file(mac.root.join("sub/from-mac.txt")).unwrap();
-    let report = run(&mac, &back.id, &FolderSyncOptions::default());
+    let report = run(mac, &FolderSyncOptions::default());
     assert_eq!(report.sent, ["big.bin"]);
     assert_eq!(report.pending_deletions.len(), 1);
     assert_eq!(phone.read("big.bin"), "short now");
 
-    let report = run(
-        &mac,
-        &back.id,
-        &decide("sub/from-mac.txt", Decision::Delete),
-    );
+    let report = run(mac, &decide("sub/from-mac.txt", Decision::Delete));
     assert!(report.complete(), "{report:?}");
     assert!(!phone.exists("sub/from-mac.txt"));
 
     mac.write("big.bin", "mac edit");
     phone.write("big.bin", "phone edit!");
-    let report = run(&mac, &back.id, &FolderSyncOptions::default());
+    let report = run(mac, &FolderSyncOptions::default());
     assert_eq!(report.conflicts, ["big.bin"]);
     assert!(report.complete(), "{report:?}");
     assert_eq!(contents(&mac.root), contents(&phone.root));
 
     unpair(&mac.state, &back.id).unwrap();
-    assert!(RemoteFolder::connect(&phone.state, &partner.id, &client_config(0)).is_err());
+    assert!(RemoteFolder::connect(&phone.state, &pair.mac_id, &client(0)).is_err());
     assert!(list_partners(&mac.state).unwrap().is_empty());
 }
 
 #[test]
 fn overview_duplicates_and_trash() {
     let (a, b) = (Device::new(), Device::new());
-    let drive = tempfile::tempdir().unwrap();
+    let ssd = Ssd::new();
     a.write("docs/report.pdf", "same bytes");
     a.write("copies/report.pdf", "same bytes");
-    let added = add_drive(&a.state, "SSD", drive.path()).unwrap();
-    let mut ssd = LocalFolder::drive(drive.path()).unwrap();
-    sync_folders(&mut a.folder(), &mut ssd, &FolderSyncOptions::default()).unwrap();
-    drop(ssd);
+    let rule = ssd.share(&a);
+    a.sync(&rule).unwrap();
     sync(&a, &b);
 
-    let seen = overview(&a.root, &a.state, &[]).unwrap();
+    let seen = overview(&a.state, &[]).unwrap();
     assert_eq!((seen.usage.files, seen.usage.folders), (2, 2));
     assert_eq!(seen.devices.len(), 1);
     assert_eq!(
-        seen.files.files[0].synced_to,
-        std::slice::from_ref(&added.id)
+        seen.rules[0].files.files[0].synced_to,
+        std::slice::from_ref(&seen.devices[0].id)
     );
     // What the drive held, for its dashboard card.
     let held = &seen.devices[0].usage;
@@ -363,18 +296,12 @@ fn overview_duplicates_and_trash() {
 
     let both = ["docs/report.pdf", "copies/report.pdf"].map(String::from);
     assert!(remove_duplicates(&a.root, &a.state, &both, &[]).is_err());
-    let removed = remove_duplicates(
-        &a.root,
-        &a.state,
-        &both[1..],
-        std::slice::from_ref(&added.id),
-    )
-    .unwrap();
+    let removed =
+        remove_duplicates(&a.root, &a.state, &both[1..], std::slice::from_ref(&rule)).unwrap();
     assert_eq!(removed, 1);
 
     // The drive follows without asking again; an unapproved device asks.
-    let mut ssd = LocalFolder::drive(drive.path()).unwrap();
-    let report = sync_folders(&mut a.folder(), &mut ssd, &FolderSyncOptions::default()).unwrap();
+    let report = a.sync(&rule).unwrap();
     assert_eq!(report.deleted_there, ["copies/report.pdf"]);
     assert_eq!(sync(&a, &b).pending_deletions.len(), 1);
 
@@ -388,8 +315,9 @@ fn overview_duplicates_and_trash() {
     restore_trashed(&a.root, &a.state, &trash[0].id).unwrap();
     assert_eq!(a.read("copies/report.pdf"), "same bytes");
 
-    remove_drive(&a.state, &added.id).unwrap();
-    assert!(overview(&a.root, &a.state, &[]).unwrap().devices.is_empty());
+    remove_drive(&a.state, &seen.devices[0].id).unwrap();
+    let seen = overview(&a.state, &[]).unwrap();
+    assert!(seen.devices.is_empty() && seen.rules.is_empty());
 }
 
 #[cfg(unix)]
@@ -431,8 +359,7 @@ fn restoring_a_file_that_is_already_back_adds_no_copy() {
     for id in [&first, &second] {
         assert_eq!(restore_trashed(&a.root, &a.state, id).unwrap(), "song.mp3");
     }
-    let seen = overview(&a.root, &a.state, &[]).unwrap();
-    assert_eq!(seen.usage.files, 1);
+    assert_eq!(a.files(), ["song.mp3=same"]);
     assert_eq!(list_trash(&a.root, &a.state).unwrap().len(), 1);
 
     // Other content is still restored beside it.
@@ -451,7 +378,7 @@ fn paired_apps_talk_encrypted_and_pin_each_other() {
             port: 0,
             pairing_code: Some("123456".to_string()),
             tls: Some(device_identity(&device.state).unwrap()),
-            ..PeerServerConfig::new(&device.root, &device.state)
+            ..PeerServerConfig::new(&device.state)
         })
         .unwrap()
     };
@@ -463,12 +390,12 @@ fn paired_apps_talk_encrypted_and_pin_each_other() {
         port: phone_server.port(),
     };
     let pinned = |fingerprint: String| {
-        let mut config = client_config(mac_server.port());
+        let mut config = client(mac_server.port());
         config.tls = Some(ServerCheck::Fingerprint(fingerprint));
         config
     };
     // Neither without encryption nor with another certificate.
-    let plain = client_config(mac_server.port());
+    let plain = client(mac_server.port());
     assert!(pair_partner(plain, "123456", &identity, &phone.state).is_err());
     let wrong = pinned(
         device_identity(&phone.state)
@@ -492,27 +419,25 @@ fn paired_apps_talk_encrypted_and_pin_each_other() {
     );
 
     mac.write("a.txt", "secret");
-    for (from, to) in [(&phone, &partner.id), (&mac, &back.id)] {
-        let mut remote = RemoteFolder::connect(&from.state, to, &client_config(0)).unwrap();
-        sync_folders(
-            &mut from.folder(),
-            &mut remote,
-            &FolderSyncOptions::default(),
-        )
-        .unwrap();
+    let rule = add_rule(&phone.state, &common::choices(&partner.id, &phone.root)).unwrap();
+    contact(&phone.state, &partner.id, &client(0)).unwrap();
+    accept_rule(&mac.state, &rule, mac.root.to_str().unwrap()).unwrap();
+    for from in [&phone, &mac] {
+        from.sync(&rule).unwrap();
     }
     assert_eq!(phone.read("a.txt"), "secret");
 }
 
 #[test]
 fn a_folder_takes_one_sync_at_a_time() {
-    let (a, b, c) = (Device::new(), Device::new(), Device::new());
+    let (a, c) = (Device::new(), Device::new());
     let mut busy = a.folder();
-    busy.open(b.folder().id(), &Rule::default()).unwrap();
+    busy.open(&link()).unwrap();
 
     let second = sync_folders(
         &mut c.folder(),
         &mut a.folder(),
+        &link(),
         &FolderSyncOptions::default(),
     );
 
@@ -527,7 +452,7 @@ fn a_sync_stops_changing_a_folder_that_another_one_took_over() {
     a.write("notes.txt", "one");
     sync(&a, &b);
     let mut slept = b.folder();
-    let files = slept.open(a.folder().id(), &Rule::default()).unwrap().files;
+    let files = slept.open(&link()).unwrap().files;
     // As after a long sleep: the lock ran out and someone else holds it now.
     let lock = b.root.join(".syncflow/lease.json");
     let text = fs::read_to_string(&lock).unwrap();
@@ -538,7 +463,7 @@ fn a_sync_stops_changing_a_folder_that_another_one_took_over() {
     let entry = &files.entries["notes.txt"];
     assert!(slept.remove(entry).is_err());
     assert!(slept.rename("notes.txt", "b.txt", &entry.hash).is_err());
-    assert!(slept.save(a.folder().id(), &Default::default()).is_err());
+    assert!(slept.save(&link(), &Default::default()).is_err());
     assert_eq!(b.read("notes.txt"), "one");
 }
 
@@ -561,7 +486,13 @@ fn a_sync_can_be_stopped_inside_a_file_and_continues_later() {
         progress: Some(&progress),
         ..Default::default()
     };
-    let report = sync_folders(&mut a.folder(), &mut SlowFolder(b.folder()), &options).unwrap();
+    let report = sync_folders(
+        &mut a.folder(),
+        &mut SlowFolder(b.folder()),
+        &link(),
+        &options,
+    )
+    .unwrap();
 
     assert!(report.cancelled);
     assert!(
@@ -584,12 +515,8 @@ impl Folder for SlowFolder {
     fn id(&self) -> &str {
         self.0.id()
     }
-    fn open(
-        &mut self,
-        other_id: &str,
-        rule: &Rule,
-    ) -> sync_engine::PeerResult<sync_engine::Opened> {
-        self.0.open(other_id, rule)
+    fn open(&mut self, link: &Link) -> sync_engine::PeerResult<sync_engine::Opened> {
+        self.0.open(link)
     }
     fn fetch(
         &mut self,
@@ -621,12 +548,8 @@ impl Folder for SlowFolder {
     fn rename(&mut self, from: &str, to: &str, hash: &str) -> sync_engine::PeerResult<()> {
         self.0.rename(from, to, hash)
     }
-    fn save(
-        &mut self,
-        other_id: &str,
-        base: &sync_engine::LinkBase,
-    ) -> sync_engine::PeerResult<()> {
-        self.0.save(other_id, base)
+    fn save(&mut self, link: &Link, base: &sync_engine::LinkBase) -> sync_engine::PeerResult<()> {
+        self.0.save(link, base)
     }
 }
 
@@ -669,21 +592,9 @@ fn a_name_that_cannot_be_sent_is_skipped() {
 
 #[test]
 fn stopping_a_network_copy_leaves_both_devices_able_to_sync_again() {
-    let (phone, mac) = (Device::new(), Device::new());
-    let mac_server = serve(&mac);
-    let phone_server = serve(&phone);
-    let identity = Identity {
-        name: "Test Phone".to_string(),
-        platform: "android".to_string(),
-        port: phone_server.port(),
-    };
-    let partner = pair_partner(
-        client_config(mac_server.port()),
-        "123456",
-        &identity,
-        &phone.state,
-    )
-    .unwrap();
+    let pair = Paired::new();
+    let (phone, mac) = (&pair.phone, &pair.mac);
+    let rule = pair.share(|_| {});
     let big = "0123456789".repeat(200_000);
     let run = |stop_at: Option<&str>| {
         let cancel = CancellationToken::new();
@@ -697,9 +608,7 @@ fn stopping_a_network_copy_leaves_both_devices_able_to_sync_again() {
             progress: Some(&progress),
             ..Default::default()
         };
-        let mut remote =
-            RemoteFolder::connect(&phone.state, &partner.id, &client_config(0)).unwrap();
-        sync_folders(&mut phone.folder(), &mut remote, &options).unwrap()
+        phone.sync_with(&rule, &options).unwrap()
     };
 
     // Stopped while sending.
@@ -775,58 +684,15 @@ fn a_sync_removes_copies_kept_for_over_a_month() {
     assert_eq!(versions.len(), 1);
 }
 
-/// `a` with a drive it has synced once.
-fn with_drive(a: &Device) -> (tempfile::TempDir, String) {
-    let drive = tempfile::tempdir().unwrap();
-    let id = add_drive(&a.state, "SSD", drive.path()).unwrap().id;
-    sync_drive(a, drive.path());
-    (drive, id)
-}
-
 fn sync_drive(a: &Device, drive: &Path) -> FolderSyncReport {
     let mut ssd = LocalFolder::drive(drive).unwrap();
-    sync_folders(&mut a.folder(), &mut ssd, &FolderSyncOptions::default()).unwrap()
-}
-
-#[test]
-fn a_sync_is_due_after_a_change_and_only_once() {
-    let a = Device::new();
-    a.write("notes.txt", "one");
-    let unsynced = tempfile::tempdir().unwrap();
-    add_drive(&a.state, "New", unsynced.path()).unwrap();
-    let (drive, id) = with_drive(&a);
-    let ignore = ["*.tmp".to_string()];
-    let device = |which: &str| {
-        let seen = overview(&a.root, &a.state, &ignore).unwrap();
-        seen.devices.into_iter().find(|d| d.name == which).unwrap()
-    };
-
-    // The first sync is never automatic, and ignored files do not count.
-    assert!(!device("New").sync_due);
-    assert!(!device("SSD").sync_due);
-    a.write("draft.tmp", "x");
-    assert_eq!((device("SSD").waiting, device("SSD").sync_due), (0, false));
-
-    a.write("notes.txt", "two");
-    let changed = device("SSD");
-    assert_eq!((changed.waiting, changed.sync_due), (1, true));
-    // Tried and failed: not again at once.
-    note_auto_sync(&a.state, &id, &changed.change_id, false).unwrap();
-    assert!(!device("SSD").sync_due);
-    // Finished, but this file could not be copied: not again until it changes.
-    note_auto_sync(&a.state, &id, &changed.change_id, true).unwrap();
-    assert!(!device("SSD").sync_due);
-    a.write("notes.txt", "three");
-    assert!(device("SSD").sync_due);
-
-    sync_drive(&a, drive.path());
-    assert!(!device("SSD").sync_due);
-    // A deletion is worth one sync, which asks about it.
-    fs::remove_file(a.root.join("notes.txt")).unwrap();
-    let deleted = device("SSD");
-    assert!(deleted.sync_due);
-    note_auto_sync(&a.state, &id, &deleted.change_id, true).unwrap();
-    assert!(!device("SSD").sync_due);
+    sync_folders(
+        &mut a.folder(),
+        &mut ssd,
+        &link(),
+        &FolderSyncOptions::default(),
+    )
+    .unwrap()
 }
 
 #[test]
@@ -843,7 +709,7 @@ fn a_replaced_version_comes_back_and_spreads() {
     assert!(kept[0].since > 1_700_000_000.0);
     // Not while a sync uses the folder.
     let mut busy = b.folder();
-    busy.open("other", &Rule::default()).unwrap();
+    busy.open(&link()).unwrap();
     assert!(restore_replaced(&b.root, &b.state, &kept[0].id).is_err());
     drop(busy);
     assert_eq!(
@@ -863,33 +729,34 @@ fn a_replaced_version_comes_back_and_spreads() {
     assert!(restore_replaced(&b.root, &b.state, "20200101T000000.000Z/no.txt").is_err());
 }
 
-/// A drive and a device that both changed `notes.txt`; returns the copy's path.
-fn in_conflict(a: &Device) -> (tempfile::TempDir, String) {
+/// A drive and a device that both changed `notes.txt`; returns the rule and the copy's path.
+fn in_conflict(a: &Device) -> (Ssd, String, String) {
     a.write("notes.txt", "one");
-    let (drive, _) = with_drive(a);
-    fs::write(drive.path().join("notes.txt"), "from the drive").unwrap();
+    let ssd = Ssd::new();
+    let rule = ssd.share(a);
+    a.sync(&rule).unwrap();
+    fs::write(ssd.folder().join("notes.txt"), "from the drive").unwrap();
     a.write("notes.txt", "from here");
-    sync_drive(a, drive.path());
-    let seen = overview(&a.root, &a.state, &[]).unwrap();
-    assert_eq!(seen.conflicts.len(), 1);
-    assert_eq!(seen.conflicts[0].file.path, "notes.txt");
-    (drive, seen.conflicts[0].copy.path.clone())
+    a.sync(&rule).unwrap();
+    let conflicts = a.card(&rule).conflicts;
+    assert_eq!(conflicts.len(), 1);
+    assert_eq!(conflicts[0].file.path, "notes.txt");
+    (ssd, rule, conflicts[0].copy.path.clone())
 }
 
 #[test]
 fn settling_two_versions_spreads_without_asking() {
     for keep in [KeepVersion::File, KeepVersion::Copy, KeepVersion::Both] {
         let a = Device::new();
-        let (drive, copy) = in_conflict(&a);
+        let (ssd, rule, copy) = in_conflict(&a);
         let (file, other) = (a.read("notes.txt"), a.read(&copy));
         let kept = resolve_two_versions(&a.root, &a.state, &copy, keep).unwrap();
 
-        let report = sync_drive(&a, drive.path());
+        let report = a.sync(&rule).unwrap();
         assert!(report.complete(), "{keep:?}: {report:?}");
-        assert_eq!(contents(&a.root), contents(drive.path()));
+        assert_eq!(contents(&a.root), contents(&ssd.folder()));
         assert!(!a.exists(&copy));
-        let seen = overview(&a.root, &a.state, &[]).unwrap();
-        assert!(seen.conflicts.is_empty());
+        assert!(a.card(&rule).conflicts.is_empty());
         match keep {
             KeepVersion::File => assert_eq!(a.read("notes.txt"), file),
             KeepVersion::Copy => assert_eq!(a.read("notes.txt"), other),
@@ -925,15 +792,16 @@ fn old_copies_stay_within_each_devices_limit() {
         edit(text);
     }
     assert_eq!(replaced(&b), ["three", "two..", "one.."]);
-    let seen = old_copies(&b.root, &b.state).unwrap();
+    Ssd::new().share(&b);
+    let seen = old_copies(&b.state).unwrap();
     assert_eq!((seen.deleted, seen.replaced, seen.limit), (0, 15, None));
 
     // Setting it says first how much goes, then removes the oldest.
-    assert_eq!(limit_would_free(&b.root, &b.state, Some(10)).unwrap(), 5);
+    assert_eq!(limit_would_free(&b.state, Some(10)).unwrap(), 5);
     assert_eq!(replaced(&b).len(), 3);
-    limit_old_copies(&b.root, &b.state, Some(10)).unwrap();
+    limit_old_copies(&b.state, Some(10)).unwrap();
     assert_eq!(replaced(&b), ["three", "two.."]);
-    assert_eq!(old_copies(&b.root, &b.state).unwrap().limit, Some(10));
+    assert_eq!(old_copies(&b.state).unwrap().limit, Some(10));
 
     // It holds after a sync, and does not change the files themselves.
     edit("five.");
@@ -942,14 +810,14 @@ fn old_copies_stay_within_each_devices_limit() {
 
     // During a sync the setting is kept, and applied when the sync ends.
     let mut busy = b.folder();
-    busy.open(a.folder().id(), &Rule::default()).unwrap();
-    limit_old_copies(&b.root, &b.state, Some(5)).unwrap();
+    busy.open(&link()).unwrap();
+    limit_old_copies(&b.state, Some(5)).unwrap();
     assert_eq!(replaced(&b).len(), 2);
     drop(busy);
     edit("six..");
     assert_eq!(replaced(&b), ["five."]);
 
-    limit_old_copies(&b.root, &b.state, None).unwrap();
+    limit_old_copies(&b.state, None).unwrap();
     edit("seven");
     assert_eq!(replaced(&b), ["six..", "five."]);
 }
@@ -971,6 +839,7 @@ fn old_copies_can_be_deleted_for_good() {
         &[],
     )
     .unwrap();
+    Ssd::new().share(&b);
     let kept = || {
         (
             list_trash(&b.root, &b.state).unwrap(),
@@ -990,18 +859,15 @@ fn old_copies_can_be_deleted_for_good() {
 
     // Not during a sync, which may be adding some.
     let mut busy = b.folder();
-    busy.open(a.folder().id(), &Rule::default()).unwrap();
-    assert!(delete_old_copies(&b.root, &b.state, true, true).is_err());
+    busy.open(&link()).unwrap();
+    assert!(delete_old_copies(&b.state, true, true).is_err());
     drop(busy);
     assert_eq!(kept(), left);
 
     // All of one kind, then the other. The files themselves stay.
-    assert_eq!(
-        delete_old_copies(&b.root, &b.state, true, false).unwrap(),
-        5
-    );
+    assert_eq!(delete_old_copies(&b.state, true, false).unwrap(), 5);
     assert_eq!(kept(), (vec![], left.1));
-    assert_eq!(delete_old_copies(&b.root, &b.state, true, true).unwrap(), 5);
+    assert_eq!(delete_old_copies(&b.state, true, true).unwrap(), 5);
     assert_eq!(kept(), (vec![], vec![]));
     assert_eq!(b.read("notes.txt"), "three");
 }
@@ -1009,23 +875,20 @@ fn old_copies_can_be_deleted_for_good() {
 #[test]
 fn a_drive_follows_the_limit_of_the_device_syncing_it() {
     let a = Device::new();
-    let drive = tempfile::tempdir().unwrap();
-    limit_old_copies(&a.root, &a.state, Some(5)).unwrap();
+    let ssd = Ssd::new();
+    let rule = ssd.share(&a);
+    limit_old_copies(&a.state, Some(5)).unwrap();
     for text in ["one..", "two..", "three"] {
         a.write("notes.txt", text);
-        let mut ssd = LocalFolder::drive(drive.path())
-            .unwrap()
-            .limit_copies_as(&a.state);
-        sync_folders(&mut a.folder(), &mut ssd, &FolderSyncOptions::default()).unwrap();
+        sync_rule(&a.state, &rule, &client(0), &FolderSyncOptions::default()).unwrap();
     }
-    let kept: Vec<String> = std::fs::read_dir(drive.path().join(".syncflow/versions"))
+    let kept: Vec<String> = fs::read_dir(ssd.folder().join(".syncflow/versions"))
         .unwrap()
         .map(|stamp| stamp.unwrap().path().join("notes.txt"))
-        .map(|copy| std::fs::read_to_string(copy).unwrap())
+        .map(|copy| fs::read_to_string(copy).unwrap())
         .collect();
     assert_eq!(kept, ["two.."]);
 
     // Nothing is kept on the device itself; the question counts the drive too.
-    add_drive(&a.state, "SSD", drive.path()).unwrap();
-    assert_eq!(limit_would_free(&a.root, &a.state, Some(1)).unwrap(), 5);
+    assert_eq!(limit_would_free(&a.state, Some(1)).unwrap(), 5);
 }

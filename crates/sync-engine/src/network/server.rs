@@ -5,7 +5,6 @@ use super::*;
 /// Settings for [`PeerServer`]. New devices can pair while `pairing_code` is set.
 #[derive(Clone)]
 pub struct PeerServerConfig {
-    pub root: PathBuf,
     pub state_dir: PathBuf,
     pub host: String,
     pub port: u16,
@@ -15,9 +14,8 @@ pub struct PeerServerConfig {
 }
 
 impl PeerServerConfig {
-    pub fn new(root: impl Into<PathBuf>, state_dir: impl Into<PathBuf>) -> Self {
+    pub fn new(state_dir: impl Into<PathBuf>) -> Self {
         PeerServerConfig {
-            root: root.into(),
             state_dir: state_dir.into(),
             host: "0.0.0.0".to_string(),
             port: DEFAULT_PEER_PORT,
@@ -31,7 +29,6 @@ impl PeerServerConfig {
 impl fmt::Debug for PeerServerConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("PeerServerConfig")
-            .field("root", &self.root)
             .field("state_dir", &self.state_dir)
             .field("host", &self.host)
             .field("port", &self.port)
@@ -90,13 +87,12 @@ impl PairingOffer {
 impl fmt::Debug for ServerState {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ServerState")
-            .field("root", &self.root)
+            .field("state_dir", &self.state_dir)
             .finish_non_exhaustive()
     }
 }
 
 pub(super) struct ServerState {
-    root: PathBuf,
     state_dir: PathBuf,
     registry: Mutex<DeviceRegistry>,
     name: String,
@@ -105,9 +101,11 @@ pub(super) struct ServerState {
     fingerprint: Option<String>,
     /// Serialized writes: one sync session at a time.
     sync_lock: Mutex<()>,
+    /// Counts what other devices changed here.
+    news: AtomicU64,
 }
 
-/// Serves one folder to paired peers over TCP until stopped or dropped.
+/// Serves the folders of accepted rules to paired peers over TCP until stopped or dropped.
 #[derive(Debug)]
 pub struct PeerServer {
     port: u16,
@@ -131,13 +129,13 @@ impl PeerServer {
             None => None,
         };
         let state = Arc::new(ServerState {
-            root: config.root.clone(),
             state_dir: config.state_dir.clone(),
             registry: Mutex::new(DeviceRegistry::new(config.state_dir.clone())),
             name: config.name.clone(),
             pairing_code: Arc::clone(&pairing_code),
             fingerprint,
             sync_lock: Mutex::new(()),
+            news: AtomicU64::new(0),
         });
         let stop = Arc::new(AtomicBool::new(false));
         let thread_stop = Arc::clone(&stop);
@@ -199,6 +197,11 @@ impl PeerServer {
     /// Whether another device is syncing with this one right now.
     pub fn is_syncing(&self) -> bool {
         self.state.sync_lock.try_lock().is_err()
+    }
+
+    /// Grows whenever another device paired, changed the rules or finished a sync.
+    pub fn news(&self) -> u64 {
+        self.state.news.load(Ordering::SeqCst)
     }
 
     /// Allow pairing with this code, or stop allowing it. Only show the code on screen.
@@ -290,15 +293,20 @@ pub(super) fn serve_connection(
         let message = io.recv_msg()?;
         match msg_type(&message) {
             "bye" => return Ok(()),
+            "rules" => match folder_net::serve_rules(&state.state_dir, io, &device.id, &message) {
+                Ok(false) => {}
+                Ok(true) => {
+                    state.news.fetch_add(1, Ordering::SeqCst);
+                }
+                Err(err) => {
+                    let _ = io.send_msg(&json!({"type": "error", "reason": err.to_string()}));
+                    return Err(err);
+                }
+            },
             "folder_open" => {
-                let _guard = lock(&state.sync_lock);
-                let served = folder_net::serve_folder(
-                    &state.root,
-                    &state.state_dir,
-                    io,
-                    &device.id,
-                    &message,
-                );
+                let _guard = wait_for_turn(state, io)?;
+                let served = folder_net::serve_folder(&state.state_dir, io, &device.id, &message);
+                state.news.fetch_add(1, Ordering::SeqCst);
                 if let Err(err) = served {
                     let _ = io.send_msg(&json!({"type": "error", "reason": err.to_string()}));
                     return Err(err);
@@ -311,6 +319,22 @@ pub(super) fn serve_connection(
                 }));
                 return Ok(());
             }
+        }
+    }
+}
+
+/// Wait for a sync with another device to end, telling this one now and then.
+fn wait_for_turn<'a>(state: &'a ServerState, io: &mut FrameIo) -> PeerResult<MutexGuard<'a, ()>> {
+    let mut told = Instant::now();
+    loop {
+        match state.sync_lock.try_lock() {
+            Ok(turn) => return Ok(turn),
+            Err(TryLockError::Poisoned(turn)) => return Ok(turn.into_inner()),
+            Err(TryLockError::WouldBlock) => thread::sleep(Duration::from_millis(100)),
+        }
+        if told.elapsed() >= folder_net::SIGN_OF_LIFE {
+            io.send_msg(&json!({"type": "working"}))?;
+            told = Instant::now();
         }
     }
 }
@@ -389,6 +413,7 @@ pub(super) fn authenticate(
                 host,
                 &device.id,
             )?;
+            state.news.fetch_add(1, Ordering::SeqCst);
             io.send_msg(&json!({
                 "type": "paired",
                 "platform": std::env::consts::OS,
