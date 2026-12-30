@@ -785,6 +785,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sync_engine_checksum_func_poll_usb_phone(
     ): Int
+    external fun uniffi_sync_engine_checksum_func_prepare_storage(
+    ): Int
     external fun uniffi_sync_engine_checksum_func_recently_deleted(
     ): Int
     external fun uniffi_sync_engine_checksum_func_remove_duplicate_files(
@@ -943,6 +945,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_func_poll_usb_phone(`serverPort`: Short,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_func_prepare_storage(`root`: RustBuffer.ByValue,`stateDir`: RustBuffer.ByValue,`dataDir`: RustBuffer.ByValue,`oldStateDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_sync_engine_fn_func_recently_deleted(`root`: RustBuffer.ByValue,`stateDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_func_remove_duplicate_files(`root`: RustBuffer.ByValue,`stateDir`: RustBuffer.ByValue,`paths`: RustBuffer.ByValue,`alsoOn`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1135,6 +1139,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_func_poll_usb_phone() and 0xFFFF) != 26819) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_func_prepare_storage() and 0xFFFF) != 55812) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_func_recently_deleted() and 0xFFFF) != 48769) {
@@ -6065,6 +6072,24 @@ public object FfiConverterMapStringTypeDecision: FfiConverterRustBuffer<Map<kotl
 }
     )
     }
+    
+
+        /**
+         * Keep SyncFlow's own files in `data_dir`, not in the sync folder. Call it before anything else,
+         * and again when the sync folder changes. Brings over what older versions kept elsewhere.
+         */
+    @Throws(PeerSyncException::class) fun `prepareStorage`(`root`: kotlin.String, `stateDir`: kotlin.String, `dataDir`: kotlin.String, `oldStateDir`: kotlin.String?)
+        = 
+    uniffiRustCallWithError(PeerSyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_func_prepare_storage(
+    
+        
+        FfiConverterString.lower(`root`),
+        FfiConverterString.lower(`stateDir`),
+        FfiConverterString.lower(`dataDir`),
+        FfiConverterOptionalString.lower(`oldStateDir`),_status)
+}
+    
     
 
     @Throws(PeerSyncException::class) fun `recentlyDeleted`(`root`: kotlin.String, `stateDir`: kotlin.String): List<TrashedFile> {

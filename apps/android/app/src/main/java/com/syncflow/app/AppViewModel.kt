@@ -191,6 +191,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         visible = true
         if (!Environment.isExternalStorageManager()) return
         File(folder).mkdirs()
+        prepareData(getApplication())
         ReachableService.release()
         // Restarting would cut off a device that is syncing right now.
         if (!server.running) restartServer()
@@ -564,6 +565,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         close()
         folder = path
         preferences.folder = path
+        prepareData(getApplication())
         fileView = FileView(sort = fileView.sort)
         overview = null
         restartServer()

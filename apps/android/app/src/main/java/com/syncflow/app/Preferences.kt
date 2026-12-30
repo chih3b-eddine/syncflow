@@ -3,7 +3,19 @@ package com.syncflow.app
 import android.content.Context
 import android.os.Build
 import android.os.Environment
+import com.syncflow.engine.prepareStorage
 import java.io.File
+
+/**
+ * Keeps SyncFlow's own files in `.syncflow` at the top of the phone's storage, not in the sync
+ * folder. The keys stay in the app's private storage: every app with file access can read the rest.
+ */
+fun prepareData(context: Context) {
+    if (!Environment.isExternalStorageManager()) return
+    val data = File(Environment.getExternalStorageDirectory(), ".syncflow")
+    // If it fails, everything stays where it was until the next time.
+    runCatching { prepareStorage(Preferences(context).folder, context.filesDir.path, data.path, null) }
+}
 
 /** What the Settings screen and the folder picker store. */
 class Preferences(context: Context) {

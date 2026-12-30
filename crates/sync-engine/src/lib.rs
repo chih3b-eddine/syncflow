@@ -18,6 +18,7 @@ mod local;
 mod model;
 mod network;
 mod pake;
+mod place;
 mod plan;
 mod retention;
 mod rules;
@@ -48,6 +49,7 @@ pub use home::{
 };
 pub use model::{FileEntry, Manifest};
 pub use network::{PeerClientConfig, PeerError, PeerResult, PeerServer, PeerServerConfig};
+pub use place::prepare_storage;
 pub use rules::{set_sync_mode, Rule, SyncMode};
 pub use tls::{device_identity, DeviceIdentity, ServerCheck};
 

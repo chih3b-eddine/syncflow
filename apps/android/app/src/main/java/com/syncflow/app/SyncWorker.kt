@@ -139,6 +139,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     private val stateDir = context.filesDir.path
 
     override suspend fun doWork(): Result {
+        withContext(Dispatchers.IO) { prepareData(applicationContext) }
         val path = inputData.getString(KEY_REQUEST)
         if (inputData.getBoolean(KEY_AUTO, false)) {
             if (Environment.isExternalStorageManager() && !SyncRunner.autoQueued) {
