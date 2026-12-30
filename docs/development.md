@@ -2,8 +2,8 @@
 
 ## How it works
 
-The Rust engine, `crates/sync-engine`, syncs, and decides what the Files,
-Duplicates and Dashboard screens show. The apps call it through generated
+The Rust engine, `crates/sync-engine`, syncs, and decides what the
+screens show. The apps call it through generated
 [UniFFI](https://mozilla.github.io/uniffi-rs/) bindings. They hold the screens,
 wording, notifications and most settings.
 
@@ -13,6 +13,8 @@ Rules that must hold:
   into place.
 - Replaced files go to `versions/`, deleted files to `trash/`.
 - What both sides held is recorded only for files that were really synced.
+- A device opens only the folder of a rule accepted on both sides, with the same mode.
+- A change that can delete files on the other device waits for a yes there.
 - One sync at a time per folder, enforced by a lease file that expires after
   two minutes.
 
@@ -29,7 +31,8 @@ both sides. SyncFlow's own files are in one hidden `.syncflow` folder per device
 A sync folder on an external disk has its data at the top of that disk, so moving a
 file to the trash never means copying it. Older versions kept this data in `.syncflow`
 inside the sync folder, and the Mac's records in `~/Library/Application Support/SyncFlow`.
-`prepare_storage` moves both when the app starts.
+`prepare_storage` moves both when the app starts, and makes the old folder a rule with
+each device.
 
 Devices use TCP port 49320 and UDP port 49321. A USB cable carries the same
 protocol through Android's accessory mode (`usb.rs`, `usb_host.rs`).
@@ -38,6 +41,7 @@ protocol through Android's accessory mode (`usb.rs`, `usb_host.rs`).
 
 | In `.syncflow/folders/<name>-<hash>/` | Holds |
 |---|---|
+| `folder.json` | Which sync folder this is for |
 | `manifests/folder-cache.json` | Known hashes; safe to delete, costs a full read |
 | `staging/` | Unfinished copies (`.part`) and how far they got |
 | `versions/`, `trash/` | Replaced and deleted files, by time |
@@ -45,12 +49,13 @@ protocol through Android's accessory mode (`usb.rs`, `usb_host.rs`).
 | In the state folder | Holds |
 |---|---|
 | `node.json` | This device's id |
-| `links/<id>.json` | What both sides held after the last sync |
-| `rules.json` | The sync mode with each device, its source, and when it was chosen. A drive keeps its own with its folder's data |
+| `links/<rule>.json` | What both folders of a rule held after its last sync |
+| `rules.json` | The rules: both folders, the mode, when it changed, and who accepted. Removed ones stay until the other device knows |
 | `data-folder.json` | Where this device's `.syncflow` folder is |
 | `partners.json`, `devices.json` | Paired devices: tokens to use, and hashes of tokens given out |
-| `drives.json`, `approved-deletions.json` | Drives; deletions approved but not yet done |
-| `auto-sync.json` | The last automatic sync with each device, so it is not repeated at once |
+| `drives.json` | Drives, each known by the id in `.syncflow/node.json` at its top. `drive-rules.json` beside that lists the rules of every device that uses it |
+| `approved-deletions.json` | Deletions approved but not yet done |
+| `auto-sync.json` | The last automatic sync of each rule, so it is not repeated at once |
 | `old-copies.json` | The size limit for replaced and deleted files |
 | `tls/` | This device's certificate and key |
 
@@ -62,15 +67,16 @@ data follows its `chunk` message as raw bytes.
 1. `hello` / `hello_ack`: versions (`min_protocol` to `protocol`), names, ids.
 2. `auth` with a token, or pairing: `pair_start` and `pair_share` (SPAKE2), then
    `pair` and `paired`, each with a proof of the shared key.
-3. `folder_open`, with this side's `rule` (the sync mode). The other device lists its
-   folder, sending `working` meanwhile, and answers `folder_opened` with its files, its
-   record of the last sync and the rule both now use: the latest chosen. A side that
-   sends no rule is an older version, which may only sync both ways.
-4. `folder_get`, `folder_put`, `folder_remove`, `folder_rename`, one at a time.
-5. `folder_save` with the new record, then `folder_close`.
+3. `rules`, answered with `rules`: what each side knows of the rules they share. The latest
+   change wins. This is also how the apps see whether a device is there.
+4. `folder_open` with the id and mode of a rule. The other device lists its folder, sending
+   `working` meanwhile, and answers `folder_opened` with its files and its record of the
+   last sync. It refuses a rule it has not accepted, or knows differently.
+5. `folder_get`, `folder_put`, `folder_remove`, `folder_rename`, one at a time.
+6. `folder_save` with the new record, then `folder_close`.
 
 A new message or field must not break the previous version; otherwise raise
-`PROTOCOL_VERSION`.
+`PROTOCOL_VERSION`. Version 2 has rules; version 1, of SyncFlow 1.0.0, is refused.
 
 ## Build
 

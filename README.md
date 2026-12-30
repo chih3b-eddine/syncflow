@@ -1,6 +1,6 @@
 # SyncFlow
 
-Keeps one folder the same on your Android phone, your Mac and a portable SSD.
+Keeps folders in sync between your Android phone, your Mac and a portable SSD.
 Files move directly between your devices. There is no cloud.
 
 - [Guide](docs/guide.md): use the apps
@@ -40,13 +40,14 @@ the Mac app has the plain icon instead of the macOS 26 one.
 
 ## What works
 
-- **Two-way sync** between phone, Mac and SSD, over the local network, a USB cable or the drive itself
-- **Automatic sync** soon after files change, if you turn it on; a sync can be paused and resumed
+- **Rules**: each keeps two folders in sync, between phone, Mac and SSD, over the local network, a USB cable or the drive itself
+- **Three modes**: both ways, mirror, or a backup that keeps what you delete
+- **Automatic sync** for the rules you choose; a sync can be paused and resumed
 - **Deletions are approved** by you; replaced and deleted files can be restored for 30 days, within a size limit you choose
 - **Edited on both sides**: both versions are kept, and you choose one in the app
 - **Safe copies**: resumable, and checked before they replace anything
 - **Pairing** by QR code or typed code; connections are encrypted
-- **In the apps**: file previews (pictures, music, videos, PDF), search and filters, duplicate cleaning, statistics, recently deleted files, daily SSD sync, update check
+- **In the apps**: file previews (pictures, music, videos, PDF), search and filters, duplicate cleaning, statistics, recently deleted files, update check
 
 ## To do
 

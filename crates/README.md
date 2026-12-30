@@ -7,10 +7,13 @@ Modules in `sync-engine/src/`:
 
 | Module | Does |
 |---|---|
-| `folder`, `folder_net` | Syncing one folder per device, on a disk or over the network; pairing |
+| `rules`, `drives` | Which folders are synced, with whom and how; drives and where they are |
+| `sync` | Running one rule |
+| `folder`, `folder_net` | Syncing two folders, on a disk or over the network; pairing |
+| `place` | Where SyncFlow keeps its own data |
 | `home` | What the apps show and do around it: overview, duplicates, trash, versions, conflicts |
 | `listing`, `version` | Search, filters, sorting, duplicate groups, totals; update check |
-| `auto` | When a device should be synced without being asked |
+| `auto` | When a rule should run without being asked |
 | `plan`, `conflicts` | What each side needs; names of conflict copies |
 | `retention` | Deleting old copies, by age and size |
 | `network`, `tls`, `pake` | Protocol, discovery, encryption, pairing codes |
