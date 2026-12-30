@@ -9,8 +9,8 @@ Report a problem privately: on GitHub, **Security → Report a vulnerability**.
 - **Pairing** proves that both sides know the code without sending it (SPAKE2,
   tied to the certificate). A code works once, for 10 minutes, and stops after
   five wrong tries.
-- **Paired devices** can read, change and delete everything in the sync folder,
-  and nothing outside it. Remove a lost device on every device it was paired with.
+- **Paired devices** can read, change and delete everything in the
+  folders of the rules you accepted with them, and nothing outside. Remove a lost device on every device it was paired with.
 
 ## What is not
 
