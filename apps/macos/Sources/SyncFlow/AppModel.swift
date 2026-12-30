@@ -20,6 +20,7 @@ enum Screen: String, CaseIterable {
 struct Approval: Equatable {
     let deviceId: String
     let deviceName: String
+    let mode: SyncMode
     let pending: [PendingDeletion]
 }
 
@@ -30,6 +31,7 @@ enum Sheet: Equatable {
     case typeCode
     case addDrive
     case remove(DeviceSummary)
+    case mode(DeviceSummary)
     case approve(Approval)
     /// Deleted files, or earlier versions of replaced ones; `restored` was just put back.
     case deleted([TrashedFile], replaced: Bool, restored: String = "")
@@ -166,6 +168,9 @@ final class AppModel: ObservableObject {
             refresh()
         }
     }
+    @Published var mirrorDeletes: Bool {
+        didSet { preferences.mirrorDeletes = mirrorDeletes }
+    }
     @Published private(set) var paused: Set<String> {
         didSet { preferences.paused = paused }
     }
@@ -201,6 +206,7 @@ final class AppModel: ObservableObject {
         reachable = preferences.reachable
         dailyDriveSync = preferences.dailyDriveSync
         autoSync = preferences.autoSync
+        mirrorDeletes = preferences.mirrorDeletes
         paused = preferences.paused
         usbPhones = preferences.usbPhones
         ignored = preferences.ignored
@@ -446,7 +452,7 @@ final class AppModel: ObservableObject {
         cancel = handle
         let (root, state, config) = (folder, stateDirectory, connection)
         let options = FolderOptions(decisions: decisions, ignored: preferences.ignored,
-                                    dryRun: false)
+                                    mirrorDeletes: preferences.mirrorDeletes, dryRun: false)
         let relay = ProgressRelay { [weak self] fraction in
             Task { @MainActor in
                 if self?.running?.deviceId == device.id { self?.running?.progress = fraction }
@@ -496,7 +502,8 @@ final class AppModel: ObservableObject {
         if auto {
             if !pending.isEmpty {
                 let title = "\(count(pending.count, "deletion")) to approve"
-                let text = deletionQuestion(pending, here: "this Mac", there: device.name)
+                let text = deletionQuestion(pending, here: "this Mac", there: device.name,
+                                            mode: report.mode)
                     + "\nTo answer, press Sync next to \(device.name) under Devices."
                 tellOnce(device.id, title, text)
                 notify(title, text)
@@ -509,7 +516,7 @@ final class AppModel: ObservableObject {
             }
         } else if !pending.isEmpty {
             sheet = .approve(Approval(deviceId: device.id, deviceName: device.name,
-                                      pending: pending))
+                                      mode: report.mode, pending: pending))
         } else if !report.failed.isEmpty {
             sheet = .failed(report.failed, name: device.name)
         } else if asked && !report.cancelled {
@@ -667,6 +674,15 @@ final class AppModel: ObservableObject {
         perform { _ = try addSyncDrive(stateDir: state, name: name, path: chosen.path) }
     }
 
+    /// Used from the next sync on, by the other device too.
+    func setMode(_ device: DeviceSummary, _ mode: SyncMode, from source: Side) {
+        close()
+        let state = stateDirectory
+        perform {
+            try setSyncMode(stateDir: state, deviceId: device.id, mode: mode, source: source)
+        }
+    }
+
     func forget(_ device: DeviceSummary) {
         close()
         paused.remove(device.id)
@@ -808,6 +824,7 @@ final class AppModel: ObservableObject {
         vibrate = preferences.vibrate
         usbPhones = preferences.usbPhones
         autoSync = preferences.autoSync
+        mirrorDeletes = preferences.mirrorDeletes
         dailyDriveSync = preferences.dailyDriveSync
         ignored = preferences.ignored
         deviceName = preferences.deviceName

@@ -11,13 +11,14 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::folder::{self, Folder, LinkBase, LocalFolder, StoredBase, Transfer};
+use crate::folder::{self, Folder, LinkBase, LocalFolder, Opened, StoredBase, Transfer};
 use crate::model::{FileEntry, Manifest};
 use crate::network::{
     discover_peers, msg_str, msg_type, msg_u64, validate_peer_manifest, DeviceRegistry, FrameIo,
     PeerClient, PeerClientConfig, PeerError, PeerResult, DEFAULT_DISCOVERY_PORT,
     NETWORK_CHUNK_SIZE,
 };
+use crate::rules::{self, Rule};
 use crate::tls::{device_identity, ServerCheck};
 use crate::transfer::{resume_offset, write_sidecar, CHECKPOINT_BYTES};
 use crate::{usb, util};
@@ -109,6 +110,7 @@ pub fn unpair(state_dir: &Path, id: &str) -> PeerResult<()> {
         let _ = registry.revoke(&partner.local_device_id);
         write_partners(state_dir, &partners)?;
     }
+    rules::remove_rule(state_dir, id)?;
     folder::remove_base(state_dir, id)
 }
 
@@ -335,6 +337,14 @@ impl RemoteFolder {
     }
 }
 
+/// The rule in a message; an older version sends none.
+fn rule_in(message: &Value) -> PeerResult<Option<Rule>> {
+    match message.get("rule") {
+        Some(rule) => Ok(Some(serde_json::from_value(rule.clone())?)),
+        None => Ok(None),
+    }
+}
+
 fn check_result(reply: &Value) -> PeerResult<()> {
     match msg_type(reply) {
         "file_result" if reply.get("ok").and_then(Value::as_bool) == Some(true) => Ok(()),
@@ -349,10 +359,13 @@ impl Folder for RemoteFolder {
         &self.id
     }
 
-    fn open(&mut self, other_id: &str) -> PeerResult<(Manifest, StoredBase)> {
-        self.io.send_msg(
-            &json!({"type": "folder_open", "node_id": other_id, "signs_of_life": true}),
-        )?;
+    fn open(&mut self, other_id: &str, rule: &Rule) -> PeerResult<Opened> {
+        self.io.send_msg(&json!({
+            "type": "folder_open",
+            "node_id": other_id,
+            "signs_of_life": true,
+            "rule": rule,
+        }))?;
         self.io.set_read_timeout(SCAN_TIMEOUT);
         let mut reply = self.io.recv_msg()?;
         self.io.set_read_timeout(self.timeout);
@@ -367,8 +380,19 @@ impl Folder for RemoteFolder {
         let base: StoredBase = serde_json::from_value(reply["base"].clone())?;
         let mut partner = find_partner(&self.state_dir, &self.id)?;
         partner.folder = msg_str(&reply, "root").to_string();
+        let name = partner.name.clone();
         save_partner(&self.state_dir, partner)?;
-        Ok((manifest, base))
+        let agreed = rule_in(&reply)?;
+        if agreed.is_none() && rule.is_one_way() {
+            return Err(PeerError::InvalidInput(format!(
+                "{name} has an older SyncFlow that can only sync both ways; update it first"
+            )));
+        }
+        Ok(Opened {
+            files: manifest,
+            base,
+            rule: agreed.unwrap_or_default(),
+        })
     }
 
     fn fetch(
@@ -612,17 +636,26 @@ pub(crate) fn serve_folder(
             "device id does not match its pairing".to_string(),
         ));
     }
+    let theirs = rule_in(request)?;
+    if theirs.is_none() && rules::load_rule(state_dir, &other_id)?.is_one_way() {
+        return Err(PeerError::InvalidInput(
+            "this folder does not sync both ways with your device; update SyncFlow on it first"
+                .to_string(),
+        ));
+    }
+    let theirs = theirs.unwrap_or_default();
     let mut local = LocalFolder::device(root, state_dir)?;
-    let (manifest, base) = if request["signs_of_life"] == json!(true) {
-        open_with_signs_of_life(&mut local, io, &other_id, SIGN_OF_LIFE)?
+    let opened = if request["signs_of_life"] == json!(true) {
+        open_with_signs_of_life(&mut local, io, &other_id, &theirs, SIGN_OF_LIFE)?
     } else {
-        local.open(&other_id)?
+        local.open(&other_id, &theirs)?
     };
     io.send_msg(&json!({
         "type": "folder_opened",
         "root": util::path_string(local.root()),
-        "manifest": manifest,
-        "base": base,
+        "manifest": opened.files,
+        "base": opened.base,
+        "rule": opened.rule,
     }))?;
     loop {
         let message = io.recv_msg()?;
@@ -659,12 +692,13 @@ fn open_with_signs_of_life(
     local: &mut LocalFolder,
     io: &mut FrameIo,
     other_id: &str,
+    rule: &Rule,
     every: Duration,
-) -> PeerResult<(Manifest, StoredBase)> {
+) -> PeerResult<Opened> {
     std::thread::scope(|scope| {
         let (done, listed) = std::sync::mpsc::channel();
         scope.spawn(move || {
-            let _ = done.send(local.open(other_id));
+            let _ = done.send(local.open(other_id, rule));
         });
         loop {
             match listed.recv_timeout(every) {

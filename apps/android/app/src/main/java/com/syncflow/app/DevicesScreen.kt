@@ -163,5 +163,14 @@ private fun DeviceCard(model: AppViewModel, device: DeviceSummary, index: Int, w
         running?.progress?.let { Bar(it) }
         // A folder is changed on the device that owns it.
         FolderPath(device.folder, null)
+        ItemRow(if (running == null) ({ model.open(Sheet.Mode(device)) }) else null) {
+            Label(
+                modeName(device.mode, device.source, "this phone", device.name),
+                Modifier.weight(1f),
+                size = 13.sp,
+                lines = 2,
+            )
+            Note("Change", color = palette.accentText)
+        }
     }
 }

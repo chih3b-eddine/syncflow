@@ -7,6 +7,7 @@ import com.syncflow.engine.FolderSyncReport
 import com.syncflow.engine.PendingDeletion
 import com.syncflow.engine.Side
 import com.syncflow.engine.SortBy
+import com.syncflow.engine.SyncMode
 
 // Words and colours for what the engine lists.
 
@@ -55,8 +56,48 @@ fun syncSummary(report: FolderSyncReport, here: String, there: String): String {
     return if (lines.isEmpty()) "Both already had the same files." else lines.joinToString("\n")
 }
 
-/** Asks about files deleted on one side: where they are gone, and where they would go next. */
-fun deletionQuestion(pending: List<PendingDeletion>, here: String, there: String): String {
+/** "Both ways", or which way files go. */
+fun modeName(mode: SyncMode, source: Side, here: String, there: String): String {
+    val way = if (source == Side.THIS_DEVICE) "$here → $there" else "$there → $here"
+    return when (mode) {
+        SyncMode.TWO_WAY -> "Both ways"
+        SyncMode.MIRROR -> "Mirror: $way"
+        SyncMode.BACKUP -> "Backup: $way"
+    }
+}
+
+fun modeHelp(mode: SyncMode, source: Side, here: String, there: String): String {
+    val (from, target) = if (source == Side.THIS_DEVICE) here to there else there to here
+    return when (mode) {
+        SyncMode.TWO_WAY ->
+            "What you add, edit or delete on either one is done on the other too. " +
+                "Files that only one of them has are copied to the other."
+
+        SyncMode.MIRROR ->
+            "$target becomes an exact copy of $from. Files edited on $target are replaced, " +
+                "and files that only $target has are deleted."
+
+        SyncMode.BACKUP ->
+            "$target gets what you add or edit on $from, and keeps what you delete there. " +
+                "Backed-up files edited on $target are replaced."
+    }.replaceFirstChar { it.uppercase() }
+}
+
+/**
+ * Asks about files gone from one side: where, and where they would go next. A mirror's target
+ * can also have files that its source never had.
+ */
+fun deletionQuestion(
+    pending: List<PendingDeletion>,
+    here: String,
+    there: String,
+    mode: SyncMode = SyncMode.TWO_WAY,
+): String {
+    if (mode == SyncMode.MIRROR && pending.isNotEmpty()) {
+        val (from, target) = if (pending.first().deletedOn == Side.THIS_DEVICE) here to there else there to here
+        val (are, them) = if (pending.size == 1) "is" to "it" else "are" to "them"
+        return "${count(pending.size, "file")} on $target $are not on $from. Delete $them on $target?"
+    }
     val onThis = pending.count { it.deletedOn == Side.THIS_DEVICE }
 
     fun ask(number: Int, gone: String, left: String): String {

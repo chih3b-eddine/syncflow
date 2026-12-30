@@ -38,6 +38,9 @@ struct SettingsView: View {
             SwitchRow(title: "Sync automatically",
                       help: "Soon after a file changes on this Mac; deletions still ask",
                       isOn: $model.autoSync)
+            SwitchRow(title: "Delete in mirrors without asking",
+                      help: "Except the first time, and when many files are gone",
+                      isOn: $model.mirrorDeletes)
             SwitchRow(title: "Phones over USB",
                       help: "Switches any Android phone you plug in; stops file transfer to it",
                       isOn: $model.usbPhones)
@@ -45,7 +48,8 @@ struct SettingsView: View {
                       isOn: $model.dailyDriveSync)
             SwitchRow(title: "Check for updates", help: "Once a day", isOn: $updates.checkEnabled)
             fact("Encryption", "Set up by the pairing code", "Always on")
-            fact("Deletions", "You approve them at each sync", "Always ask")
+            fact("Deletions", "You approve them at each sync",
+                 model.mirrorDeletes ? "Ask, except in mirrors" : "Always ask")
         }
     }
 

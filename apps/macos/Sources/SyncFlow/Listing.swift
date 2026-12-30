@@ -78,8 +78,42 @@ func syncSummary(_ report: FolderSyncReport, here: String, there: String) -> Str
     return lines.isEmpty ? "Both already had the same files." : lines.joined(separator: "\n")
 }
 
-/// Asks about files deleted on one side: where they are gone, and where they would go next.
-func deletionQuestion(_ pending: [PendingDeletion], here: String, there: String) -> String {
+/// "Both ways", or which way files go.
+func modeName(_ mode: SyncMode, from source: Side, here: String, there: String) -> String {
+    let way = source == .thisDevice ? "\(here) → \(there)" : "\(there) → \(here)"
+    switch mode {
+    case .twoWay: return "Both ways"
+    case .mirror: return "Mirror: \(way)"
+    case .backup: return "Backup: \(way)"
+    }
+}
+
+func modeHelp(_ mode: SyncMode, from source: Side, here: String, there: String) -> String {
+    let (from, target) = source == .thisDevice ? (here, there) : (there, here)
+    let first = target.prefix(1).uppercased() + target.dropFirst()
+    switch mode {
+    case .twoWay:
+        return "What you add, edit or delete on either one is done on the other too. "
+            + "Files that only one of them has are copied to the other."
+    case .mirror:
+        return "\(first) becomes an exact copy of \(from). Files edited on \(target) are replaced, "
+            + "and files that only \(target) has are deleted."
+    case .backup:
+        return "\(first) gets what you add or edit on \(from), and keeps what you delete there. "
+            + "Backed-up files edited on \(target) are replaced."
+    }
+}
+
+/// Asks about files gone from one side: where, and where they would go next. A mirror's target
+/// can also have files that its source never had.
+func deletionQuestion(_ pending: [PendingDeletion], here: String, there: String,
+                      mode: SyncMode = .twoWay) -> String {
+    if mode == .mirror, let first = pending.first {
+        let (from, target) = first.deletedOn == .thisDevice ? (here, there) : (there, here)
+        let (are, them) = pending.count == 1 ? ("is", "it") : ("are", "them")
+        return "\(count(pending.count, "file")) on \(target) \(are) not on \(from). "
+            + "Delete \(them) on \(target)?"
+    }
     func ask(_ number: Int, gone: String, left: String) -> String {
         let (were, them) = number == 1 ? ("was", "it") : ("were", "them")
         return "\(count(number, "file")) \(were) deleted on \(gone). Delete \(them) on \(left) too?"

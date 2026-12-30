@@ -20,6 +20,7 @@ mod network;
 mod pake;
 mod plan;
 mod retention;
+mod rules;
 mod scan;
 mod storage;
 mod tls;
@@ -35,8 +36,8 @@ pub use control::{CancellationToken, SyncProgress};
 pub use error::{Error, Result};
 pub use folder::{
     link_status, load_base, sync_folders, ConflictCopy, Decision, FailedFile, Folder,
-    FolderSyncOptions, FolderSyncReport, LinkBase, LinkStatus, LocalFolder, PendingDeletion, Side,
-    StoredBase, Transfer,
+    FolderSyncOptions, FolderSyncReport, LinkBase, LinkStatus, LocalFolder, Opened,
+    PendingDeletion, Side, StoredBase, Transfer,
 };
 pub use folder_net::{list_partners, pair_partner, unpair, Identity, Partner, RemoteFolder};
 pub use home::{
@@ -47,6 +48,7 @@ pub use home::{
 };
 pub use model::{FileEntry, Manifest};
 pub use network::{PeerClientConfig, PeerError, PeerResult, PeerServer, PeerServerConfig};
+pub use rules::{set_sync_mode, Rule, SyncMode};
 pub use tls::{device_identity, DeviceIdentity, ServerCheck};
 
 /// SyncFlow version, from the repo's `VERSION` file (see build.rs).

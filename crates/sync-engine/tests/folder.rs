@@ -9,7 +9,7 @@ use sync_engine::{
     note_auto_sync, old_copies, overview, pair_partner, remove_drive, remove_duplicates,
     resolve_two_versions, restore_replaced, restore_trashed, sync_folders, unpair,
     CancellationToken, Decision, Folder, FolderSyncOptions, FolderSyncReport, Identity,
-    KeepVersion, LocalFolder, PeerClientConfig, PeerServer, PeerServerConfig, RemoteFolder,
+    KeepVersion, LocalFolder, PeerClientConfig, PeerServer, PeerServerConfig, RemoteFolder, Rule,
     ServerCheck, Side, Transfer,
 };
 
@@ -508,7 +508,7 @@ fn paired_apps_talk_encrypted_and_pin_each_other() {
 fn a_folder_takes_one_sync_at_a_time() {
     let (a, b, c) = (Device::new(), Device::new(), Device::new());
     let mut busy = a.folder();
-    busy.open(b.folder().id()).unwrap();
+    busy.open(b.folder().id(), &Rule::default()).unwrap();
 
     let second = sync_folders(
         &mut c.folder(),
@@ -527,7 +527,7 @@ fn a_sync_stops_changing_a_folder_that_another_one_took_over() {
     a.write("notes.txt", "one");
     sync(&a, &b);
     let mut slept = b.folder();
-    let (files, _) = slept.open(a.folder().id()).unwrap();
+    let files = slept.open(a.folder().id(), &Rule::default()).unwrap().files;
     // As after a long sleep: the lock ran out and someone else holds it now.
     let lock = b.root.join(".syncflow/lease.json");
     let text = fs::read_to_string(&lock).unwrap();
@@ -587,8 +587,9 @@ impl Folder for SlowFolder {
     fn open(
         &mut self,
         other_id: &str,
-    ) -> sync_engine::PeerResult<(sync_engine::Manifest, sync_engine::StoredBase)> {
-        self.0.open(other_id)
+        rule: &Rule,
+    ) -> sync_engine::PeerResult<sync_engine::Opened> {
+        self.0.open(other_id, rule)
     }
     fn fetch(
         &mut self,
@@ -842,7 +843,7 @@ fn a_replaced_version_comes_back_and_spreads() {
     assert!(kept[0].since > 1_700_000_000.0);
     // Not while a sync uses the folder.
     let mut busy = b.folder();
-    busy.open("other").unwrap();
+    busy.open("other", &Rule::default()).unwrap();
     assert!(restore_replaced(&b.root, &b.state, &kept[0].id).is_err());
     drop(busy);
     assert_eq!(
@@ -941,7 +942,7 @@ fn old_copies_stay_within_each_devices_limit() {
 
     // During a sync the setting is kept, and applied when the sync ends.
     let mut busy = b.folder();
-    busy.open(a.folder().id()).unwrap();
+    busy.open(a.folder().id(), &Rule::default()).unwrap();
     limit_old_copies(&b.root, &b.state, Some(5)).unwrap();
     assert_eq!(replaced(&b).len(), 2);
     drop(busy);
@@ -989,7 +990,7 @@ fn old_copies_can_be_deleted_for_good() {
 
     // Not during a sync, which may be adding some.
     let mut busy = b.folder();
-    busy.open(a.folder().id()).unwrap();
+    busy.open(a.folder().id(), &Rule::default()).unwrap();
     assert!(delete_old_copies(&b.root, &b.state, true, true).is_err());
     drop(busy);
     assert_eq!(kept(), left);

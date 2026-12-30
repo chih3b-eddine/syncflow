@@ -137,6 +137,15 @@ private struct DeviceCard: View {
             if let progress = running?.progress { Bar(fraction: progress) }
             // A folder is changed on the device that owns it.
             FolderPath(path: device.folder)
+            ItemRow(action: { model.sheet = .mode(device) }) {
+                Image(systemName: device.mode == .twoWay ? "arrow.left.arrow.right" : "arrow.right")
+                Text(modeName(device.mode, from: device.source, here: "this Mac", there: device.name))
+                    .font(.system(size: 13))
+                    .lineLimit(2)
+                Spacer()
+                Note("Change", color: palette.accentText)
+            }
+            .disabled(running != nil)
         }
     }
 

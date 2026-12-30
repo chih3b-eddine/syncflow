@@ -35,6 +35,7 @@ protocol through Android's accessory mode (`usb.rs`, `usb_host.rs`).
 |---|---|
 | `node.json` | This device's id |
 | `links/<id>.json` | What both sides held after the last sync |
+| `rules.json` | The sync mode with each device, its source, and when it was chosen. A drive keeps its own in `.syncflow/` |
 | `partners.json`, `devices.json` | Paired devices: tokens to use, and hashes of tokens given out |
 | `drives.json`, `approved-deletions.json` | Drives; deletions approved but not yet done |
 | `auto-sync.json` | The last automatic sync with each device, so it is not repeated at once |
@@ -49,8 +50,10 @@ data follows its `chunk` message as raw bytes.
 1. `hello` / `hello_ack`: versions (`min_protocol` to `protocol`), names, ids.
 2. `auth` with a token, or pairing: `pair_start` and `pair_share` (SPAKE2), then
    `pair` and `paired`, each with a proof of the shared key.
-3. `folder_open`: the other device lists its folder, sending `working` meanwhile,
-   and answers `folder_opened` with its files and its record of the last sync.
+3. `folder_open`, with this side's `rule` (the sync mode). The other device lists its
+   folder, sending `working` meanwhile, and answers `folder_opened` with its files, its
+   record of the last sync and the rule both now use: the latest chosen. A side that
+   sends no rule is an older version, which may only sync both ways.
 4. `folder_get`, `folder_put`, `folder_remove`, `folder_rename`, one at a time.
 5. `folder_save` with the new record, then `folder_close`.
 

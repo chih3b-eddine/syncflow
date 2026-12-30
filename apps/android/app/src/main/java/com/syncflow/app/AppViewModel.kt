@@ -48,6 +48,8 @@ sealed interface Sheet {
 
     data class Remove(val device: DeviceSummary) : Sheet
 
+    data class Mode(val device: DeviceSummary) : Sheet
+
     /** [start] is the folder shown first; [drive] names the volume being added. */
     data class Folder(val start: String, val drive: String? = null) : Sheet
 
@@ -140,6 +142,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var wifiOnly by mutableStateOf(preferences.wifiOnly)
         private set
     var autoSync by mutableStateOf(preferences.autoSync)
+        private set
+    var mirrorDeletes by mutableStateOf(preferences.mirrorDeletes)
         private set
     var paused by mutableStateOf(preferences.paused)
         private set
@@ -403,7 +407,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 tellOnce(
                     outcome.deviceId,
                     "${count(pending.size, "deletion")} to approve",
-                    deletionQuestion(pending, "this phone", outcome.name) +
+                    outcome.question() +
                         "\nTo answer, press Sync next to ${outcome.name} under Devices.",
                 )
             } else {
@@ -537,6 +541,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun addDrive(name: String, path: String) {
         close()
         work({ addSyncDrive(stateDir, name, path) }) { refresh() }
+    }
+
+    /** Used from the next sync on, by the other device too. */
+    fun setMode(device: DeviceSummary, mode: SyncMode, source: Side) {
+        close()
+        work({ setSyncMode(stateDir, device.id, mode, source) }) { refresh() }
     }
 
     fun forget(device: DeviceSummary) {
@@ -686,6 +696,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (value) refresh()
     }
 
+    fun updateMirrorDeletes(value: Boolean) {
+        mirrorDeletes = value
+        preferences.mirrorDeletes = value
+    }
+
     fun updateDaily(value: Boolean) {
         dailyDriveSync = value
         preferences.dailyDriveSync = value
@@ -716,6 +731,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         updateStayReachable(preferences.stayReachable)
         updateWifiOnly(preferences.wifiOnly)
         updateAutoSync(preferences.autoSync)
+        updateMirrorDeletes(preferences.mirrorDeletes)
         updateDaily(preferences.dailyDriveSync)
         updateCheckUpdates(preferences.checkUpdates)
         updateIgnored(preferences.ignored)

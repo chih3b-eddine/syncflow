@@ -67,6 +67,7 @@ struct SheetHost: View {
         case .typeCode: return "Type a code"
         case .addDrive: return "SSD or USB drive"
         case .remove(let device): return "Remove \(device.name)?"
+        case .mode(let device): return "Sync mode for \(device.name)"
         case .approve(let approval):
             return "\(count(approval.pending.count, "deletion")) to approve"
         case .deleted(_, let replaced, _):
@@ -262,6 +263,8 @@ private struct SheetContent: View {
             PillButton(title: "Remove \(kind)", primary: false, wide: true, color: palette.bad) {
                 model.forget(device)
             }
+        case .mode(let device):
+            ModeView(device: device)
         case .approve(let approval):
             ApproveView(approval: approval)
         case let .deleted(files, replaced, restored):
@@ -367,6 +370,39 @@ private struct TypeCodeView: View {
     }
 }
 
+private struct ModeView: View {
+    @EnvironmentObject private var model: AppModel
+    let device: DeviceSummary
+    @State private var mode: SyncMode
+    @State private var source: Side
+
+    private let modes: [SyncMode] = [.twoWay, .mirror, .backup]
+
+    init(device: DeviceSummary) {
+        self.device = device
+        _mode = State(initialValue: device.mode)
+        _source = State(initialValue: device.source)
+    }
+
+    var body: some View {
+        DragSegments(titles: ["Both ways", "Mirror", "Backup"],
+                     selected: modes.firstIndex(of: mode) ?? 0) { mode = modes[$0] }
+        if mode != .twoWay {
+            Note("Files come from")
+            DragSegments(titles: ["This Mac", device.name],
+                         selected: source == .thisDevice ? 0 : 1) {
+                source = $0 == 0 ? .thisDevice : .otherDevice
+            }
+        }
+        Note(modeHelp(mode, from: source, here: "this Mac", there: device.name))
+        Note("Deleted and replaced files can be restored for 30 days, within the space for old "
+            + "copies. The mode applies from the next sync, on both devices.")
+        PillButton(title: "Use this mode", wide: true) {
+            model.setMode(device, mode, from: source)
+        }
+    }
+}
+
 private struct ApproveView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.palette) private var palette
@@ -376,9 +412,19 @@ private struct ApproveView: View {
     /// Only what was shown is answered.
     private var shown: [PendingDeletion] { Array(approval.pending.prefix(200)) }
 
+    private func whereItIs(_ item: PendingDeletion) -> String {
+        let here = item.deletedOn == .otherDevice
+        if approval.mode == .mirror { return "Only on \(here ? "this Mac" : approval.deviceName)" }
+        return here ? "Deleted on \(approval.deviceName), still on this Mac"
+            : "Deleted on this Mac, still on \(approval.deviceName)"
+    }
+
     var body: some View {
-        Note(deletionQuestion(approval.pending, here: "this Mac", there: approval.deviceName)
-            + " Choose Keep to put a file back where it was deleted. "
+        Note(deletionQuestion(approval.pending, here: "this Mac", there: approval.deviceName,
+                              mode: approval.mode)
+            + (approval.mode == .mirror
+                ? " Choose Keep to leave a file there; the next sync asks again. "
+                : " Choose Keep to put a file back where it was deleted. ")
             + "Nothing is deleted until you confirm.")
         scrolling(shown.count) {
             ForEach(shown, id: \.path) { item in
@@ -388,9 +434,7 @@ private struct ApproveView: View {
                 }) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.path).lineLimit(2)
-                        Note(item.deletedOn == .thisDevice
-                            ? "Deleted on this Mac, still on \(approval.deviceName)"
-                            : "Deleted on \(approval.deviceName), still on this Mac")
+                        Note(whereItIs(item))
                     }
                     Spacer()
                     Chip(keep ? "Keep" : "Delete", color: keep ? palette.ok : palette.bad)

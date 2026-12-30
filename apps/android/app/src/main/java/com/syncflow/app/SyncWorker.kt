@@ -30,7 +30,15 @@ class Outcome(
     val auto: Boolean = false,
     /** Started by the user, who is told how it went. */
     val asked: Boolean = !auto,
-)
+) {
+    /** Asks about the deletions waiting for an answer. */
+    fun question() = deletionQuestion(
+        report?.pendingDeletions.orEmpty(),
+        "this phone",
+        name,
+        report?.mode ?: SyncMode.TWO_WAY,
+    )
+}
 
 /** Process-wide view of the running sync, shared by the worker and the UI. */
 object SyncRunner {
@@ -207,7 +215,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             }
         }
         try {
-            val options = FolderOptions(request.decisions, preferences.ignored, false)
+            val options = FolderOptions(request.decisions, preferences.ignored, preferences.mirrorDeletes, false)
             val listener = progressListener(request)
             if (request.isDrive) {
                 syncFolderWithDrive(
@@ -281,7 +289,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         }
         val text = when {
             outcome.error != null -> outcome.error
-            pending.isNotEmpty() -> "${deletionQuestion(pending, "this phone", outcome.name)} Open SyncFlow to answer."
+            pending.isNotEmpty() -> "${outcome.question()} Open SyncFlow to answer."
             else -> "Finished"
         }
         val notification = NotificationCompat.Builder(applicationContext, channel())

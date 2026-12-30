@@ -58,6 +58,12 @@ struct Preferences {
         nonmutating set { defaults.set(newValue, forKey: "autoSync") }
     }
 
+    /// Mirrors delete files without asking, except the first time or when there are many.
+    var mirrorDeletes: Bool {
+        get { defaults.bool(forKey: "mirrorDeletes") }
+        nonmutating set { defaults.set(newValue, forKey: "mirrorDeletes") }
+    }
+
     /// Ids of devices whose sync was paused; they wait for "Resume".
     var paused: Set<String> {
         get { Set(defaults.stringArray(forKey: "paused") ?? []) }
@@ -84,7 +90,7 @@ struct Preferences {
     /// Back to the defaults; the sync folder and paused devices are no settings.
     func reset() {
         for key in ["theme", "deviceName", "reachable", "usbPhones", "autoSync",
-                    "dailyDriveSync", "vibrate", "exclusions"] {
+                    "mirrorDeletes", "dailyDriveSync", "vibrate", "exclusions"] {
             defaults.removeObject(forKey: key)
         }
     }

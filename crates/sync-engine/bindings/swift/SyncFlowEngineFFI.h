@@ -486,6 +486,11 @@ RustBuffer uniffi_sync_engine_fn_func_restore_deleted(RustBuffer root, RustBuffe
 RustBuffer uniffi_sync_engine_fn_func_restore_version(RustBuffer root, RustBuffer state_dir, RustBuffer id, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_SET_SYNC_MODE
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_SET_SYNC_MODE
+void uniffi_sync_engine_fn_func_set_sync_mode(RustBuffer state_dir, RustBuffer device_id, RustBuffer mode, RustBuffer source, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_SETTLE_VERSIONS
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_SETTLE_VERSIONS
 RustBuffer uniffi_sync_engine_fn_func_settle_versions(RustBuffer root, RustBuffer state_dir, RustBuffer copy, RustBuffer keep, RustCallStatus *_Nonnull out_status
@@ -909,6 +914,12 @@ uint16_t uniffi_sync_engine_checksum_func_restore_deleted(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_RESTORE_VERSION
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_RESTORE_VERSION
 uint16_t uniffi_sync_engine_checksum_func_restore_version(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_SET_SYNC_MODE
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_SET_SYNC_MODE
+uint16_t uniffi_sync_engine_checksum_func_set_sync_mode(void
     
 );
 #endif
