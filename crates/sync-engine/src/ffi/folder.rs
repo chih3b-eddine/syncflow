@@ -216,6 +216,23 @@ pub fn sync_folder_with_drive(
     run(mine, &mut other, options, listener, cancel)
 }
 
+/// Keep SyncFlow's own files in `data_dir`, not in the sync folder. Call it before anything else,
+/// and again when the sync folder changes. Brings over what older versions kept elsewhere.
+#[uniffi::export]
+pub fn prepare_storage(
+    root: String,
+    state_dir: String,
+    data_dir: String,
+    old_state_dir: Option<String>,
+) -> FolderResult<()> {
+    Ok(crate::place::prepare_storage(
+        Path::new(&root),
+        Path::new(&state_dir),
+        Path::new(&data_dir),
+        old_state_dir.as_deref().map(Path::new),
+    )?)
+}
+
 /// Files, their sync state and every device. Works offline.
 /// `ignored` is the setting, see [`FolderOptions`].
 #[uniffi::export]

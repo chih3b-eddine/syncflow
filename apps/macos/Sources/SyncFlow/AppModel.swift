@@ -105,7 +105,7 @@ private func describe(_ error: Error, name: String) -> String {
 @MainActor
 final class AppModel: ObservableObject {
     private let preferences: Preferences
-    private let stateDirectory: String
+    private var stateDirectory: String
 
     @Published var screen = Screen.devices
     @Published var sheet: Sheet?
@@ -197,10 +197,8 @@ final class AppModel: ObservableObject {
 
     init(preferences: Preferences = Preferences()) {
         self.preferences = preferences
-        let support = FileManager.default.urls(for: .applicationSupportDirectory,
-                                               in: .userDomainMask)[0]
-        stateDirectory = support.appendingPathComponent("SyncFlow/state").path
         folder = preferences.folder
+        stateDirectory = AppModel.prepareData(for: preferences.folder)
         theme = preferences.theme
         deviceName = preferences.deviceName
         reachable = preferences.reachable
@@ -211,6 +209,23 @@ final class AppModel: ObservableObject {
         usbPhones = preferences.usbPhones
         ignored = preferences.ignored
         vibrate = preferences.vibrate
+    }
+
+    /// Keeps SyncFlow's own files in `~/.syncflow`, and returns where its records are.
+    private static func prepareData(for folder: String) -> String {
+        let files = FileManager.default
+        let data = files.homeDirectoryForCurrentUser.appendingPathComponent(".syncflow")
+        let state = data.appendingPathComponent("state").path
+        // Where older versions kept them.
+        let old = files.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("SyncFlow/state").path
+        do {
+            try prepareStorage(root: folder, stateDir: state, dataDir: data.path, oldStateDir: old)
+        } catch {
+            // Paired devices must not seem gone because they could not be moved.
+            if !files.fileExists(atPath: state), files.fileExists(atPath: old) { return old }
+        }
+        return state
     }
 
     /// Called once the window appears.
@@ -720,6 +735,7 @@ final class AppModel: ObservableObject {
         }
         folder = chosen.path
         preferences.folder = chosen.path
+        stateDirectory = AppModel.prepareData(for: chosen.path)
         overview = nil
         fileView = FileView(sort: fileView.sort)
         restartServer()

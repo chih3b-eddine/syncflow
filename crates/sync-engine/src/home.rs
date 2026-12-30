@@ -17,6 +17,7 @@ use crate::listing::{usage, FileList, OverviewFile, Usage};
 use crate::local::LocalEndpoint;
 use crate::model::{FileEntry, Manifest};
 use crate::network::{is_excluded, PeerError, PeerResult};
+use crate::place::drive_metadata;
 use crate::retention;
 use crate::rules::{self, SyncMode};
 use crate::util;
@@ -339,7 +340,7 @@ pub fn limit_would_free(root: &Path, state_dir: &Path, limit: Option<u64>) -> Pe
     let drives = list_drives(state_dir)?;
     let drives = drives
         .iter()
-        .map(|drive| LocalEndpoint::new(Path::new(&drive.path)).metadata_root());
+        .filter_map(|drive| drive_metadata(&LocalEndpoint::new(Path::new(&drive.path))).ok());
     Ok(std::iter::once(local.metadata().to_path_buf())
         .chain(drives)
         .map(|metadata| retention::would_free(&metadata, limit))

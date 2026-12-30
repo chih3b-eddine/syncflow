@@ -51,6 +51,7 @@ class ReachableService : Service() {
         }
         // Android may have ended the whole app and only brought this back.
         if (!server.running) {
+            prepareData(this)
             runCatching { server.start(preferences.folder, filesDir.path, preferences.deviceName) }
         }
         // Without an intent, Android restarted it.

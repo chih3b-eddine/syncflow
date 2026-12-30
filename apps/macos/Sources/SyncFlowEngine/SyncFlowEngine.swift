@@ -4827,6 +4827,20 @@ public func pollUsbPhone(serverPort: UInt16) -> UsbPhone  {
     )
 })
 }
+/**
+ * Keep SyncFlow's own files in `data_dir`, not in the sync folder. Call it before anything else,
+ * and again when the sync folder changes. Brings over what older versions kept elsewhere.
+ */
+public func prepareStorage(root: String, stateDir: String, dataDir: String, oldStateDir: String?)throws   {try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_prepare_storage(
+        FfiConverterString.lower(root),
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(dataDir),
+        FfiConverterOptionString.lower(oldStateDir),uniffiCallStatus
+    )
+}
+}
 public func recentlyDeleted(root: String, stateDir: String)throws  -> [TrashedFile]  {
     return try  FfiConverterSequenceTypeTrashedFile.lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
         uniffiCallStatus in
@@ -5082,6 +5096,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_poll_usb_phone() != 26819) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_prepare_storage() != 55812) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_recently_deleted() != 48769) {

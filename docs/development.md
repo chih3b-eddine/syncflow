@@ -16,26 +16,38 @@ Rules that must hold:
 - One sync at a time per folder, enforced by a lease file that expires after
   two minutes.
 
-This data lives in `.syncflow/` inside the folder. Folders set up as a library by
-an old version use `SyncFlow/` instead. Pairings and device names are in the
-app's private storage.
+Sync folders hold only the user's files, and the second version of a file edited on
+both sides. SyncFlow's own files are in one hidden `.syncflow` folder per device
+(`place.rs`):
+
+| Device | Where | Records and keys (the state folder) |
+|---|---|---|
+| Mac | `~/.syncflow` | `~/.syncflow/state` |
+| Phone | `.syncflow` at the top of its storage | The app's private storage: any app with file access can read the rest |
+| SSD | `.syncflow` at the top of the drive | With the folder's data; an SSD has no keys |
+
+A sync folder on an external disk has its data at the top of that disk, so moving a
+file to the trash never means copying it. Older versions kept this data in `.syncflow`
+inside the sync folder, and the Mac's records in `~/Library/Application Support/SyncFlow`.
+`prepare_storage` moves both when the app starts.
 
 Devices use TCP port 49320 and UDP port 49321. A USB cable carries the same
 protocol through Android's accessory mode (`usb.rs`, `usb_host.rs`).
 
 ### Files
 
-| In `.syncflow/` | Holds |
+| In `.syncflow/folders/<name>-<hash>/` | Holds |
 |---|---|
 | `manifests/folder-cache.json` | Known hashes; safe to delete, costs a full read |
 | `staging/` | Unfinished copies (`.part`) and how far they got |
 | `versions/`, `trash/` | Replaced and deleted files, by time |
 
-| In the app's private storage | Holds |
+| In the state folder | Holds |
 |---|---|
 | `node.json` | This device's id |
 | `links/<id>.json` | What both sides held after the last sync |
-| `rules.json` | The sync mode with each device, its source, and when it was chosen. A drive keeps its own in `.syncflow/` |
+| `rules.json` | The sync mode with each device, its source, and when it was chosen. A drive keeps its own with its folder's data |
+| `data-folder.json` | Where this device's `.syncflow` folder is |
 | `partners.json`, `devices.json` | Paired devices: tokens to use, and hashes of tokens given out |
 | `drives.json`, `approved-deletions.json` | Drives; deletions approved but not yet done |
 | `auto-sync.json` | The last automatic sync with each device, so it is not repeated at once |

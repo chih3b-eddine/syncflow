@@ -15,6 +15,7 @@ use crate::lease::{acquire_lease, DestinationLease, DEFAULT_LEASE_TTL};
 use crate::local::{move_verified, LocalEndpoint};
 use crate::model::{ActionKind, Direction, FileEntry, Manifest, PlanAction};
 use crate::network::{apply_exclusions, is_excluded, PeerError, PeerResult};
+use crate::place;
 use crate::plan::{build_one_way_plan, build_plan, detect_renames};
 use crate::rules::{self, Rule, SyncMode};
 use crate::scan::{scan_directory_with_cache, ScanCache};
@@ -23,10 +24,10 @@ use crate::transfer::{
 };
 use crate::util;
 
-const LINKS_DIR: &str = "links";
+pub(crate) const LINKS_DIR: &str = "links";
 /// The least time between two progress reports during a file.
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
-const NODE_FILE: &str = "node.json";
+pub(crate) const NODE_FILE: &str = "node.json";
 const APPROVALS_FILE: &str = "approved-deletions.json";
 /// A mirror that may delete without asking still asks about more files than this, if they
 /// are also over a quarter of the target: the source may have lost them by accident.
@@ -271,7 +272,11 @@ impl LocalFolder {
             )));
         }
         let endpoint = LocalEndpoint::new(root);
-        let metadata = endpoint.metadata_root();
+        let metadata = match state_dir {
+            Some(state_dir) => place::device_metadata(&endpoint, state_dir)?,
+            None => place::drive_metadata(&endpoint)?,
+        };
+        place::settle(&endpoint, &metadata)?;
         for subdir in ["versions", "trash", "staging", "manifests"] {
             fs::create_dir_all(metadata.join(subdir))?;
         }

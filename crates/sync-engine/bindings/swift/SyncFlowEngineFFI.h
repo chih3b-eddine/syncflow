@@ -461,6 +461,11 @@ RustBuffer uniffi_sync_engine_fn_func_pairing_fingerprint(RustBuffer state_dir, 
 RustBuffer uniffi_sync_engine_fn_func_poll_usb_phone(uint16_t server_port, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_PREPARE_STORAGE
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_PREPARE_STORAGE
+void uniffi_sync_engine_fn_func_prepare_storage(RustBuffer root, RustBuffer state_dir, RustBuffer data_dir, RustBuffer old_state_dir, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_RECENTLY_DELETED
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_RECENTLY_DELETED
 RustBuffer uniffi_sync_engine_fn_func_recently_deleted(RustBuffer root, RustBuffer state_dir, RustCallStatus *_Nonnull out_status
@@ -884,6 +889,12 @@ uint16_t uniffi_sync_engine_checksum_func_pairing_fingerprint(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_POLL_USB_PHONE
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_POLL_USB_PHONE
 uint16_t uniffi_sync_engine_checksum_func_poll_usb_phone(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_PREPARE_STORAGE
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_PREPARE_STORAGE
+uint16_t uniffi_sync_engine_checksum_func_prepare_storage(void
     
 );
 #endif

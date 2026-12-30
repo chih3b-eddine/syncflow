@@ -13,7 +13,7 @@ use crate::home::list_drives;
 use crate::network::{PeerError, PeerResult};
 use crate::util;
 
-const RULES_FILE: &str = "rules.json";
+pub(crate) const RULES_FILE: &str = "rules.json";
 /// The only sync folder so far. Stored so that more can be added without a migration.
 const MAIN_FOLDER: &str = "main";
 

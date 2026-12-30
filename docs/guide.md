@@ -87,8 +87,8 @@ Files are encrypted while they travel between the apps, not where they are store
 
 **Replaced**: Settings → **Earlier versions** → **Restore**. The version it
 replaces is kept in turn. Look on the device where the file was replaced: that is
-where the copy is. On an SSD, copies are in the hidden `.syncflow` folder, under
-`versions/` and `trash/`.
+where the copy is. On an SSD, copies are in the hidden `.syncflow` folder at the top
+of the drive, under `folders/`, then `versions/` and `trash/`.
 
 Copies of both kinds are deleted for good after 30 days. To use less space, set
 Settings → **Space for old copies** on each device:
@@ -108,8 +108,10 @@ To delete copies yourself, on the device you are using:
 - **Lost phone**: remove it on every device it was paired with. This stops it
   syncing, but erases nothing on it.
 - **New phone or Mac**: install, choose a folder, pair, then sync.
-- **New SSD**: copy everything from the old one, including `.syncflow`, then add
-  the new folder.
+- **New SSD**: copy everything from the old one, including `.syncflow` at its top,
+  then add the new folder.
+- **Uninstalling**: `.syncflow` in your home folder or at the top of the phone's storage
+  stays, with your deleted files and earlier versions. Delete it if you do not need them.
 
 If you are asked about deletions you did not make, choose **Keep**.
 
