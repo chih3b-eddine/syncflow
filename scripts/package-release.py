@@ -85,28 +85,26 @@ def _add_bytes(tar: tarfile.TarFile, data: bytes, arcname: str,
 
 # --- macOS app (unsigned) ---
 
-def package_macos_app(out: Path, ver: str) -> Path:
+def package_macos_app(out: Path, ver: str, icon_optional: bool) -> Path:
     arch = "arm64"
     if platform.system() != "Darwin":
         raise SystemExit("the macOS app can only be built on a Mac")
     # The engine is linked statically, so the app is a single file.
     run(["sh", str(ROOT / "scripts" / "build-macos-engine.sh")])
-    run(["swift", "build", "-c", "release", "--arch", arch],
-        cwd=ROOT / "apps" / "macos")
-    binary = (ROOT / "apps" / "macos" / ".build" / f"{arch}-apple-macosx"
-              / "release" / "SyncFlow")
+    package = ROOT / "apps" / "macos"
+    build = ["swift", "build", "-c", "release", "--arch", arch]
+    run(build, cwd=package)
+    # The folder depends on the Swift version.
+    folder = subprocess.run([*build, "--show-bin-path"], cwd=package, check=True,
+                            stdout=subprocess.PIPE, text=True).stdout.strip()
+    binary = Path(folder) / "SyncFlow"
     if not binary.is_file():
-        # SwiftPM layout fallback (host-arch builds).
-        candidates = sorted((ROOT / "apps" / "macos" / ".build")
-                            .glob("*/release/SyncFlow"))
-        if not candidates:
-            raise SystemExit("SyncFlow binary not found after swift build")
-        binary = candidates[0]
+        raise SystemExit("SyncFlow binary not found after swift build")
 
     tarball = out / f"syncflow-v{ver}-macos-{arch}-unsigned.tar.gz"
     prefix = f"SyncFlow-{ver}-macos-{arch}-unsigned"
     with tempfile.TemporaryDirectory() as tmp:
-        app = make_app_bundle(binary, ver, Path(tmp))
+        app = make_app_bundle(binary, ver, Path(tmp), icon_optional)
         tar = _open_tar(tarball)
         try:
             _add_tree(tar, app, f"{prefix}/SyncFlow.app")
@@ -121,7 +119,8 @@ def package_macos_app(out: Path, ver: str) -> Path:
     return tarball
 
 
-def make_app_bundle(binary: Path, ver: str, folder: Path) -> Path:
+def make_app_bundle(binary: Path, ver: str, folder: Path,
+                    icon_optional: bool) -> Path:
     """Wrap the executable as SyncFlow.app, signed for this Mac only (ad hoc)."""
     app = folder / "SyncFlow.app"
     contents = app / "Contents"
@@ -134,8 +133,6 @@ def make_app_bundle(binary: Path, ver: str, folder: Path) -> Path:
         info = plistlib.load(handle)
     # Apple allows digits and dots only, so 1.2.0-rc.1 becomes 1.2.0.
     info["CFBundleShortVersionString"] = info["CFBundleVersion"] = ver.split("-")[0]
-    with open(contents / "Info.plist", "wb") as handle:
-        plistlib.dump(info, handle)
 
     logo = (ROOT / "apps" / "android" / "app" / "src" / "main" / "res"
             / "drawable-nodpi" / "logo.png")
@@ -151,8 +148,20 @@ def make_app_bundle(binary: Path, ver: str, folder: Path) -> Path:
     # The CI job "macos-icon" builds it, because that needs macOS 26.
     assets = ROOT / "apps" / "macos" / ".build" / "icon" / "Assets.car"
     if not assets.is_file():
-        run(["sh", str(ROOT / "scripts" / "build-macos-icon.sh")])
-    shutil.copyfile(assets, contents / "Resources" / "Assets.car")
+        try:
+            run(["sh", str(ROOT / "scripts" / "build-macos-icon.sh")])
+        except subprocess.CalledProcessError:
+            if not icon_optional:
+                raise
+            print("warning: no macOS 26 icon, which needs Xcode 26; "
+                  "using the plain one", file=sys.stderr)
+            assets = None
+    if assets:
+        shutil.copyfile(assets, contents / "Resources" / "Assets.car")
+    else:
+        del info["CFBundleIconName"]
+    with open(contents / "Info.plist", "wb") as handle:
+        plistlib.dump(info, handle)
     run(["codesign", "--force", "--sign", "-", str(app)])
     return app
 
@@ -176,6 +185,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="output directory (default: dist/)")
     parser.add_argument("--checksums-only", action="store_true",
                         help="only (re)write SHA256SUMS over --out")
+    parser.add_argument("--icon-optional", action="store_true",
+                        help="without Xcode 26, leave out the macOS 26 icon")
     args = parser.parse_args(argv)
 
     out = Path(args.out)
@@ -189,7 +200,7 @@ def main(argv: list[str] | None = None) -> int:
     ver = version()
     print(f"packaging SyncFlow {ver} into {out}")
 
-    app = package_macos_app(out, ver)
+    app = package_macos_app(out, ver, args.icon_optional)
     for path in (app, write_checksums(out)):
         print(f"  {path.name}  {path.stat().st_size} bytes")
     return 0

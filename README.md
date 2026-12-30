@@ -7,6 +7,37 @@ Files move directly between your devices. There is no cloud.
 - [Development](docs/development.md): how it works, build, test, release
 - [Security](SECURITY.md): what is protected, and how to report a problem
 
+## Build both apps
+
+You need a Mac with Apple silicon. Nothing has to be installed first. From this
+folder, with the version and the folder to put the apps in:
+
+```sh
+sh scripts/build-local.sh 1.2.3 ~/Desktop/SyncFlow
+```
+
+**Signing the Android app.** Android only updates an app with one signed with the
+same key. The script asks whether to create a key and where to keep it: a folder
+(`~/syncflow-signing` by default) with `release.keystore` and a random password in
+`password.txt`. Keep that folder safe and private, back it up, and pass it from
+then on:
+
+```sh
+sh scripts/build-local.sh 1.2.4 ~/Desktop/SyncFlow ~/syncflow-signing
+```
+
+If you answer no, the APK gets this Mac's debug key and does not install over one
+signed with your own. To use a keystore you already have, name it
+`release.keystore` and put its password in `password.txt` beside it.
+
+This gives `SyncFlow.app` and `syncflow-v1.2.3-android-arm64.apk`, or
+`...-arm64-debug.apk` with the debug key.
+
+The script downloads the tools (a few GB, every time) and deletes them when it
+ends. If Apple's Command Line Tools are missing, macOS asks to install them, and
+they stay. The script accepts the Android SDK licences for you. Without Xcode 26,
+the Mac app has the plain icon instead of the macOS 26 one.
+
 ## What works
 
 - **Two-way sync** between phone, Mac and SSD, over the local network, a USB cable or the drive itself
