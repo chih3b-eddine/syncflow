@@ -17,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.syncflow.engine.FileKind
+import com.syncflow.engine.KeepRule
 import com.syncflow.engine.Usage
 
 @Composable
@@ -26,22 +27,45 @@ fun StatsScreen(model: AppViewModel) = ScreenColumn {
         Note("Nothing to show yet.")
         return@ScreenColumn
     }
-    DeviceStats(model.deviceName, "now", overview.usage, 0)
-    overview.devices.forEachIndexed { index, device ->
-        val never = device.syncedAt.isEmpty()
-        DeviceStats(
-            device.name,
-            if (never) "never synced" else "last sync ${ago(device.syncedAt)}",
-            device.usage,
-            index + 1,
-        )
+    // Each folder once, with what removing its extra copies would free.
+    val duplicates = remember(overview) {
+        overview.rules.filter { it.folder.isNotEmpty() && model.cleanedElsewhere(it) == null }
+            .distinctBy { it.folder }
+            .map { rule ->
+                rule to rule.files.duplicates(KeepRule.Newest).groups
+                    .sumOf { it.size.toLong() * (it.copies.size - 1) }
+            }
+            .filter { it.second > 0 }
+    }
+    CompactGrid {
+        DeviceStats(model.deviceName, "now", overview.usage, 0) {
+            duplicates.forEach { (rule, bytes) ->
+                ItemRow(onClick = { model.browse(rule, BrowseTab.DUPLICATES) }) {
+                    Symbol(Glyphs.copies, size = 18.dp)
+                    Column(Modifier.weight(1f)) {
+                        Label("Duplicates in ${rule.name}")
+                        Note("${formatBytes(bytes)} to free up")
+                    }
+                    Note("Review", color = LocalPalette.current.accentText)
+                }
+            }
+        }
+        overview.devices.forEachIndexed { index, device ->
+            val never = device.syncedAt.isEmpty()
+            DeviceStats(
+                device.name,
+                if (never) "never synced" else "last sync ${ago(device.syncedAt)}",
+                device.usage,
+                index + 1,
+            )
+        }
     }
     Note("Other devices show what they held at their last sync. Tap a colour for details.")
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DeviceStats(name: String, whenSeen: String, usage: Usage, index: Int) {
+private fun DeviceStats(name: String, whenSeen: String, usage: Usage, index: Int, more: @Composable () -> Unit = {}) {
     var chosen by remember { mutableStateOf<FileKind?>(null) }
     val total = usage.bytes.toLong()
 
@@ -100,6 +124,7 @@ private fun DeviceStats(name: String, whenSeen: String, usage: Usage, index: Int
                 }
             }
         }
+        more()
     }
 }
 

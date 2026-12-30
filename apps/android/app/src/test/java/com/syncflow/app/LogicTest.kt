@@ -18,7 +18,7 @@ class LogicTest {
         val copy = ConflictCopy("docs/a.txt", Side.OTHER_DEVICE, "docs/a.syncflow-conflict-1.txt")
         assertEquals(
             "a.txt changed on this phone and on Mac. It is now the version from Mac; the one from " +
-                "this phone is kept too; choose one under Devices.",
+                "this phone is kept too; choose one under Rules.",
             conflictMessage(listOf(copy), "this phone", "Mac"),
         )
         assertTrue(conflictMessage(listOf(copy, copy), "this phone", "Mac").startsWith("2 files"))
@@ -54,10 +54,20 @@ class LogicTest {
             "2 files on this phone are not on Mac. Delete them on this phone?",
             deletionQuestion(listOf(there, there), "this phone", "Mac", SyncMode.MIRROR),
         )
-        assertEquals("Mirror: this phone → Mac", modeName(SyncMode.MIRROR, Side.THIS_DEVICE, "this phone", "Mac"))
         val full = FailedFile("a.txt", "not enough free space", Side.OTHER_DEVICE)
         assertEquals("Not updated on SSD: not enough free space", failureText(full, "this phone", "SSD"))
         assertEquals("Phone, Mac and SSD", names(listOf("Phone", "Mac", "SSD")))
+    }
+
+    @Test
+    fun foldersAndModesAreNamedForPeople() {
+        assertEquals("DCIM/Camera", shownPath("/storage/emulated/0/DCIM/Camera"))
+        assertEquals("~/Pictures/2026", shownPath("/Users/me/Pictures/2026"))
+        assertEquals("Photos", shownPath("Photos"))
+        assertTrue(
+            modeHelp(SyncMode.MIRROR, Side.THIS_DEVICE, "this phone", "Mac")
+                .startsWith("The folder on Mac becomes an exact copy of the one on this phone."),
+        )
     }
 
     @Test

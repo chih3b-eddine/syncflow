@@ -11,7 +11,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.syncflow.engine.DeviceKind
 import com.syncflow.engine.DeviceSummary
 
@@ -37,6 +36,11 @@ fun platformIcon(device: DeviceSummary) = when {
 
 @Composable
 fun DevicesScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
+    CompactGrid { Devices(model, withAccess) }
+}
+
+@Composable
+private fun Devices(model: AppViewModel, withAccess: Access) {
     val palette = LocalPalette.current
     NeedsAccess(withAccess, model)
     val overview = model.overview
@@ -50,7 +54,6 @@ fun DevicesScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
             }
             Chip("This phone", palette.accentText)
         }
-        FolderPath(model.folder) { withAccess { model.open(Sheet.Folder(model.folder)) } }
         overview?.usage?.let { usage ->
             Note(
                 "${count(usage.files.toInt(), "file")} · ${count(usage.folders.toInt(), "folder")} · " +
@@ -66,15 +69,6 @@ fun DevicesScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
         }
     }
 
-    val conflicts = overview?.conflicts?.size ?: 0
-    if (conflicts > 0) {
-        GlassCard(index = 1) {
-            Heading(if (conflicts == 1) "1 file has two versions" else "${count(conflicts, "file")} have two versions")
-            Note("Changed on two devices before they synced. Choose which version to keep on all of them.")
-            PillButton("Choose", Modifier.fillMaxWidth()) { withAccess { model.open(Sheet.Conflicts) } }
-        }
-    }
-
     overview?.devices?.forEachIndexed { index, device ->
         DeviceCard(model, device, index + 1, withAccess)
     }
@@ -83,7 +77,7 @@ fun DevicesScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
         GlassCard(index = 1) {
             Heading("Add your first device")
             Note(
-                "Tap + at the top to pair your Mac, or to add an SSD. Everything in your sync folder is then kept the same on both.",
+                "Tap + at the top to pair your Mac, or to add an SSD. Then add a rule to choose which folders are kept in sync.",
             )
         }
     }
@@ -101,23 +95,11 @@ fun RestartForDrive() {
 }
 
 @Composable
-private fun FolderPath(path: String, onChange: (() -> Unit)?) {
-    val shown = path.replace("/storage/emulated/0", "Internal storage")
-    ItemRow(onChange) {
-        Symbol(Glyphs.folder, size = 18.dp)
-        Label(shown.ifEmpty { "Shown after the first sync" }, Modifier.weight(1f), size = 13.sp, lines = 2)
-        if (onChange != null) Note("Change", color = LocalPalette.current.accentText)
-    }
-}
-
-@Composable
 private fun DeviceCard(model: AppViewModel, device: DeviceSummary, index: Int, withAccess: Access) {
     val palette = LocalPalette.current
     val online = device.id in model.connected
     val isDrive = device.kind == DeviceKind.DRIVE
-    val running = model.running?.takeIf { it.deviceId == device.id }
-    val waiting = device.waiting.toInt()
-    val paused = device.id in model.paused
+    val rules = model.overview?.rules.orEmpty().filter { it.device == device.id }
 
     GlassCard(Modifier.animateContentSize(), index) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -137,40 +119,25 @@ private fun DeviceCard(model: AppViewModel, device: DeviceSummary, index: Int, w
                 model.open(Sheet.Remove(device))
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f)) {
-                val (text, color) = when {
-                    running != null && running.progress == null -> "Comparing folders" to palette.accentText
-                    running != null -> "Copying files" to palette.accentText
-                    paused -> "Paused" to palette.warn
-                    device.syncedAt.isEmpty() -> "Never synced" to palette.warn
-                    waiting > 0 -> "${count(waiting, "change")} to sync" to palette.warn
-                    else -> "Synced" to palette.ok
+        ItemRow(
+            onClick = {
+                if (rules.isEmpty()) {
+                    withAccess { model.newRule(device.id) }
+                } else {
+                    model.deviceFilter = device.id
+                    model.show(Screen.RULES)
                 }
-                Note(text, color = color)
-                Note("Last sync: ${ago(device.syncedAt)}")
-            }
-            if (running != null) {
-                PillButton("Pause", primary = false, icon = Glyphs.sync, spinning = true) { model.pause(device) }
-            } else if (isDrive && !online) {
-                Chip("Plug in to sync")
-            } else {
-                PillButton(if (paused) "Resume" else "Sync", enabled = model.running == null, icon = Glyphs.sync) {
-                    withAccess { model.sync(device) }
-                }
-            }
-        }
-        running?.progress?.let { Bar(it) }
-        // A folder is changed on the device that owns it.
-        FolderPath(device.folder, null)
-        ItemRow(if (running == null) ({ model.open(Sheet.Mode(device)) }) else null) {
+            },
+        ) {
             Label(
-                modeName(device.mode, device.source, "this phone", device.name),
+                if (rules.isEmpty()) "No rules yet" else rules.joinToString { it.name },
                 Modifier.weight(1f),
-                size = 13.sp,
                 lines = 2,
             )
-            Note("Change", color = palette.accentText)
+            Note(
+                if (rules.isEmpty()) "Add a rule" else count(rules.size, "rule"),
+                color = palette.accentText,
+            )
         }
     }
 }

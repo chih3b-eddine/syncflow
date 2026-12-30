@@ -1,0 +1,321 @@
+package com.syncflow.app
+
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.toSize
+import com.syncflow.engine.DeviceKind
+import com.syncflow.engine.RuleState
+import com.syncflow.engine.RuleSummary
+import com.syncflow.engine.Side
+import com.syncflow.engine.SyncMode
+import kotlin.math.min
+
+/** The rules, each on a card; [cards] is told where they are. */
+@Composable
+fun RulesScreen(model: AppViewModel, withAccess: Access, cards: MutableMap<String, Rect>) = ScreenColumn {
+    NeedsAccess(withAccess, model)
+    val overview = model.overview ?: return@ScreenColumn
+    if (overview.rules.isEmpty()) {
+        FirstRule(model, withAccess, overview.devices.isEmpty())
+        return@ScreenColumn
+    }
+    Tools(model, withAccess)
+    // What waits for an answer comes first.
+    val rules = overview.rules.filter { model.deviceFilter == null || it.device == model.deviceFilter }
+        .sortedBy { !it.needsAnswer }
+    CompactGrid {
+        rules.forEachIndexed { index, rule ->
+            key(rule.id) {
+                Box(
+                    Modifier.onGloballyPositioned {
+                        cards[rule.id] = Rect(it.positionInRoot(), it.size.toSize())
+                    },
+                ) { RuleCard(model, rule, index, withAccess) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FirstRule(model: AppViewModel, withAccess: Access, noDevice: Boolean) = GlassCard {
+    if (noDevice) {
+        Heading("Add your first device")
+        Note("Pair your Mac or another phone, or add an SSD. Then choose which folders are kept in sync.")
+        PillButton("Add a device", Modifier.fillMaxWidth()) { withAccess { model.open(Sheet.Add) } }
+    } else {
+        Heading("Add your first rule")
+        Note("Choose two folders to keep in sync.")
+        PillButton("New rule", Modifier.fillMaxWidth()) { withAccess { model.newRule() } }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Tools(model: AppViewModel, withAccess: Access) {
+    val overview = model.overview ?: return
+    val devices = overview.devices.filter { device -> overview.rules.any { it.device == device.id } }
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ToolChip("All", selected = model.deviceFilter == null) { model.deviceFilter = null }
+        devices.forEach { device ->
+            ToolChip(device.name, selected = model.deviceFilter == device.id) { model.deviceFilter = device.id }
+        }
+        if (model.ready.size > 1 && model.running == null) {
+            ToolChip("Sync all", icon = Glyphs.sync) { withAccess { model.syncAll() } }
+        }
+    }
+}
+
+/** What a rule is doing or waiting for, in words. */
+fun ruleStatus(rule: RuleSummary, model: AppViewModel, palette: Palette): Pair<String, Color> {
+    val running = model.running?.takeIf { it.ruleId == rule.id }
+    val change = rule.change
+    val approval = model.approvals[rule.id]
+    return when {
+        running != null ->
+            (if (running.progress == null) "Comparing folders" else "Copying files") to palette.accentText
+
+        rule.state == RuleState.ASKED -> "Wants your answer" to palette.warn
+
+        rule.state == RuleState.WAITING -> "Waiting for you to accept on ${rule.deviceName}" to palette.warn
+
+        rule.state == RuleState.DECLINED -> "Declined on ${rule.deviceName}" to palette.bad
+
+        rule.problem.isNotEmpty() -> rule.problem.replaceFirstChar { it.uppercase() } to palette.bad
+
+        change?.askHere == true -> "Wants to become a mirror" to palette.warn
+
+        change != null -> "Becomes a mirror once you accept on ${rule.deviceName}" to palette.warn
+
+        rule.id in model.paused -> "Paused" to palette.warn
+
+        approval != null -> {
+            val pending = approval.report?.pendingDeletions?.size ?: 0
+            "${count(pending, "deletion")} to approve" to palette.warn
+        }
+
+        rule.syncedAt.isEmpty() -> "Never synced" to palette.warn
+
+        rule.waiting > 0uL -> "${count(rule.waiting.toInt(), "change")} to sync" to palette.warn
+
+        else -> "Synced" to palette.ok
+    }
+}
+
+/** Sync, Pause, Review, or why none is possible. */
+@Composable
+fun RuleAction(model: AppViewModel, rule: RuleSummary, withAccess: Access, modifier: Modifier = Modifier) {
+    val free = model.running == null
+    when {
+        model.running?.ruleId == rule.id ->
+            PillButton("Pause", modifier, primary = false, icon = Glyphs.sync, spinning = true) { model.pause(rule) }
+
+        rule.state == RuleState.DECLINED ->
+            PillButton("Remove", modifier, primary = false) { model.remove(rule.id) }
+
+        rule.needsAnswer || rule.id in model.approvals ->
+            PillButton("Review", modifier, enabled = free) { withAccess { model.act(rule) } }
+
+        rule.state == RuleState.WAITING -> Unit
+
+        rule.device !in model.connected ->
+            Chip(if (rule.kind == DeviceKind.DRIVE) "Plug in to sync" else "Not reachable")
+
+        else -> {
+            val name = if (rule.id in model.paused) "Resume" else "Sync"
+            PillButton(name, modifier, enabled = free && rule.problem.isEmpty(), icon = Glyphs.sync) {
+                withAccess { model.act(rule) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RuleCard(model: AppViewModel, rule: RuleSummary, index: Int, withAccess: Access) {
+    val palette = LocalPalette.current
+    val running = model.running?.takeIf { it.ruleId == rule.id }
+    val outline = if (rule.needsAnswer) {
+        Modifier.border(1.5.dp, palette.warn, RoundedCornerShape(28.dp))
+    } else {
+        Modifier
+    }
+    GlassCard(outline.animateContentSize(), index) {
+        Row(
+            Modifier.heightIn(min = 44.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Heading(rule.name, Modifier.weight(1f))
+            if (rule.automatic) Chip("Automatic")
+            if (running == null && (rule.state == RuleState.READY || rule.state == RuleState.WAITING)) {
+                RoundButton(Glyphs.more, "Edit ${rule.name}", filled = false) { withAccess { model.edit(rule) } }
+            }
+        }
+        RouteView(route(rule, model), moving = running != null)
+        Column {
+            val (text, color) = ruleStatus(rule, model, palette)
+            Note(text, color = color)
+            Note(
+                when (rule.state) {
+                    RuleState.ASKED -> "Added on ${rule.deviceName}. Nothing is copied yet."
+                    RuleState.READY -> "Last sync: ${ago(rule.syncedAt)}"
+                    else -> "Nothing is copied yet."
+                },
+            )
+        }
+        if (rule.state != RuleState.WAITING) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            ) {
+                if (rule.state == RuleState.READY && rule.problem.isEmpty()) {
+                    PillButton("Browse", primary = false, icon = Glyphs.folder) { withAccess { model.browse(rule) } }
+                }
+                RuleAction(model, rule, withAccess)
+            }
+        }
+        running?.progress?.let { Bar(it) }
+        if (rule.conflicts.isNotEmpty()) {
+            ItemRow(onClick = { withAccess { model.open(Sheet.Conflicts(rule.id)) } }) {
+                val number = rule.conflicts.size
+                Label(
+                    if (number == 1) "1 file has two versions" else "${count(number, "file")} have two versions",
+                    Modifier.weight(1f),
+                )
+                Note("Choose", color = palette.accentText)
+            }
+        }
+    }
+}
+
+/** The two ends of a rule, and how files go between them. */
+data class Route(
+    val mode: SyncMode,
+    val source: Side,
+    val here: String,
+    val there: String,
+    val name: String,
+    val kind: DeviceKind,
+    val platform: String,
+)
+
+fun route(rule: RuleSummary, model: AppViewModel, folder: String = rule.folder) = Route(
+    rule.mode,
+    rule.source,
+    folder,
+    rule.otherFolder,
+    rule.deviceName,
+    rule.kind,
+    model.overview?.devices?.firstOrNull { it.id == rule.device }?.platform.orEmpty(),
+)
+
+/** The source above the target; both ways, this phone comes first. */
+@Composable
+fun RouteView(route: Route, moving: Boolean = false, onSwap: (() -> Unit)? = null) {
+    val palette = LocalPalette.current
+    val fromHere = route.mode == SyncMode.TWO_WAY || route.source == Side.THIS_DEVICE
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Place(route, here = fromHere)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Wire(route.mode, moving)
+                val text = buildAnnotatedString {
+                    withStyle(SpanStyle(palette.accentText, fontWeight = FontWeight.SemiBold)) {
+                        append(route.mode.label)
+                    }
+                    append(" · ${route.mode.summary}")
+                }
+                Text(text, color = palette.mute, fontSize = 13.sp, lineHeight = 17.sp)
+            }
+            Place(route, here = !fromHere)
+        }
+        if (onSwap != null && route.mode != SyncMode.TWO_WAY) {
+            RoundButton(Glyphs.sort, "Swap direction", onClick = onSwap)
+        }
+    }
+}
+
+@Composable
+private fun Place(route: Route, here: Boolean) {
+    val icon: ImageVector = when {
+        here || route.platform == "android" -> Glyphs.phone
+        route.kind == DeviceKind.DRIVE -> Glyphs.drive
+        else -> Glyphs.computer
+    }
+    val path = if (here) route.here else route.there
+    val none = if (here || route.kind == DeviceKind.DRIVE) "No folder chosen yet" else "Chosen when it accepts"
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        IconTile(icon)
+        Column {
+            Label(if (here) "This phone" else route.name, weight = FontWeight.SemiBold)
+            Note(if (path.isEmpty()) none else shownPath(path))
+        }
+    }
+}
+
+/** The arrow between the two ends. Dots run along it while files are copied. */
+@Composable
+private fun Wire(mode: SyncMode, moving: Boolean) {
+    val color = LocalPalette.current.accentText
+    val run = if (moving) {
+        rememberInfiniteTransition(label = "wire").animateFloat(
+            0f,
+            1f,
+            infiniteRepeatable(tween(1100, easing = LinearEasing)),
+            label = "dots",
+        )
+    } else {
+        null
+    }
+    Canvas(Modifier.size(46.dp)) {
+        val middle = size.width / 2
+        val (top, bottom) = 5.dp.toPx() to 41.dp.toPx()
+        val tip = 5.dp.toPx()
+
+        fun line(from: Offset, to: Offset) = drawLine(color, from, to, 2.dp.toPx(), StrokeCap.Round)
+
+        fun head(end: Float, back: Float) {
+            line(Offset(middle - tip, end + back), Offset(middle, end))
+            line(Offset(middle + tip, end + back), Offset(middle, end))
+        }
+        line(Offset(middle, top), Offset(middle, bottom))
+        head(bottom, -tip)
+        if (mode == SyncMode.TWO_WAY) head(top, tip)
+        if (mode == SyncMode.BACKUP) {
+            val under = bottom + 4.dp.toPx()
+            line(Offset(middle - 6.dp.toPx(), under), Offset(middle + 6.dp.toPx(), under))
+        }
+        run?.value?.let { time ->
+            listOf(time, (time + 0.5f) % 1f).forEachIndexed { index, at ->
+                val along = if (mode == SyncMode.TWO_WAY && index == 1) 1f - at else at
+                val place = Offset(middle, top + (bottom - top) * along)
+                drawCircle(color, 3.5.dp.toPx(), place, alpha = (min(at, 1f - at) * 6).coerceAtMost(1f))
+            }
+        }
+    }
+}

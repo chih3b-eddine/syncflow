@@ -23,7 +23,9 @@ fun FolderPicker(start: String, root: String, onPick: (String) -> Unit) {
     }
     val atRoot = current.path == root
     Note("Everything inside the folder you choose is synced, subfolders included.")
-    Note(current.path.replace("/storage/emulated/0", "Internal storage"), color = palette.text)
+    // The phone's storage is a folder called "0".
+    val top = File(root).name.takeIf { it != "0" } ?: "Internal storage"
+    Note(if (atRoot) top else shownPath(current.path), color = palette.text)
     if (!atRoot) {
         ItemRow(onClick = { current.parentFile?.let { current = it } }, linger = true) { Label("‹ Back") }
     }
