@@ -32,10 +32,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
@@ -199,6 +201,28 @@ fun GlassCard(modifier: Modifier = Modifier, index: Int = 0, content: @Composabl
         content = content,
     )
 }
+
+/**
+ * Cards of one width, each in the highest place where it fits, so a tall one leaves no hole beside
+ * it. A phone shows one column.
+ */
+@Composable
+fun CompactGrid(modifier: Modifier = Modifier, content: @Composable () -> Unit) =
+    Layout(content, modifier) { cards, room ->
+        val gap = 14.dp.roundToPx()
+        val columns = ((room.maxWidth + gap) / (340.dp.roundToPx() + gap)).coerceAtLeast(1)
+        val width = (room.maxWidth - gap * (columns - 1)) / columns
+        val ends = IntArray(columns)
+        val placed = cards.map { it.measure(Constraints(minWidth = width, maxWidth = width)) }.map { card ->
+            val column = ends.indices.minBy { ends[it] }
+            val at = IntOffset(column * (width + gap), ends[column])
+            ends[column] += card.height + gap
+            card to at
+        }
+        layout(room.maxWidth, (ends.max() - gap).coerceAtLeast(0)) {
+            placed.forEach { (card, at) -> card.placeRelative(at) }
+        }
+    }
 
 @Composable
 fun Symbol(

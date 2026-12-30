@@ -8,12 +8,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.syncflow.engine.RetiredFolder
+import com.syncflow.engine.RuleState
+
+@Composable
+fun SettingsScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
+    CompactGrid { Settings(model, withAccess) }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
+private fun Settings(model: AppViewModel, withAccess: Access) {
     val palette = LocalPalette.current
     val context = LocalContext.current
+    val rules = model.overview?.rules.orEmpty()
+
+    // Folders of removed rules that still have old copies.
+    var retired by remember { mutableStateOf(emptyList<RetiredFolder>()) }
+    LaunchedEffect(model.copiesChanged, rules.size) { retired = model.retired() }
 
     GlassCard {
         Heading("Appearance")
@@ -28,6 +40,14 @@ fun SettingsScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
 
     GlassCard(index = 1) {
         Heading("Syncing")
+        ItemRow(onClick = { model.show(Screen.RULES) }) {
+            Column(Modifier.weight(1f)) {
+                Label("Automatic sync")
+                Note("Set on each rule")
+            }
+            val automatic = rules.count { it.automatic && it.state == RuleState.READY }
+            Note("On for ${count(automatic, "rule")}", color = palette.accentText)
+        }
         Toggle(
             "Reachable while open",
             "Paired devices can start a sync with this phone",
@@ -43,19 +63,12 @@ fun SettingsScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
             )
         }
         Toggle(
-            "Sync automatically",
-            "Soon after a file changes on this phone; deletions still ask",
-            model.autoSync,
-            model::updateAutoSync,
-        )
-        Toggle(
             "Delete in mirrors without asking",
             "Except the first time, and when many files are gone",
             model.mirrorDeletes,
             model::updateMirrorDeletes,
         )
         Toggle("Wi-Fi only", "Never use mobile data", model.wifiOnly, model::updateWifiOnly)
-        Toggle("Daily SSD sync", "While charging, if plugged in", model.dailyDriveSync, model::updateDaily)
         Toggle("Check for updates", "Once a day", model.checkUpdates, model::updateCheckUpdates)
         Fact("Encryption", "Set up by the pairing code", "Always on")
         Fact(
@@ -67,10 +80,12 @@ fun SettingsScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
 
     GlassCard(index = 2) {
         Heading("Storage and app")
-        Note("Ignored files, for example *.tmp, *.part")
+        Note("Ignored files in all rules, for example *.tmp, *.part")
         Field(model.ignored, "Nothing is ignored", model::updateIgnored)
         Label("Space for old copies")
-        Note("Deleted and replaced files, on this phone and on drives it syncs. The oldest go first.")
+        Note(
+            "Deleted and replaced files of each sync folder, on this phone and on drives it syncs. The oldest go first.",
+        )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             copyLimits.forEach { limit ->
                 ToolChip(limitName(limit), selected = model.copies?.let { it.limit == limit } ?: false) {
@@ -87,13 +102,14 @@ fun SettingsScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
                 }
             }
         }
-        ItemRow(onClick = { withAccess { model.showDeleted() } }) {
-            Label("Recently deleted", Modifier.weight(1f))
-            Note("Kept up to 30 days", color = palette.accentText)
-        }
-        ItemRow(onClick = { withAccess { model.showReplaced() } }) {
-            Label("Earlier versions", Modifier.weight(1f))
-            Note("Kept up to 30 days", color = palette.accentText)
+        if (retired.isNotEmpty()) {
+            ItemRow(onClick = { withAccess { model.open(Sheet.Retired(retired)) } }) {
+                Column(Modifier.weight(1f)) {
+                    Label("From removed rules")
+                    Note("Old copies you can still restore")
+                }
+                Note(count(retired.size, "folder"), color = palette.accentText)
+            }
         }
         ItemRow(onClick = { model.lookForUpdate() }) {
             Label("Check for updates now", Modifier.weight(1f))

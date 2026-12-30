@@ -2,7 +2,6 @@ package com.syncflow.app
 
 import android.content.Intent
 import android.net.Uri
-import android.os.Environment
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -24,10 +23,10 @@ import com.journeyapps.barcodescanner.ScanOptions
 import com.syncflow.engine.Decision
 import com.syncflow.engine.DeviceFilter
 import com.syncflow.engine.DeviceKind
-import com.syncflow.engine.DeviceSummary
 import com.syncflow.engine.FileView
 import com.syncflow.engine.KeepVersion
 import com.syncflow.engine.PendingDeletion
+import com.syncflow.engine.RuleSummary
 import com.syncflow.engine.Side
 import com.syncflow.engine.SortBy
 import com.syncflow.engine.SyncMode
@@ -49,18 +48,22 @@ private fun title(sheet: Sheet): String = when (sheet) {
 
     is Sheet.Remove -> "Remove ${sheet.device.name}?"
 
-    is Sheet.Mode -> "Sync mode for ${sheet.device.name}"
+    is Sheet.Rule -> sheet.name
 
-    is Sheet.Folder -> "Sync folder"
+    is Sheet.Answer -> "${sheet.rule.deviceName} wants to sync"
+
+    is Sheet.Change -> "${sheet.rule.deviceName} wants to sync"
 
     is Sheet.Approve -> {
         val pending = sheet.outcome.report?.pendingDeletions?.size ?: 0
         "${count(pending, "deletion")} to approve"
     }
 
-    is Sheet.Deleted -> if (sheet.replaced) "Earlier versions on this phone" else "Recently deleted on this phone"
+    is Sheet.Retired -> "From removed rules"
 
-    Sheet.Conflicts -> "Choose a version"
+    is Sheet.RetiredFiles -> sheet.folder.substringAfterLast('/')
+
+    is Sheet.Conflicts -> "Choose a version"
 
     is Sheet.Failed -> "${count(sheet.files.size, "file")} not synced with ${sheet.name}"
 
@@ -101,7 +104,7 @@ fun Sheets(model: AppViewModel) {
                     Choice("Computer or phone", "Scan its code, or show yours") {
                         model.open(Sheet.AddComputer)
                     }
-                    Choice("SSD or USB drive", "Plug it in and choose a folder on it") {
+                    Choice("SSD or USB drive", "Plug it in first") {
                         model.open(Sheet.AddDrive)
                     }
                 }
@@ -132,7 +135,8 @@ fun Sheets(model: AppViewModel) {
                 is Sheet.Remove -> {
                     val drive = sheet.device.kind == DeviceKind.DRIVE
                     Note(
-                        "${sheet.device.name} and this phone stop syncing. No files are deleted on either of them.",
+                        "${sheet.device.name} and this phone stop syncing, and their rules are removed. " +
+                            "No files are deleted on either of them.",
                     )
                     PillButton(
                         "Remove ${if (drive) "drive" else "device"}",
@@ -142,45 +146,26 @@ fun Sheets(model: AppViewModel) {
                     ) { model.forget(sheet.device) }
                 }
 
-                is Sheet.Mode -> ModeSheet(model, sheet.device)
+                is Sheet.Rule -> RuleEditor(model, sheet)
 
-                is Sheet.Folder -> {
-                    val drive = sheet.drive
-                    val root = if (drive != null) sheet.start else Environment.getExternalStorageDirectory().path
-                    FolderPicker(sheet.start, root) { path ->
-                        if (drive != null) model.addDrive(drive, path) else model.chooseFolder(path)
-                    }
-                }
+                is Sheet.Answer -> AnswerSheet(model, sheet.rule)
+
+                is Sheet.Change -> ChangeSheet(model, sheet.rule)
 
                 is Sheet.Approve -> ApproveSheet(model, sheet.outcome)
 
-                is Sheet.Deleted -> {
-                    val nothing = if (sheet.replaced) "replaced" else "deleted"
-                    if (sheet.restored.isNotEmpty()) {
-                        Note(
-                            "✓ Restored ${sheet.restored}",
-                            color = LocalPalette.current.ok,
-                        )
-                    }
-                    if (sheet.files.isEmpty()) Note("SyncFlow $nothing no files on this phone in the last 30 days.")
-                    if (sheet.files.isNotEmpty()) {
-                        Note(
-                            "Files a sync or you $nothing on this phone. Tap one to preview it.",
-                        )
-                    }
-                    sheet.files.take(100).forEach { file ->
-                        ItemRow(onClick = { model.open(Sheet.DeletedPreview(file, sheet)) }) {
-                            Column(Modifier.weight(1f)) {
-                                Label(file.path)
-                                Note("${formatBytes(file.size.toLong())} · $nothing ${day(file.since)}")
-                            }
-                            PillButton("Restore", primary = false) { model.restore(file, sheet.replaced) }
-                        }
+                is Sheet.Retired -> {
+                    Note("No rule uses these folders any more. Their old copies are listed until they expire.")
+                    sheet.folders.forEach { retired ->
+                        val size = formatBytes((retired.deleted + retired.replaced).toLong())
+                        Choice(shownPath(retired.folder), size) { model.open(Sheet.RetiredFiles(retired.folder)) }
                     }
                 }
 
+                is Sheet.RetiredFiles -> DeletedList(model, sheet.folder, retired = true)
+
                 is Sheet.Preview -> {
-                    Preview(File(model.folder, sheet.path))
+                    Preview(File(sheet.folder, sheet.path))
                     if (sheet.toggle != null || sheet.removing) {
                         Note(sheet.path)
                         PillButton(
@@ -196,15 +181,16 @@ fun Sheets(model: AppViewModel) {
                 }
 
                 is Sheet.DeletedPreview -> {
+                    val back = { if (sheet.retired) model.open(Sheet.RetiredFiles(sheet.folder)) else model.close() }
                     Preview(File(sheet.file.location))
-                    PillButton("Restore", Modifier.fillMaxWidth()) { model.restore(sheet.file, sheet.list.replaced) }
-                    DeleteForGood(model, sheet)
-                    PillButton("Back to the list", Modifier.fillMaxWidth(), primary = false) {
-                        model.open(sheet.list)
+                    PillButton("Restore", Modifier.fillMaxWidth()) {
+                        model.restore(sheet.file, sheet.folder, sheet.replaced)
+                        back()
                     }
+                    DeleteForGood(model, sheet, back)
                 }
 
-                Sheet.Conflicts -> ConflictSheet(model)
+                is Sheet.Conflicts -> ConflictSheet(model, sheet.ruleId)
 
                 is Sheet.Failed -> {
                     Note("The other files were synced. These are tried again at the next sync with ${sheet.name}.")
@@ -224,17 +210,26 @@ fun Sheets(model: AppViewModel) {
 
                 is Sheet.Notice -> {
                     Note(sheet.text)
-                    if (sheet.conflicts) {
-                        PillButton("Choose a version", Modifier.fillMaxWidth(), primary = false) {
-                            model.open(Sheet.Conflicts)
+                    when (val offer = sheet.offer) {
+                        is Offer.Versions -> {
+                            PillButton("Choose a version", Modifier.fillMaxWidth(), primary = false) {
+                                model.open(Sheet.Conflicts(offer.ruleId))
+                            }
+                            PillButton("OK", Modifier.fillMaxWidth()) { model.close() }
                         }
+
+                        is Offer.Rule -> {
+                            PillButton("Add a rule", Modifier.fillMaxWidth()) { model.newRule(offer.device) }
+                            PillButton("Later", Modifier.fillMaxWidth(), primary = false) { model.close() }
+                        }
+
+                        null -> PillButton("OK", Modifier.fillMaxWidth()) { model.close() }
                     }
-                    PillButton("OK", Modifier.fillMaxWidth()) { model.close() }
                 }
 
                 Sheet.Reset -> {
                     Note(
-                        "Only on this phone. Your files, sync folder and paired devices stay. The name of this phone is reset too.",
+                        "Only on this phone. Your files, rules and paired devices stay. The name of this phone is reset too.",
                     )
                     PillButton(
                         "Reset settings",
@@ -285,7 +280,7 @@ fun Sheets(model: AppViewModel) {
 
 /** Deletes the file in the preview for good, at the second tap. */
 @Composable
-private fun DeleteForGood(model: AppViewModel, sheet: Sheet.DeletedPreview) {
+private fun DeleteForGood(model: AppViewModel, sheet: Sheet.DeletedPreview, done: () -> Unit) {
     var sure by remember(sheet) { mutableStateOf(false) }
     if (sure) Note("This deletes the copy on this phone. You can’t undo this.")
     PillButton(
@@ -293,7 +288,14 @@ private fun DeleteForGood(model: AppViewModel, sheet: Sheet.DeletedPreview) {
         Modifier.fillMaxWidth(),
         primary = false,
         color = LocalPalette.current.bad,
-    ) { if (sure) model.deleteForGood(sheet.file, sheet.list.replaced) else sure = true }
+    ) {
+        if (sure) {
+            model.deleteForGood(sheet.file, sheet.folder, sheet.replaced)
+            done()
+        } else {
+            sure = true
+        }
+    }
 }
 
 @Composable
@@ -340,7 +342,7 @@ private fun DriveSheet(model: AppViewModel) {
     }
     volumes.forEach { volume ->
         if (remember(volume) { volume.readable() }) {
-            Choice(volume.name, "Choose a folder on it") { model.open(Sheet.Folder(volume.path, volume.name)) }
+            Choice(volume.name, "Plugged in") { model.addDrive(volume.name, volume.path) }
         } else {
             Heading(volume.name)
             RestartForDrive()
@@ -349,16 +351,17 @@ private fun DriveSheet(model: AppViewModel) {
 }
 
 @Composable
-private fun ConflictSheet(model: AppViewModel) {
-    val conflicts = model.overview?.conflicts.orEmpty()
+private fun ConflictSheet(model: AppViewModel, ruleId: String) {
+    val rule = model.overview?.rules?.firstOrNull { it.id == ruleId } ?: return
+    val conflicts = rule.conflicts
     if (conflicts.isEmpty()) Note("Every file has one version.")
-    conflicts.take(20).forEach { versions -> key(versions.copy.path) { ConflictRow(model, versions) } }
+    conflicts.take(20).forEach { versions -> key(versions.copy.path) { ConflictRow(model, rule, versions) } }
     if (conflicts.size > 20) Note("The other ${conflicts.size - 20} are shown after these.")
 }
 
 /** Both versions of one file. The one not kept stays 30 days. */
 @Composable
-private fun ConflictRow(model: AppViewModel, versions: TwoVersions) {
+private fun ConflictRow(model: AppViewModel, rule: RuleSummary, versions: TwoVersions) {
     // Shown under the file until one is chosen.
     var shown by remember { mutableStateOf<VersionFile?>(null) }
     val newerIsFile = versions.file.mtime >= versions.copy.mtime
@@ -372,19 +375,20 @@ private fun ConflictRow(model: AppViewModel, versions: TwoVersions) {
                 Label(if (newer) "Newer version" else "Older version")
                 Note("${day(version.mtime)} · ${formatBytes(version.size.toLong())} · tap to preview")
             }
-            PillButton("Keep", primary = false) { model.settle(versions, keep) }
+            PillButton("Keep", primary = false) { model.settle(versions, rule, keep) }
         }
-        if (shown == version) Preview(File(model.folder, version.path))
+        if (shown == version) Preview(File(rule.folder, version.path))
     }
-    PillButton("Keep both", Modifier.fillMaxWidth(), primary = false) { model.settle(versions, KeepVersion.BOTH) }
+    PillButton("Keep both", Modifier.fillMaxWidth(), primary = false) { model.settle(versions, rule, KeepVersion.BOTH) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FilterSheet(model: AppViewModel) {
     val view = model.fileView
-    val files = model.overview?.files
-    val devices = model.overview?.devices.orEmpty()
+    val files = model.browsed?.files
+    val sharing = model.rulesAt(model.browsed?.folder.orEmpty()).map { it.device }
+    val devices = model.overview?.devices.orEmpty().filter { it.id in sharing }
 
     fun choose(next: FileView) {
         model.fileView = next
@@ -502,23 +506,6 @@ private fun TypeSheet(model: AppViewModel) {
 }
 
 @Composable
-private fun ModeSheet(model: AppViewModel, device: DeviceSummary) {
-    var mode by remember { mutableStateOf(device.mode) }
-    var source by remember { mutableStateOf(device.source) }
-    Segments(listOf("Both ways", "Mirror", "Backup"), mode.ordinal) { mode = SyncMode.entries[it] }
-    if (mode != SyncMode.TWO_WAY) {
-        Note("Files come from")
-        Segments(listOf("This phone", device.name), source.ordinal) { source = Side.entries[it] }
-    }
-    Note(modeHelp(mode, source, "this phone", device.name))
-    Note(
-        "Deleted and replaced files can be restored for 30 days, within the space for old copies. " +
-            "The mode applies from the next sync, on both devices.",
-    )
-    PillButton("Use this mode", Modifier.fillMaxWidth()) { model.setMode(device, mode, source) }
-}
-
-@Composable
 private fun ApproveSheet(model: AppViewModel, outcome: Outcome) {
     val palette = LocalPalette.current
     val pending: List<PendingDeletion> = outcome.report?.pendingDeletions.orEmpty()
@@ -536,9 +523,9 @@ private fun ApproveSheet(model: AppViewModel, outcome: Outcome) {
             Column(Modifier.weight(1f)) {
                 Label(item.path)
                 val (gone, left) = if (item.deletedOn == Side.THIS_DEVICE) {
-                    "this phone" to outcome.name
+                    "this phone" to outcome.deviceName
                 } else {
-                    outcome.name to "this phone"
+                    outcome.deviceName to "this phone"
                 }
                 Note(if (mirror) "Only on $left" else "Deleted on $gone, still on $left")
             }

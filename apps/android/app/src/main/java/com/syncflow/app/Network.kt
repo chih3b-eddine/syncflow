@@ -37,9 +37,9 @@ class PhoneServer private constructor(context: Context) {
     private var server: PeerServerHandle? = null
     private var discovery: DiscoveryResponderHandle? = null
 
-    fun start(folder: String, stateDir: String, name: String) {
+    fun start(stateDir: String, name: String) {
         stop()
-        server = startDeviceServer(folder, stateDir, SERVER_PORT.toUShort(), name, null)
+        server = startDeviceServer(stateDir, SERVER_PORT.toUShort(), name, null)
         // Being found again after an address change is a convenience only.
         discovery = runCatching {
             startDiscoveryResponder(name, SERVER_PORT.toUShort(), "0.0.0.0", DISCOVERY_PORT.toUShort())
@@ -51,6 +51,9 @@ class PhoneServer private constructor(context: Context) {
 
     /** Whether another device is syncing with this phone right now. */
     val syncing get() = server?.isSyncing() == true
+
+    /** Changes whenever another device paired, changed the rules or synced. */
+    val news get() = server?.news() ?: 0uL
 
     /** While a code is set, a device presenting it may pair. */
     fun offerPairing(code: String?) {

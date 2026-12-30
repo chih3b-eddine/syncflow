@@ -18,12 +18,14 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
 /** The sync running right now. [progress] is null while folders are compared. */
-data class RunState(val deviceId: String, val progress: Float? = null)
+data class RunState(val ruleId: String, val progress: Float? = null)
 
 /** A finished sync; deliberately not a data class, so repeats are new events. */
 class Outcome(
-    val deviceId: String,
+    val ruleId: String,
+    /** The rule's name. */
     val name: String,
+    val deviceName: String,
     val report: FolderSyncReport?,
     val error: String?,
     /** Started by itself, so it does not interrupt the user. */
@@ -35,7 +37,7 @@ class Outcome(
     fun question() = deletionQuestion(
         report?.pendingDeletions.orEmpty(),
         "this phone",
-        name,
+        deviceName,
         report?.mode ?: SyncMode.TWO_WAY,
     )
 }
@@ -66,15 +68,15 @@ object SyncRunner {
     }
 }
 
-/** One sync to run: with whom, and the answers about deleted files. */
+/** One sync to run: a rule, and the answers about deleted files. */
 data class SyncRequest(
-    val deviceId: String,
+    val ruleId: String,
     val name: String,
-    val isDrive: Boolean,
+    val deviceName: String,
     val decisions: Map<String, Decision> = emptyMap(),
     /** For an automatic sync: the changes that started it. */
     val changeId: String? = null,
-    /** False for the daily drive sync. Not stored: that one never waits in the queue. */
+    /** False when the user is not told that all went well. */
     val asked: Boolean = changeId == null,
 ) {
     /** Stored in a file because work data is limited to 10 KB. */
@@ -82,10 +84,11 @@ data class SyncRequest(
         val answers = JSONObject()
         decisions.forEach { (path, decision) -> answers.put(path, decision.name) }
         val json = JSONObject()
-            .put("deviceId", deviceId)
+            .put("ruleId", ruleId)
             .put("name", name)
-            .put("isDrive", isDrive)
+            .put("deviceName", deviceName)
             .put("decisions", answers)
+            .put("asked", asked)
             .putOpt("changeId", changeId)
         val directory = File(context.filesDir, "jobs").apply { mkdirs() }
         return File.createTempFile("sync", ".json", directory).apply { writeText(json.toString()) }
@@ -96,43 +99,49 @@ data class SyncRequest(
             val json = JSONObject(file.readText())
             val answers = json.getJSONObject("decisions")
             return SyncRequest(
-                json.getString("deviceId"),
+                json.getString("ruleId"),
                 json.getString("name"),
-                json.getBoolean("isDrive"),
+                json.getString("deviceName"),
                 answers.keys().asSequence().associateWith { Decision.valueOf(answers.getString(it)) },
                 if (json.has("changeId")) json.getString("changeId") else null,
+                json.getBoolean("asked"),
             )
         }
     }
 }
 
+/** An automatic sync of this rule. */
+fun RuleSummary.automaticRequest() = SyncRequest(id, name, deviceName, changeId = changeId)
+
 /**
- * The device to sync by itself now, if any. It looks twice, ten seconds apart:
- * files that are still being written are left for the next time.
+ * The rule to sync by itself now, if any, leaving out those in [tried]. It looks twice, ten
+ * seconds apart: files that are still being written are left for the next time.
  */
-suspend fun deviceDue(context: Context, stateDir: String): DeviceSummary? = withContext(Dispatchers.IO) {
-    val preferences = Preferences(context)
+suspend fun ruleDue(context: Context, stateDir: String, tried: Set<String> = emptySet()): RuleSummary? =
+    withContext(Dispatchers.IO) {
+        val preferences = Preferences(context)
+        val paused = preferences.paused
 
-    fun due() = runCatching {
-        folderOverview(preferences.folder, stateDir, preferences.ignored)
-    }.getOrNull()?.devices.orEmpty().filter { it.syncDue && it.id !in preferences.paused }
+        fun due() = runCatching { rulesOverview(stateDir, preferences.ignored) }.getOrNull()?.rules.orEmpty()
+            // Versions before there were rules paused whole devices.
+            .filter { it.syncDue && it.id !in tried && it.id !in paused && it.device !in paused }
 
-    val before = due().associate { it.id to it.changeId }
-    if (before.isEmpty()) return@withContext null
-    delay(10_000)
-    due().filter { before[it.id] == it.changeId }.firstOrNull {
-        when {
-            it.kind == DeviceKind.DRIVE -> File(it.folder).isDirectory
-            preferences.wifiOnly && !isUsbConnected() && !onWifi(context) -> false
-            else -> isDeviceReachable(stateDir, it.id, connectionTo("", 0, preferences.deviceName))
+        val before = due().associate { it.id to it.changeId }
+        if (before.isEmpty()) return@withContext null
+        delay(10_000)
+        due().filter { before[it.id] == it.changeId }.firstOrNull {
+            when {
+                it.kind == DeviceKind.DRIVE -> driveLocation(stateDir, it.device) != null
+                preferences.wifiOnly && !isUsbConnected() && !onWifi(context) -> false
+                else -> contactDevice(stateDir, it.device, connectionTo("", 0, preferences.deviceName)) != null
+            }
         }
     }
-}
 
 fun connectionTo(host: String, port: Int, deviceName: String) =
     PeerConnectionConfig(host, port.toUShort(), deviceName, "android")
 
-/** Runs syncs as a foreground service: one request, the daily drive sync, or whatever is due. */
+/** Runs syncs as a foreground service: one request, or whatever is due. */
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     private val notifications = context.getSystemService(NotificationManager::class.java)
     private val preferences = Preferences(context)
@@ -143,22 +152,15 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val path = inputData.getString(KEY_REQUEST)
         if (inputData.getBoolean(KEY_AUTO, false)) {
             if (Environment.isExternalStorageManager() && !SyncRunner.autoQueued) {
-                // Each device at most once; what is left waits for the next time.
+                // Each rule at most once; what is left waits for the next time.
                 val tried = mutableSetOf<String>()
                 while (true) {
-                    val device = deviceDue(applicationContext, stateDir)?.takeIf { tried.add(it.id) } ?: break
-                    val isDrive = device.kind == DeviceKind.DRIVE
-                    run(SyncRequest(device.id, device.name, isDrive, changeId = device.changeId))
+                    val rule = ruleDue(applicationContext, stateDir, tried) ?: break
+                    tried += rule.id
+                    run(rule.automaticRequest())
                 }
             }
-        } else if (path == null) {
-            // Unplugged drives are skipped quietly.
-            val overview = runCatching { folderOverview(preferences.folder, stateDir, "") }.getOrNull()
-                ?: return Result.success()
-            overview.devices
-                .filter { it.kind == DeviceKind.DRIVE && File(it.folder).isDirectory && it.id !in preferences.paused }
-                .forEach { run(SyncRequest(it.id, it.name, true, asked = false)) }
-        } else {
+        } else if (path != null) {
             val file = File(path)
             val request = runCatching { SyncRequest.load(file) }.getOrNull()
             try {
@@ -174,20 +176,28 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
     private suspend fun run(request: SyncRequest) = SyncRunner.lock.withLock {
         val auto = request.changeId != null
-        SyncRunner.state.value = RunState(request.deviceId)
+        SyncRunner.state.value = RunState(request.ruleId)
         // Android may refuse a foreground start from the background. The sync
         // still runs, and an interrupted copy resumes next time.
         runCatching { setForeground(foregroundInfo(request.name, null)) }
         val outcome = try {
             val report = withContext(Dispatchers.IO) { sync(request) }
             note(request, finished = !report.cancelled)
-            Outcome(request.deviceId, request.name, report, null, auto, request.asked)
+            Outcome(request.ruleId, request.name, request.deviceName, report, null, auto, request.asked)
         } catch (error: CancellationException) {
             note(request, finished = false)
             throw error
         } catch (error: Exception) {
             note(request, finished = false)
-            Outcome(request.deviceId, request.name, null, explain(error, request.name), auto, request.asked)
+            Outcome(
+                request.ruleId,
+                request.name,
+                request.deviceName,
+                null,
+                explain(error, request.deviceName),
+                auto,
+                request.asked,
+            )
         } finally {
             SyncRunner.state.value = null
         }
@@ -198,7 +208,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     /** So that the same changes are not tried again at once. */
     private fun note(request: SyncRequest, finished: Boolean) {
         val changes = request.changeId ?: return
-        runCatching { noteAutoSync(stateDir, request.deviceId, changes, finished) }
+        runCatching { noteAutoSync(stateDir, request.ruleId, changes, finished) }
     }
 
     private suspend fun sync(request: SyncRequest): FolderSyncReport = coroutineScope {
@@ -218,26 +228,14 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         try {
             val options = FolderOptions(request.decisions, preferences.ignored, preferences.mirrorDeletes, false)
             val listener = progressListener(request)
-            if (request.isDrive) {
-                syncFolderWithDrive(
-                    preferences.folder,
-                    stateDir,
-                    request.deviceId,
-                    options,
-                    listener,
-                    handle,
-                )
-            } else {
-                syncFolderWithDevice(
-                    preferences.folder,
-                    stateDir,
-                    request.deviceId,
-                    connectionTo("", 0, preferences.deviceName),
-                    options,
-                    listener,
-                    handle,
-                )
-            }
+            syncRule(
+                stateDir,
+                request.ruleId,
+                connectionTo("", 0, preferences.deviceName),
+                options,
+                listener,
+                handle,
+            )
         } finally {
             watcher.cancelAndJoin()
             SyncRunner.handle = null
@@ -252,7 +250,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             val total = progress.bytesTotal.toLong()
             if (total <= 0) return
             val done = progress.bytesDone.toLong().toFloat() / total
-            SyncRunner.state.value = RunState(request.deviceId, done)
+            SyncRunner.state.value = RunState(request.ruleId, done)
             val percent = (done * 100).toInt()
             if (percent != shownPercent) {
                 shownPercent = percent
@@ -264,7 +262,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
     private fun progressNotification(name: String, percent: Int?) =
         NotificationCompat.Builder(applicationContext, channel())
             .setSmallIcon(android.R.drawable.stat_notify_sync)
-            .setContentTitle("Syncing with $name")
+            .setContentTitle("Syncing $name")
             .setProgress(100, percent ?: 0, percent == null)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -295,7 +293,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         }
         val notification = NotificationCompat.Builder(applicationContext, channel())
             .setSmallIcon(android.R.drawable.stat_notify_sync)
-            .setContentTitle("Sync with ${outcome.name}")
+            .setContentTitle("${outcome.name}, with ${outcome.deviceName}")
             .setContentText(text)
             // Long names and questions stay readable.
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
@@ -313,7 +311,6 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
     companion object {
         private const val QUEUE = "folder-sync"
-        private const val DAILY = "daily-drive-sync"
         private const val AUTO = "auto-sync"
         private const val KEY_REQUEST = "request"
         private const val KEY_AUTO = "auto"
@@ -332,6 +329,8 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         /** Every 15 minutes, the most often Android allows while the app is hidden. */
         fun setAuto(context: Context, enabled: Boolean) {
             val manager = WorkManager.getInstance(context)
+            // From versions that synced drives by a setting.
+            manager.cancelUniqueWork("daily-drive-sync")
             if (!enabled) {
                 manager.cancelUniqueWork(AUTO)
                 return
@@ -341,19 +340,6 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                 .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build())
                 .build()
             manager.enqueueUniquePeriodicWork(AUTO, ExistingPeriodicWorkPolicy.UPDATE, work)
-        }
-
-        /** Daily while charging. Android decides the exact time. */
-        fun setDaily(context: Context, enabled: Boolean) {
-            val manager = WorkManager.getInstance(context)
-            if (!enabled) {
-                manager.cancelUniqueWork(DAILY)
-                return
-            }
-            val work = PeriodicWorkRequestBuilder<SyncWorker>(1, TimeUnit.DAYS)
-                .setConstraints(Constraints.Builder().setRequiresCharging(true).build())
-                .build()
-            manager.enqueueUniquePeriodicWork(DAILY, ExistingPeriodicWorkPolicy.UPDATE, work)
         }
     }
 }

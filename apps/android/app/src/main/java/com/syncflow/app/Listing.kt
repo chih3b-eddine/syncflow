@@ -5,6 +5,8 @@ import com.syncflow.engine.FailedFile
 import com.syncflow.engine.FileKind
 import com.syncflow.engine.FolderSyncReport
 import com.syncflow.engine.PendingDeletion
+import com.syncflow.engine.RuleState
+import com.syncflow.engine.RuleSummary
 import com.syncflow.engine.Side
 import com.syncflow.engine.SortBy
 import com.syncflow.engine.SyncMode
@@ -56,31 +58,42 @@ fun syncSummary(report: FolderSyncReport, here: String, there: String): String {
     return if (lines.isEmpty()) "Both already had the same files." else lines.joinToString("\n")
 }
 
-/** "Both ways", or which way files go. */
-fun modeName(mode: SyncMode, source: Side, here: String, there: String): String {
-    val way = if (source == Side.THIS_DEVICE) "$here → $there" else "$there → $here"
-    return when (mode) {
+val SyncMode.label
+    get() = when (this) {
         SyncMode.TWO_WAY -> "Both ways"
-        SyncMode.MIRROR -> "Mirror: $way"
-        SyncMode.BACKUP -> "Backup: $way"
+        SyncMode.MIRROR -> "Mirror"
+        SyncMode.BACKUP -> "Backup"
     }
-}
+
+val SyncMode.summary
+    get() = when (this) {
+        SyncMode.TWO_WAY -> "changes and deletions go both ways"
+        SyncMode.MIRROR -> "exact copy of the source"
+        SyncMode.BACKUP -> "keeps what the source deletes"
+    }
+
+/** The other device asks something about it. */
+val RuleSummary.needsAnswer get() = state == RuleState.ASKED || change?.askHere == true
 
 fun modeHelp(mode: SyncMode, source: Side, here: String, there: String): String {
     val (from, target) = if (source == Side.THIS_DEVICE) here to there else there to here
     return when (mode) {
-        SyncMode.TWO_WAY ->
-            "What you add, edit or delete on either one is done on the other too. " +
-                "Files that only one of them has are copied to the other."
+        SyncMode.TWO_WAY -> "What you add, edit or delete in either folder is done in the other too."
 
         SyncMode.MIRROR ->
-            "$target becomes an exact copy of $from. Files edited on $target are replaced, " +
-                "and files that only $target has are deleted."
+            "The folder on $target becomes an exact copy of the one on $from. Files edited there are " +
+                "replaced, and files only it has are deleted, after you approve."
 
         SyncMode.BACKUP ->
-            "$target gets what you add or edit on $from, and keeps what you delete there. " +
+            "The folder on $target gets what you add or edit on $from, and keeps what you delete there. " +
                 "Backed-up files edited on $target are replaced."
-    }.replaceFirstChar { it.uppercase() }
+    }
+}
+
+/** A folder as people know it: "DCIM/Camera" on a phone, "~/Pictures" on a Mac. */
+fun shownPath(path: String): String {
+    val home = Regex("^/Users/[^/]+/").find(path)
+    return if (home != null) "~/" + path.substring(home.value.length) else path.removePrefix("/storage/emulated/0/")
 }
 
 /**
@@ -127,10 +140,10 @@ fun conflictMessage(conflicts: List<ConflictCopy>, here: String, there: String):
     val name = first.path.substringAfterLast('/')
     if (conflicts.size > 1) {
         return "${conflicts.size} files changed on $here and on $there, such as $name. Both versions were " +
-            "kept; choose one under Devices."
+            "kept; choose one under Rules."
     }
     val mine = first.keptFrom == Side.THIS_DEVICE
     val (kept, renamed) = if (mine) here to there else there to here
     return "$name changed on $here and on $there. It is now the version from $kept; the one from " +
-        "$renamed is kept too; choose one under Devices."
+        "$renamed is kept too; choose one under Rules."
 }

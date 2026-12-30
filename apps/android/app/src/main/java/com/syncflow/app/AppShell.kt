@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
@@ -23,9 +24,8 @@ import androidx.compose.ui.unit.sp
 typealias Access = (() -> Unit) -> Unit
 
 private val TABS = listOf(
+    Triple(Screen.RULES, "Rules", Glyphs.rules),
     Triple(Screen.DEVICES, "Devices", Glyphs.devices),
-    Triple(Screen.FILES, "Files", Glyphs.folder),
-    Triple(Screen.CLEAN, "Duplicates", Glyphs.copies),
     Triple(Screen.STATS, "Stats", Glyphs.stats),
     Triple(Screen.SETTINGS, "Settings", Glyphs.settings),
 )
@@ -34,7 +34,9 @@ private val TABS = listOf(
 @Composable
 fun AppShell(model: AppViewModel, withAccess: Access) {
     val palette = LocalPalette.current
-    BackHandler(enabled = model.screen != Screen.DEVICES) { model.show(Screen.DEVICES) }
+    BackHandler(enabled = model.screen != Screen.RULES) { model.show(Screen.RULES) }
+    // Where each rule's card is, for opening one out of it.
+    val cards = remember { mutableMapOf<String, Rect>() }
     CompositionLocalProvider(LocalBuzz provides model.vibrate) {
         Box(Modifier.fillMaxSize().background(palette.background)) {
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -49,9 +51,8 @@ fun AppShell(model: AppViewModel, withAccess: Access) {
                     label = "screen",
                 ) { screen ->
                     when (screen) {
+                        Screen.RULES -> RulesScreen(model, withAccess, cards)
                         Screen.DEVICES -> DevicesScreen(model, withAccess)
-                        Screen.FILES -> FilesScreen(model, withAccess)
-                        Screen.CLEAN -> CleanScreen(model, withAccess)
                         Screen.STATS -> StatsScreen(model)
                         Screen.SETTINGS -> SettingsScreen(model, withAccess)
                     }
@@ -65,6 +66,9 @@ fun AppShell(model: AppViewModel, withAccess: Access) {
                 Dock(model)
                 Label("SyncFlow · v${model.version}", size = 11.sp, color = palette.mute)
             }
+            model.browsed?.let { rule ->
+                key(rule.id) { BrowseScreen(model, rule, cards[rule.id], withAccess) }
+            }
             Sheets(model)
         }
     }
@@ -75,9 +79,8 @@ private fun Header(model: AppViewModel, withAccess: Access) {
     val devices = model.overview?.devices.orEmpty()
     val subtitle = when (model.screen) {
         Screen.DEVICES -> "${count(devices.size + 1, "device")} · ${model.connected.size} connected"
-        Screen.FILES -> "On this phone, with where each item is synced"
-        Screen.CLEAN -> "Identical files in your sync folder"
-        Screen.STATS -> "What each device holds"
+        Screen.RULES -> "${count(model.overview?.rules.orEmpty().size, "rule")} on this phone"
+        Screen.STATS -> "What the rules’ folders hold on each device"
         Screen.SETTINGS -> "This phone"
     }
     Row(
@@ -89,16 +92,17 @@ private fun Header(model: AppViewModel, withAccess: Access) {
             Label(model.screen.title, size = 28.sp, weight = FontWeight.Bold)
             Note(subtitle)
         }
-        if (model.screen == Screen.DEVICES) {
+        if (model.screen == Screen.DEVICES || model.screen == Screen.RULES) {
+            val rules = model.screen == Screen.RULES
             Box(
                 Modifier
                     .size(46.dp)
-                    .bounce { withAccess { model.open(Sheet.Add) } }
+                    .bounce { withAccess { if (rules) model.newRule() else model.open(Sheet.Add) } }
                     .clip(CircleShape)
                     .background(ButtonBrush),
                 Alignment.Center,
             ) {
-                Icon(Glyphs.plus, "Add a device", Modifier.size(24.dp), tint = Color.White)
+                Icon(Glyphs.plus, if (rules) "New rule" else "Add a device", Modifier.size(24.dp), tint = Color.White)
             }
         }
     }
@@ -117,6 +121,8 @@ private fun Dock(model: AppViewModel) {
             .glass(RoundedCornerShape(36.dp), palette.sheet),
     ) {
         val slot = maxWidth / TABS.size
+        // Rules that wait for an answer.
+        val asking = model.overview?.rules.orEmpty().count { it.needsAnswer || it.id in model.approvals }
         val selected = TABS.indexOfFirst { it.first == model.screen }
         var dragged by remember { mutableStateOf<Float?>(null) }
         val pill = liquidPill(dragged ?: selected.toFloat(), dragged != null)
@@ -142,7 +148,19 @@ private fun Dock(model: AppViewModel) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Symbol(icon, color = ink)
+                    Box {
+                        Symbol(icon, color = ink)
+                        if (screen == Screen.RULES && asking > 0) {
+                            Box(
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset(x = 9.dp, y = (-5).dp)
+                                    .size(16.dp)
+                                    .background(Color(0xFFC41D5F), CircleShape),
+                                Alignment.Center,
+                            ) { Label("$asking", size = 10.sp, weight = FontWeight.Bold, color = Color.White) }
+                        }
+                    }
                     Label(name, size = 11.sp, weight = FontWeight.SemiBold, color = ink, lines = 1)
                 }
             }
@@ -156,7 +174,7 @@ fun NeedsAccess(withAccess: Access, model: AppViewModel) {
     if (Environment.isExternalStorageManager()) return
     GlassCard {
         Heading("Allow file access")
-        Note("SyncFlow needs access to your files to sync the folder you choose.")
+        Note("SyncFlow needs access to your files to sync the folders you choose.")
         PillButton("Allow", Modifier.fillMaxWidth()) { withAccess { model.onVisible() } }
     }
 }

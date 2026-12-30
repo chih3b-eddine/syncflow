@@ -19,11 +19,22 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class Screen(val title: String) {
+    RULES("Sync rules"),
     DEVICES("Devices"),
-    FILES("Files"),
-    CLEAN("Duplicates"),
     STATS("Dashboard"),
     SETTINGS("Settings"),
+}
+
+/** The parts of a rule's folder that its open card shows. */
+enum class BrowseTab { FILES, DUPLICATES, DELETED }
+
+/** What a notice offers besides OK. */
+sealed interface Offer {
+    /** Files of this rule wait for a choice between two versions. */
+    data class Versions(val ruleId: String) : Offer
+
+    /** A first rule with this device. */
+    data class Rule(val device: String) : Offer
 }
 
 /** A mounted removable volume. */
@@ -48,23 +59,28 @@ sealed interface Sheet {
 
     data class Remove(val device: DeviceSummary) : Sheet
 
-    data class Mode(val device: DeviceSummary) : Sheet
+    /** Adds a rule, or with an [id] changes it. */
+    data class Rule(val id: String?, val name: String, val choices: RuleChoices) : Sheet
 
-    /** [start] is the folder shown first; [drive] names the volume being added. */
-    data class Folder(val start: String, val drive: String? = null) : Sheet
+    /** A rule the other device added. */
+    data class Answer(val rule: RuleSummary) : Sheet
+
+    /** A mirror the other device wants to turn a rule into. */
+    data class Change(val rule: RuleSummary) : Sheet
 
     data class Approve(val outcome: Outcome) : Sheet
 
-    /** Deleted files, or with [replaced] earlier versions of files; [restored] was just put back. */
-    data class Deleted(val files: List<TrashedFile>, val replaced: Boolean, val restored: String = "") : Sheet
+    /** Folders that rules used before, with what can still be restored from them. */
+    data class Retired(val folders: List<RetiredFolder>) : Sheet
 
-    /** Files with two versions; read from the overview, so it follows each choice. */
-    data object Conflicts : Sheet
+    data class RetiredFiles(val folder: String) : Sheet
+
+    /** Files of a rule with two versions; read from the overview, so it follows each choice. */
+    data class Conflicts(val ruleId: String) : Sheet
 
     data class Failed(val files: List<FailedFile>, val name: String) : Sheet
 
-    /** Something to tell; with [conflicts], files wait for a choice between two versions. */
-    data class Notice(val title: String, val text: String, val conflicts: Boolean = false) : Sheet
+    data class Notice(val title: String, val text: String, val offer: Offer? = null) : Sheet
 
     data object Pairing : Sheet
 
@@ -72,10 +88,16 @@ sealed interface Sheet {
     data object Reset : Sheet
 
     /** A file being previewed; from Duplicates it can also be marked for [removing]. */
-    data class Preview(val path: String, val removing: Boolean = false, val toggle: (() -> Unit)? = null) : Sheet
+    data class Preview(
+        val path: String,
+        val folder: String,
+        val removing: Boolean = false,
+        val toggle: (() -> Unit)? = null,
+    ) : Sheet
 
-    /** A deleted or replaced file; [list] is the one to go back to. */
-    data class DeletedPreview(val file: TrashedFile, val list: Deleted) : Sheet
+    /** A deleted or [replaced] file of a folder; no rule uses that any more if [retired]. */
+    data class DeletedPreview(val file: TrashedFile, val folder: String, val replaced: Boolean, val retired: Boolean) :
+        Sheet
 
     data object Filter : Sheet
 
@@ -97,12 +119,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val cable = Cable(app)
     private var watching: Job? = null
 
-    var screen by mutableStateOf(Screen.DEVICES)
-        private set
-    var fileView by mutableStateOf(FileView(sort = SortBy.NAME))
-    var scanning by mutableStateOf(false)
+    var screen by mutableStateOf(Screen.RULES)
         private set
 
+    /** The rule whose card is open. */
+    var browsing by mutableStateOf<String?>(null)
+    var browseTab by mutableStateOf(BrowseTab.FILES)
+
+    /** Only the rules with this device are shown. */
+    var deviceFilter by mutableStateOf<String?>(null)
+
+    /** Deletions that wait for an answer, by rule. */
+    var approvals by mutableStateOf(mapOf<String, Outcome>())
+        private set
+
+    /** Grows when old copies were restored or deleted, so that lists of them follow. */
+    var copiesChanged by mutableStateOf(0)
+        private set
+    var fileView by mutableStateOf(FileView(sort = SortBy.NAME))
     var checking by mutableStateOf(false)
         private set
     var sheet by mutableStateOf<Sheet?>(null)
@@ -129,8 +163,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var update by mutableStateOf<Update?>(null)
         private set
 
-    var folder by mutableStateOf(preferences.folder)
-        private set
     var theme by mutableStateOf(preferences.theme)
         private set
     var deviceName by mutableStateOf(preferences.deviceName)
@@ -141,13 +173,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var wifiOnly by mutableStateOf(preferences.wifiOnly)
         private set
-    var autoSync by mutableStateOf(preferences.autoSync)
-        private set
     var mirrorDeletes by mutableStateOf(preferences.mirrorDeletes)
         private set
     var paused by mutableStateOf(preferences.paused)
-        private set
-    var dailyDriveSync by mutableStateOf(preferences.dailyDriveSync)
         private set
     var checkUpdates by mutableStateOf(preferences.checkUpdates)
         private set
@@ -190,7 +218,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun onVisible() {
         visible = true
         if (!Environment.isExternalStorageManager()) return
-        File(folder).mkdirs()
         prepareData(getApplication())
         ReachableService.release()
         // Restarting would cut off a device that is syncing right now.
@@ -221,7 +248,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun watchCable() {
         watching?.cancel()
         watching = viewModelScope.launch {
-            var before: Pair<Boolean, Set<String>>? = null
+            var before: Triple<Boolean, Set<String>, ULong>? = null
             while (true) {
                 val drives = withContext(Dispatchers.IO) {
                     runCatching { cable.check() }
@@ -229,7 +256,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val locked = withContext(Dispatchers.IO) { drives.filterNot { it.readable() } }
                 driveLocked = locked.isNotEmpty()
-                val now = isUsbConnected() to (drives - locked.toSet()).map { it.path }.toSet()
+                val now = Triple(isUsbConnected(), (drives - locked.toSet()).map { it.path }.toSet(), server.news)
                 if (now != before) refresh()
                 before = now
                 delay(2_000)
@@ -240,7 +267,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun restartServer() {
         server.stop()
         if (!visible || !reachable) return
-        runCatching { server.start(folder, stateDir, deviceName) }
+        runCatching { server.start(stateDir, deviceName) }
             .onFailure {
                 tellOnce("server", "Phone not reachable", "Other devices cannot reach this phone. ${explain(it)}")
             }
@@ -260,52 +287,58 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val seen = runCatching {
                 withContext(Dispatchers.IO) { look() }
-            }.onFailure { tellOnce("folder", "Cannot read the sync folder on this phone", explain(it)) }
+            }.onFailure { tellOnce("rules", "Cannot read the sync rules on this phone", explain(it)) }
                 .getOrNull() ?: return@launch
-            told -= "folder"
+            told -= "rules"
             overview = seen
-            copies = withContext(Dispatchers.IO) {
-                runCatching { oldCopies(folder, stateDir) }.getOrNull()
-            }
+            follow(seen)
+            copies = withContext(Dispatchers.IO) { runCatching { oldCopies(stateDir) }.getOrNull() }
             checkConnections(seen.devices)
             syncWhatIsDue(seen)
         }
     }
 
-    private fun look() = folderOverview(folder, stateDir, preferences.ignored)
+    private fun look() = rulesOverview(stateDir, preferences.ignored)
+
+    /** Whether Android wakes the app for automatic rules; unknown at first. */
+    private var scheduled: Boolean? = null
+
+    /** Keeps up with rules that came or went. */
+    private fun follow(seen: Overview) {
+        val ids = seen.rules.map { it.id }.toSet()
+        if (browsing !in ids) browsing = null
+        if (seen.rules.none { it.device == deviceFilter }) deviceFilter = null
+        approvals = approvals.filterKeys { it in ids }
+        // Versions before there were rules paused whole devices.
+        val kept = seen.rules.filter { it.id in paused || it.device in paused }.map { it.id }.toSet()
+        if (kept != paused) {
+            paused = kept
+            preferences.paused = kept
+        }
+        val automatic = seen.rules.any { it.automatic }
+        if (automatic != scheduled) {
+            scheduled = automatic
+            SyncWorker.setAuto(getApplication(), automatic)
+        }
+    }
 
     private fun syncWhatIsDue(seen: Overview) {
-        if (!autoSync || !visible || running != null || SyncRunner.autoQueued) return
-        if (seen.devices.none { it.syncDue }) return
+        if (!visible || running != null || SyncRunner.autoQueued) return
+        if (seen.rules.none { it.syncDue }) return
         SyncRunner.autoQueued = true
         viewModelScope.launch {
             var queued = false
             try {
-                val device = deviceDue(getApplication(), stateDir)
-                // The user may have started a sync, or turned this off, meanwhile.
-                if (device != null && autoSync && running == null) {
-                    val isDrive = device.kind == DeviceKind.DRIVE
-                    SyncWorker.enqueue(
-                        getApplication(),
-                        SyncRequest(device.id, device.name, isDrive, changeId = device.changeId),
-                    )
+                val rule = ruleDue(getApplication(), stateDir)
+                // The user may have started a sync meanwhile.
+                if (rule != null && running == null) {
+                    SyncWorker.enqueue(getApplication(), rule.automaticRequest())
                     queued = true
                 }
             } finally {
                 // Otherwise the worker says when it is done.
                 if (!queued) SyncRunner.autoQueued = false
             }
-        }
-    }
-
-    /** "Scan again": re-reads the folder, showing that it did. */
-    fun rescan() {
-        if (scanning) return
-        scanning = true
-        viewModelScope.launch {
-            refresh()
-            delay(900)
-            scanning = false
         }
     }
 
@@ -320,18 +353,38 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val driveIds = drives.map { it.id }.toSet()
         viewModelScope.launch {
             // At once: devices that do not answer take seconds.
-            val plugged = withContext(Dispatchers.IO) { drives.filter { File(it.folder).isDirectory } }
+            val plugged = withContext(Dispatchers.IO) { drives.filter { driveLocation(stateDir, it.id) != null } }
             connected = connected - driveIds + plugged.map { it.id }
             if (probing) return@launch
             probing = true
-            val online = withContext(Dispatchers.IO) {
-                others.filter { isDeviceReachable(stateDir, it.id, connectionTo("", 0, deviceName)) }
-            }.map { it.id }.toSet()
-            connected = connected.intersect(driveIds) + online
-            onUsb = online.filter { isDeviceOnUsb(it) }.toSet()
+            val answers = withContext(Dispatchers.IO) {
+                others.associate { it.id to contactDevice(stateDir, it.id, connectionTo("", 0, deviceName)) }
+            }.filterValues { it != null }
+            connected = connected.intersect(driveIds) + answers.keys
+            onUsb = answers.keys.filter { isDeviceOnUsb(it) }.toSet()
             probing = false
+            // The other device had news about the rules.
+            if (answers.values.any { it == true }) refresh()
         }
     }
+
+    // Browsing
+
+    val browsed get() = overview?.rules?.firstOrNull { it.id == browsing }
+
+    fun browse(rule: RuleSummary, tab: BrowseTab = BrowseTab.FILES) {
+        fileView = FileView(sort = fileView.sort)
+        browseTab = tab
+        browsing = rule.id
+    }
+
+    /** The rules that keep this folder in sync. */
+    fun rulesAt(folder: String) =
+        overview?.rules.orEmpty().filter { it.folder == folder && it.state == RuleState.READY }
+
+    /** The rule that fills this folder from another device: copies removed here would come back. */
+    fun cleanedElsewhere(rule: RuleSummary) =
+        rulesAt(rule.folder).firstOrNull { it.mode != SyncMode.TWO_WAY && it.source == Side.OTHER_DEVICE }
 
     // Sheets
 
@@ -369,22 +422,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // Syncing
 
-    fun sync(device: DeviceSummary, decisions: Map<String, Decision> = emptyMap()) {
-        val isDrive = device.kind == DeviceKind.DRIVE
-        if (!isDrive && wifiOnly && device.id !in onUsb && !onWifi(getApplication())) {
+    fun sync(rule: RuleSummary, decisions: Map<String, Decision> = emptyMap(), asked: Boolean = true) {
+        val isDrive = rule.kind == DeviceKind.DRIVE
+        if (!isDrive && wifiOnly && rule.device !in onUsb && !onWifi(getApplication())) {
             tell(
                 "This phone is not on Wi-Fi",
-                "Connect it to sync with ${device.name}, or turn off “Wi-Fi only” in Settings.",
+                "Connect it to sync with ${rule.deviceName}, or turn off “Wi-Fi only” in Settings.",
             )
             return
         }
-        setPaused(device.id, false)
-        SyncWorker.enqueue(getApplication(), SyncRequest(device.id, device.name, isDrive, decisions))
+        setPaused(rule.id, false)
+        SyncWorker.enqueue(
+            getApplication(),
+            SyncRequest(rule.id, rule.name, rule.deviceName, decisions, asked = asked),
+        )
     }
 
+    /** The rules that "Sync all" runs. */
+    val ready get() = overview?.rules.orEmpty().filter {
+        it.state == RuleState.READY && it.problem.isEmpty() && it.device in connected && it.id !in paused &&
+            (it.waiting > 0uL || it.syncedAt.isEmpty())
+    }
+
+    fun syncAll() = ready.forEach { sync(it, asked = false) }
+
     /** Stops now; "Resume" goes on where it stopped, even after a restart. */
-    fun pause(device: DeviceSummary) {
-        setPaused(device.id, true)
+    fun pause(rule: RuleSummary) {
+        setPaused(rule.id, true)
         SyncRunner.cancel()
     }
 
@@ -397,49 +461,51 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val report = outcome.report
         val pending = report?.pendingDeletions.orEmpty()
         val failed = report?.failed.orEmpty()
+        val (name, there) = outcome.name to outcome.deviceName
+        if (report != null) {
+            approvals = if (pending.isEmpty()) {
+                approvals - outcome.ruleId
+            } else {
+                approvals + (outcome.ruleId to outcome)
+            }
+        }
         when {
             // An automatic sync tries again by itself.
             report == null -> if (!outcome.auto) {
-                showLater(Sheet.Notice("Could not sync with ${outcome.name}", outcome.error.orEmpty()))
+                showLater(Sheet.Notice("Could not sync “$name”", outcome.error.orEmpty()))
             }
 
             // Nothing opens over what the user is doing unless they asked for this sync.
             pending.isNotEmpty() -> if (outcome.auto) {
                 tellOnce(
-                    outcome.deviceId,
-                    "${count(pending.size, "deletion")} to approve",
-                    outcome.question() +
-                        "\nTo answer, press Sync next to ${outcome.name} under Devices.",
+                    outcome.ruleId,
+                    "$name: ${count(pending.size, "deletion")} to approve",
+                    outcome.question() + "\nTo answer, press Review on “$name” under Rules.",
                 )
             } else {
-                open(Sheet.Approve(outcome))
+                showLater(Sheet.Approve(outcome))
             }
 
             failed.isNotEmpty() -> if (outcome.auto) {
                 tellOnce(
-                    outcome.deviceId,
-                    "${count(failed.size, "file")} not synced with ${outcome.name}",
-                    "${failed.first().path}\n${failureText(failed.first(), "this phone", outcome.name)}",
+                    outcome.ruleId,
+                    "$name: ${count(failed.size, "file")} not synced",
+                    "${failed.first().path}\n${failureText(failed.first(), "this phone", there)}",
                 )
             } else {
-                open(Sheet.Failed(failed, outcome.name))
+                showLater(Sheet.Failed(failed, there))
             }
 
-            // A paused device says so on its card.
-            report.cancelled -> if (outcome.deviceId !in paused) {
-                showLater(
-                    Sheet.Notice(
-                        "Sync with ${outcome.name} stopped",
-                        "To go on, press Sync next to ${outcome.name} under Devices.",
-                    ),
-                )
+            // A paused rule says so on its card.
+            report.cancelled -> if (outcome.ruleId !in paused) {
+                showLater(Sheet.Notice("Sync of “$name” stopped", "To go on, press Sync on “$name” under Rules."))
             }
 
             else -> {
-                told -= outcome.deviceId
-                val text = syncSummary(report, "this phone", outcome.name)
-                val conflicts = report.conflicts.isNotEmpty()
-                if (outcome.asked) showLater(Sheet.Notice("In sync with ${outcome.name}", text, conflicts))
+                told -= outcome.ruleId
+                val text = syncSummary(report, "this phone", there)
+                val offer = Offer.Versions(outcome.ruleId).takeIf { report.conflicts.isNotEmpty() }
+                if (outcome.asked) showLater(Sheet.Notice("“$name” is in sync", text, offer))
             }
         }
         refresh()
@@ -447,7 +513,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun confirmDeletions(outcome: Outcome, decisions: Map<String, Decision>) {
         close()
-        overview?.devices?.firstOrNull { it.id == outcome.deviceId }?.let { sync(it, decisions) }
+        overview?.rules?.firstOrNull { it.id == outcome.ruleId }?.let { sync(it, decisions) }
     }
 
     // Devices
@@ -498,15 +564,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (added != null) {
                     overview = seen
                     close()
-                    tellPaired(added.name)
+                    tellPaired(added.id, added.name)
                     refresh()
                 }
             }
         }
     }
 
-    private fun tellPaired(name: String) =
-        tell("Paired with $name", "To start, press Sync next to $name under Devices.")
+    private fun tellPaired(id: String, name: String) = open(
+        Sheet.Notice(
+            "Paired with $name",
+            "Nothing is synced yet. Add a rule to choose what is.",
+            Offer.Rule(id),
+        ),
+    )
 
     /** Accepts the syncflow://pair link another device shows. */
     fun scanned(link: String) {
@@ -524,8 +595,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun pair(address: String, port: Int, code: String, fingerprint: String?) {
         open(Sheet.Pairing)
         var name = "the other device"
+        var id = ""
         work({
-            val id = pairDevice(
+            id = pairDevice(
                 connectionTo(address.trim(), port, deviceName),
                 code.trim(),
                 SERVER_PORT.toUShort(),
@@ -534,92 +606,139 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             )
             runCatching { look() }.getOrNull()?.devices?.firstOrNull { it.id == id }?.let { name = it.name }
         }) {
-            tellPaired(name)
+            tellPaired(id, name)
             refresh()
         }
     }
 
     fun addDrive(name: String, path: String) {
         close()
-        work({ addSyncDrive(stateDir, name, path) }) { refresh() }
+        var id = ""
+        work({ id = addSyncDrive(stateDir, name, path) }) {
+            connected = connected + id
+            tellPaired(id, name)
+            refresh()
+        }
     }
 
-    /** Used from the next sync on, by the other device too. */
-    fun setMode(device: DeviceSummary, mode: SyncMode, source: Side) {
+    // Rules
+
+    fun newRule(with: String? = null) {
+        val device = with ?: deviceFilter ?: overview?.devices?.firstOrNull()?.id
+        if (device == null) {
+            open(Sheet.Add)
+            return
+        }
+        val choices = RuleChoices(device, "", "", SyncMode.TWO_WAY, Side.THIS_DEVICE, false)
+        open(Sheet.Rule(null, "New rule", choices))
+    }
+
+    fun edit(rule: RuleSummary) {
+        val choices = RuleChoices(rule.device, rule.folder, "", rule.mode, rule.source, rule.automatic)
+        open(Sheet.Rule(rule.id, rule.name, choices))
+    }
+
+    /** What needs an answer opens a popup about it; anything else syncs. */
+    fun act(rule: RuleSummary) {
+        val approval = approvals[rule.id]
+        when {
+            rule.state == RuleState.ASKED -> open(Sheet.Answer(rule))
+            rule.change?.askHere == true -> open(Sheet.Change(rule))
+            approval != null -> open(Sheet.Approve(approval))
+            else -> sync(rule)
+        }
+    }
+
+    /** Why a rule cannot be like this; empty if it can. */
+    suspend fun problem(id: String?, choices: RuleChoices): String = withContext(Dispatchers.IO) {
+        runCatching { ruleProblem(stateDir, id, choices) }.getOrDefault("")
+    }
+
+    /** Folders of a drive that other devices sync with it. */
+    suspend fun known(drive: String): List<DriveRule> = withContext(Dispatchers.IO) {
+        runCatching { rulesOnDrive(stateDir, drive) }.getOrDefault(emptyList())
+    }
+
+    /** Where a drive is; null when it is not plugged in. */
+    suspend fun location(drive: String): String? = withContext(Dispatchers.IO) { driveLocation(stateDir, drive) }
+
+    fun save(id: String?, choices: RuleChoices) = work({
+        if (id == null) addRule(stateDir, choices) else editRule(stateDir, id, choices)
+    }) {
         close()
-        work({ setSyncMode(stateDir, device.id, mode, source) }) { refresh() }
+        show(Screen.RULES)
+        refresh()
+    }
+
+    fun accept(rule: RuleSummary, folder: String) = work({ acceptRule(stateDir, rule.id, folder) }) {
+        close()
+        refresh()
+    }
+
+    fun answer(rule: RuleSummary, accept: Boolean) {
+        close()
+        work({ answerRuleChange(stateDir, rule.id, accept) }) { refresh() }
+    }
+
+    /** Removes or declines it, on the other device too. */
+    fun remove(id: String) {
+        close()
+        if (running?.ruleId == id) SyncRunner.cancel()
+        work({ removeRule(stateDir, id) }) { refresh() }
     }
 
     fun forget(device: DeviceSummary) {
         close()
-        setPaused(device.id, false)
         work({ forgetDevice(stateDir, device.id) }) {
             tell("Removed ${device.name}", "It no longer syncs with this phone. No files were deleted.")
             refresh()
         }
     }
 
-    // Files and duplicates
+    // Duplicates and old copies
 
-    fun chooseFolder(path: String) {
-        close()
-        folder = path
-        preferences.folder = path
-        prepareData(getApplication())
-        fileView = FileView(sort = fileView.sort)
-        overview = null
-        restartServer()
-        refresh()
-    }
-
-    fun removeDuplicates(paths: List<String>, everywhere: Boolean) {
-        val ids = if (everywhere) overview?.devices?.map { it.id }.orEmpty() else emptyList()
+    fun removeDuplicates(paths: List<String>, folder: String, alsoOn: List<RuleSummary>) {
         var removed = 0uL
-        work({ removed = removeDuplicateFiles(folder, stateDir, paths, ids) }) {
+        work({ removed = removeDuplicateFiles(folder, stateDir, paths, alsoOn.map { it.id }) }) {
+            copiesChanged++
             val noun = if (removed == 1uL) "copy" else "copies"
-            val later = if (everywhere) " They leave your other devices at their next sync." else ""
+            val later = if (alsoOn.isEmpty()) "" else " They leave the other devices at the next sync."
             tell(
                 "Moved $removed $noun to SyncFlow’s trash on this phone",
-                "Get them back in Settings, under Recently deleted.$later",
+                "Get them back in this folder, under Deleted.$later",
             )
             refresh()
         }
     }
 
-    fun showDeleted(restored: String = "") {
-        var files = emptyList<TrashedFile>()
-        work({ files = recentlyDeleted(folder, stateDir) }) { open(Sheet.Deleted(files, false, restored)) }
+    suspend fun oldFiles(folder: String, replaced: Boolean): List<TrashedFile> = withContext(Dispatchers.IO) {
+        runCatching {
+            if (replaced) replacedFiles(folder, stateDir) else recentlyDeleted(folder, stateDir)
+        }.getOrDefault(emptyList())
     }
 
-    fun showReplaced(restored: String = "") {
-        var files = emptyList<TrashedFile>()
-        work({ files = replacedFiles(folder, stateDir) }) { open(Sheet.Deleted(files, true, restored)) }
+    suspend fun retired(): List<RetiredFolder> = withContext(Dispatchers.IO) {
+        runCatching { retiredFolders(stateDir) }.getOrDefault(emptyList())
     }
 
-    fun restore(file: TrashedFile, replaced: Boolean) {
-        var path = ""
-        work({
-            path = if (replaced) {
-                restoreVersion(folder, stateDir, file.id)
-            } else {
-                restoreDeleted(folder, stateDir, file.id)
-            }
-        }) {
-            if (replaced) showReplaced(path) else showDeleted(path)
-            refresh()
-        }
+    fun restore(file: TrashedFile, folder: String, replaced: Boolean) = work({
+        if (replaced) restoreVersion(folder, stateDir, file.id) else restoreDeleted(folder, stateDir, file.id)
+    }) {
+        copiesChanged++
+        refresh()
     }
 
-    fun deleteForGood(file: TrashedFile, replaced: Boolean) =
+    fun deleteForGood(file: TrashedFile, folder: String, replaced: Boolean) =
         work({ deleteOldCopy(folder, stateDir, file.id, replaced) }) {
-            if (replaced) showReplaced() else showDeleted()
+            copiesChanged++
             refresh()
         }
 
     fun deleteCopies(deleted: Boolean, replaced: Boolean) {
         close()
         var freed = 0uL
-        work({ freed = deleteOldCopies(folder, stateDir, deleted, replaced) }) {
+        work({ freed = deleteOldCopies(stateDir, deleted, replaced) }) {
+            copiesChanged++
             tell("Old copies deleted", "${formatBytes(freed.toLong())} freed on this phone.")
             refresh()
         }
@@ -633,25 +752,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (limit == current) return
         val lower = limit != null && (current == null || limit < current)
         var frees = 0uL
-        work({ frees = limitWouldFree(folder, stateDir, limit) }) {
+        work({ frees = limitWouldFree(stateDir, limit) }) {
             if (frees > 0uL || (lower && hasDrives)) open(Sheet.LimitCopies(limit, frees)) else applyLimit(limit)
         }
     }
 
     fun applyLimit(limit: ULong?) {
         close()
-        work({ limitOldCopies(folder, stateDir, limit) }) { refresh() }
+        work({ limitOldCopies(stateDir, limit) }) {
+            copiesChanged++
+            refresh()
+        }
     }
 
     /** Settles a file with two versions; the other devices follow at the next sync. */
-    fun settle(versions: TwoVersions, keep: KeepVersion) {
+    fun settle(versions: TwoVersions, rule: RuleSummary, keep: KeepVersion) {
         var seen: Overview? = null
         work({
-            settleVersions(folder, stateDir, versions.copy.path, keep)
+            settleVersions(rule.folder, stateDir, versions.copy.path, keep)
             seen = look()
         }) {
             overview = seen
-            if (seen?.conflicts.isNullOrEmpty()) close() else open(Sheet.Conflicts)
+            copiesChanged++
+            if (seen?.rules?.firstOrNull { it.id == rule.id }?.conflicts.isNullOrEmpty()) close()
         }
     }
 
@@ -691,22 +814,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         preferences.wifiOnly = value
     }
 
-    fun updateAutoSync(value: Boolean) {
-        autoSync = value
-        preferences.autoSync = value
-        SyncWorker.setAuto(getApplication(), value)
-        if (value) refresh()
-    }
-
     fun updateMirrorDeletes(value: Boolean) {
         mirrorDeletes = value
         preferences.mirrorDeletes = value
-    }
-
-    fun updateDaily(value: Boolean) {
-        dailyDriveSync = value
-        preferences.dailyDriveSync = value
-        SyncWorker.setDaily(getApplication(), value)
     }
 
     fun updateCheckUpdates(value: Boolean) {
@@ -724,7 +834,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         preferences.ignored = text
     }
 
-    /** The folder, the devices and all files stay as they are. */
+    /** The rules, the devices and all files stay as they are. */
     fun resetSettings() {
         close()
         preferences.reset()
@@ -732,9 +842,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         updateVibrate(preferences.vibrate)
         updateStayReachable(preferences.stayReachable)
         updateWifiOnly(preferences.wifiOnly)
-        updateAutoSync(preferences.autoSync)
         updateMirrorDeletes(preferences.mirrorDeletes)
-        updateDaily(preferences.dailyDriveSync)
         updateCheckUpdates(preferences.checkUpdates)
         updateIgnored(preferences.ignored)
         if (!reachable) updateReachable(preferences.reachable)

@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import com.syncflow.engine.rulesOverview
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -17,6 +18,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Keeps [PhoneServer] answering while the app is hidden: for as long as the
@@ -26,6 +28,9 @@ class ReachableService : Service() {
     private val scope = CoroutineScope(Dispatchers.Main + Job())
     private lateinit var server: PhoneServer
     private var watching: Job? = null
+
+    /** Rules whose question was already shown. */
+    private val asked = mutableSetOf<String>()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -52,13 +57,20 @@ class ReachableService : Service() {
         // Android may have ended the whole app and only brought this back.
         if (!server.running) {
             prepareData(this)
-            runCatching { server.start(preferences.folder, filesDir.path, preferences.deviceName) }
+            runCatching { server.start(filesDir.path, preferences.deviceName) }
         }
         // Without an intent, Android restarted it.
         if (intent == null) wanted = true
         watching?.cancel()
         watching = scope.launch {
-            while (isActive && wanted && (preferences.stayReachable || server.syncing)) delay(1_000)
+            var news = server.news
+            while (isActive && wanted && (preferences.stayReachable || server.syncing)) {
+                delay(1_000)
+                if (server.news != news) {
+                    news = server.news
+                    tellQuestions()
+                }
+            }
             // When the app is visible again, it looks after the server itself.
             if (wanted) server.stop()
             stopSelf()
@@ -72,15 +84,34 @@ class ReachableService : Service() {
         super.onDestroy()
     }
 
+    /** Another device added a rule, or wants to change one. */
+    private suspend fun tellQuestions() {
+        val rules = withContext(Dispatchers.IO) {
+            runCatching { rulesOverview(filesDir.path, "") }.getOrNull()
+        }?.rules.orEmpty().filter { it.needsAnswer }
+        asked.retainAll(rules.map { it.id }.toSet())
+        rules.filter { asked.add(it.id) }.forEach { rule ->
+            val note = NotificationCompat.Builder(this, CHANNEL)
+                .setSmallIcon(android.R.drawable.stat_notify_sync)
+                .setContentTitle("${rule.deviceName} wants to sync")
+                .setContentText("Open SyncFlow to answer for “${rule.name}”.")
+                .setContentIntent(openApp())
+                .setAutoCancel(true)
+                .build()
+            getSystemService(NotificationManager::class.java).notify(QUESTION_ID, note)
+        }
+    }
+
+    private fun openApp(): PendingIntent = PendingIntent.getActivity(
+        this,
+        0,
+        Intent(this, MainActivity::class.java),
+        PendingIntent.FLAG_IMMUTABLE,
+    )
+
     private fun notification(): Notification {
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, "Reachable", NotificationManager.IMPORTANCE_LOW),
-        )
-        val open = PendingIntent.getActivity(
-            this,
-            0,
-            Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_IMMUTABLE,
         )
         val stop = PendingIntent.getService(
             this,
@@ -91,7 +122,7 @@ class ReachableService : Service() {
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_notify_sync)
             .setContentTitle("Paired devices can sync with this phone")
-            .setContentIntent(open)
+            .setContentIntent(openApp())
             .setOngoing(true)
             .addAction(android.R.drawable.ic_delete, "Stop", stop)
             .build()
@@ -100,6 +131,7 @@ class ReachableService : Service() {
     companion object {
         private const val CHANNEL = "reachable"
         private const val NOTIFICATION_ID = 3
+        private const val QUESTION_ID = 4
         private const val STOP = "com.syncflow.app.STOP_REACHABLE"
 
         /** Whether the service currently looks after the server. */

@@ -12,5 +12,5 @@ Code is in `app/src/main/java/com/syncflow/app/`:
 | `AppViewModel.kt` | State and actions |
 | `SyncWorker.kt` | Background syncs |
 | `Network.kt`, `Cable.kt` | Server for paired devices, USB cable |
-| `*Screen.kt`, `Sheets.kt` | Screens and panels |
+| `*Screen.kt`, `*Sheets.kt` | Screens and panels |
 | `Widgets.kt`, `Motion.kt`, `Theme.kt` | Shared controls, animation, colours |
