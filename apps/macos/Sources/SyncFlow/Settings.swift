@@ -1,6 +1,6 @@
 import Foundation
 
-/// What the Settings screen and the folder picker store.
+/// What the Settings screen stores.
 struct Preferences {
     let defaults: UserDefaults
 
@@ -22,14 +22,14 @@ struct Preferences {
         defaults.set(true, forKey: "adoptedOldSettings")
     }
 
-    var folder: String {
-        get {
-            defaults.string(forKey: "syncFolder")
-                ?? FileManager.default.homeDirectoryForCurrentUser
-                    .appendingPathComponent("SyncFlow").path
-        }
-        nonmutating set { defaults.set(newValue, forKey: "syncFolder") }
+    /// The one sync folder of versions before there were rules, and how it was synced.
+    var oldFolder: String {
+        defaults.string(forKey: "syncFolder")
+            ?? FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent("SyncFlow").path
     }
+    var oldAutoSync: Bool { defaults.bool(forKey: "autoSync") }
+    var oldDailyDriveSync: Bool { defaults.bool(forKey: "dailyDriveSync") }
 
     var theme: ThemeChoice {
         get { ThemeChoice(rawValue: defaults.string(forKey: "theme") ?? "") ?? .system }
@@ -52,27 +52,16 @@ struct Preferences {
         nonmutating set { defaults.set(newValue, forKey: "usbPhones") }
     }
 
-    /// Sync soon after files change, without being asked.
-    var autoSync: Bool {
-        get { defaults.bool(forKey: "autoSync") }
-        nonmutating set { defaults.set(newValue, forKey: "autoSync") }
-    }
-
     /// Mirrors delete files without asking, except the first time or when there are many.
     var mirrorDeletes: Bool {
         get { defaults.bool(forKey: "mirrorDeletes") }
         nonmutating set { defaults.set(newValue, forKey: "mirrorDeletes") }
     }
 
-    /// Ids of devices whose sync was paused; they wait for "Resume".
+    /// Ids of rules whose sync was paused; they wait for "Resume".
     var paused: Set<String> {
         get { Set(defaults.stringArray(forKey: "paused") ?? []) }
         nonmutating set { defaults.set(newValue.sorted(), forKey: "paused") }
-    }
-
-    var dailyDriveSync: Bool {
-        get { defaults.bool(forKey: "dailyDriveSync") }
-        nonmutating set { defaults.set(newValue, forKey: "dailyDriveSync") }
     }
 
     /// A tap on the trackpad when something is pressed.
@@ -87,10 +76,10 @@ struct Preferences {
         nonmutating set { defaults.set(newValue, forKey: "exclusions") }
     }
 
-    /// Back to the defaults; the sync folder and paused devices are no settings.
+    /// Back to the defaults; paused rules are no setting.
     func reset() {
-        for key in ["theme", "deviceName", "reachable", "usbPhones", "autoSync",
-                    "mirrorDeletes", "dailyDriveSync", "vibrate", "exclusions"] {
+        for key in ["theme", "deviceName", "reachable", "usbPhones",
+                    "mirrorDeletes", "vibrate", "exclusions"] {
             defaults.removeObject(forKey: key)
         }
     }

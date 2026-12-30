@@ -165,20 +165,20 @@ pub fn remove_rule(state_dir: String, id: String) -> FolderResult<()> {
     Ok(rules::remove_rule(Path::new(&state_dir), &id)?)
 }
 
-/// Whether a paired device answers right now. If so, both learn what changed in their rules.
-/// Blocks for a few seconds when it does not.
+/// Compare rules with a paired device. Says whether any changed here; none if it does not
+/// answer, which takes a few seconds.
 #[uniffi::export]
 pub fn contact_device(
     state_dir: String,
     device_id: String,
     connection: PeerConnectionConfig,
-) -> bool {
+) -> Option<bool> {
     crate::sync::contact(
         Path::new(&state_dir),
         &device_id,
         &connection.client_config(),
     )
-    .is_ok()
+    .ok()
 }
 
 /// Sync the two folders of a rule.

@@ -54,7 +54,7 @@ struct SheetHost: View {
 
     private func isPreview(_ sheet: Sheet) -> Bool {
         switch sheet {
-        case .preview, .deletedPreview, .conflicts: return true
+        case .preview, .deletedPreview, .conflicts, .retiredFolder: return true
         default: return false
         }
     }
@@ -67,19 +67,21 @@ struct SheetHost: View {
         case .typeCode: return "Type a code"
         case .addDrive: return "SSD or USB drive"
         case .remove(let device): return "Remove \(device.name)?"
-        case .mode(let device): return "Sync mode for \(device.name)"
+        case .rule(let draft): return draft.id == nil ? "New rule"
+            : model.overview?.rules.first { $0.id == draft.id }?.name ?? "Rule"
+        case .answer(let rule), .change(let rule): return "\(rule.deviceName) wants to sync"
         case .approve(let approval):
             return "\(count(approval.pending.count, "deletion")) to approve"
-        case .deleted(_, let replaced, _):
-            return (replaced ? "Earlier versions" : "Recently deleted") + " on this Mac"
+        case .retired: return "From removed rules"
+        case .retiredFolder(let folder): return (folder as NSString).lastPathComponent
         case .conflicts: return "Choose a version"
         case let .failed(files, name):
             return "\(count(files.count, "file")) not synced with \(name)"
         case .notice(let title, _, _): return title
         case .pairing: return "Pairing…"
         case .reset: return "Reset settings?"
-        case .preview(let path, _): return (path as NSString).lastPathComponent
-        case .deletedPreview(let file, _, _): return (file.path as NSString).lastPathComponent
+        case .preview(let path, _, _): return (path as NSString).lastPathComponent
+        case .deletedPreview(let file, _, _, _): return (file.path as NSString).lastPathComponent
         case .filter: return "Filter"
         case .sort: return "Sort by"
         case .deleteCopies: return "Delete old copies on this Mac?"
@@ -94,14 +96,21 @@ private struct DeleteForGood: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.palette) private var palette
     let file: TrashedFile
+    let folder: String
     let replaced: Bool
+    let done: () -> Void
     @State private var sure = false
 
     var body: some View {
         if sure { Note("This deletes the copy on this Mac. You can’t undo this.") }
         PillButton(title: sure ? "Yes, delete it for good" : "Delete for good",
                    primary: false, wide: true, color: palette.bad) {
-            if sure { model.deleteForGood(file, replaced: replaced) } else { sure = true }
+            if sure {
+                model.deleteForGood(file, in: folder, replaced: replaced)
+                done()
+            } else {
+                sure = true
+            }
         }
     }
 }
@@ -142,8 +151,8 @@ private struct SheetContent: View {
 
     var body: some View {
         switch sheet {
-        case let .preview(path, duplicate):
-            FilePreview(url: model.location(of: path))
+        case let .preview(path, folder, duplicate):
+            FilePreview(url: URL(fileURLWithPath: folder).appendingPathComponent(path))
                 .id(path)
             if let duplicate {
                 Note(path)
@@ -156,17 +165,28 @@ private struct SheetContent: View {
                     }
                 }
             }
-        case let .deletedPreview(file, files, replaced):
+        case let .deletedPreview(file, folder, replaced, retired):
+            let back = { retired ? model.sheet = .retiredFolder(folder) : model.close() }
             FilePreview(url: URL(fileURLWithPath: file.location))
                 .id(file.id)
-            PillButton(title: "Restore", wide: true) { model.restore(file, replaced: replaced) }
-            DeleteForGood(file: file, replaced: replaced)
-                .id(file.id)
-            PillButton(title: "Back to the list", primary: false, wide: true) {
-                model.sheet = .deleted(files, replaced: replaced)
+            PillButton(title: "Restore", wide: true) {
+                model.restore(file, in: folder, replaced: replaced)
+                back()
             }
-        case .conflicts:
-            ConflictsView()
+            DeleteForGood(file: file, folder: folder, replaced: replaced, done: back)
+                .id(file.id)
+        case .retired(let folders):
+            Note("No rule uses these folders any more. Their old copies are listed until they expire.")
+            ForEach(folders, id: \.folder) { retired in
+                choice(shownPath(retired.folder),
+                       formatBytes(retired.deleted + retired.replaced)) {
+                    model.sheet = .retiredFolder(retired.folder)
+                }
+            }
+        case .retiredFolder(let folder):
+            DeletedList(folder: folder, retired: true).frame(height: 420)
+        case .conflicts(let rule):
+            ConflictsView(ruleId: rule)
         case let .failed(files, name):
             Note("The other files were synced. "
                 + "These are tried again at the next sync with \(name).")
@@ -183,16 +203,22 @@ private struct SheetContent: View {
             }
         case .pairing:
             InfinitySpinner(width: 56).padding(20).frame(maxWidth: .infinity)
-        case let .notice(_, text, conflicts):
+        case let .notice(_, text, offer):
             Note(text)
-            if conflicts {
+            switch offer {
+            case .versions(let rule):
                 PillButton(title: "Choose a version", primary: false, wide: true) {
-                    model.sheet = .conflicts
+                    model.sheet = .conflicts(rule: rule)
                 }
+                PillButton(title: "OK", wide: true) { model.close() }
+            case .rule(let device):
+                PillButton(title: "Add a rule", wide: true) { model.newRule(with: device) }
+                PillButton(title: "Later", primary: false, wide: true) { model.close() }
+            case nil:
+                PillButton(title: "OK", wide: true) { model.close() }
             }
-            PillButton(title: "OK", wide: true) { model.close() }
         case .reset:
-            Note("Only on this Mac. Your files, sync folder and paired devices stay. "
+            Note("Only on this Mac. Your files, rules and paired devices stay. "
                 + "The name of this Mac is reset too.")
             PillButton(title: "Reset settings", primary: false, wide: true, color: palette.bad) {
                 model.resetSettings(updates)
@@ -233,7 +259,7 @@ private struct SheetContent: View {
             choice("Computer or phone", "Show your code, or type theirs") {
                 model.sheet = .addComputer
             }
-            choice("SSD or USB drive", "Plug it in and choose a folder on it") {
+            choice("SSD or USB drive", "Plug it in first") {
                 model.sheet = .addDrive
             }
         case .addComputer:
@@ -252,41 +278,25 @@ private struct SheetContent: View {
             let volumes = model.volumes()
             if volumes.isEmpty { Note("Plug in a drive, then open this again.") }
             ForEach(volumes, id: \.path) { volume in
-                choice(volume.lastPathComponent, "Choose or create a folder on it") {
+                choice(volume.lastPathComponent, "Plugged in") {
                     model.addDrive(volume)
                 }
             }
         case .remove(let device):
             let kind = device.kind == .drive ? "drive" : "device"
-            Note("\(device.name) and this Mac stop syncing. "
+            Note("\(device.name) and this Mac stop syncing, and their rules are removed. "
                 + "No files are deleted on either of them.")
             PillButton(title: "Remove \(kind)", primary: false, wide: true, color: palette.bad) {
                 model.forget(device)
             }
-        case .mode(let device):
-            ModeView(device: device)
+        case .rule(let draft):
+            RuleEditor(draft: draft).id(draft.id ?? "new")
+        case .answer(let rule):
+            AnswerView(rule: rule).id(rule.id)
+        case .change(let rule):
+            ChangeView(rule: rule)
         case .approve(let approval):
             ApproveView(approval: approval)
-        case let .deleted(files, replaced, restored):
-            let nothing = replaced ? "replaced" : "deleted"
-            if !restored.isEmpty { Note("✓ Restored \(restored)", color: palette.ok) }
-            if files.isEmpty { Note("SyncFlow \(nothing) no files on this Mac in the last 30 days.") }
-            if !files.isEmpty { Note("Files a sync or you \(nothing) on this Mac. Click one to preview it.") }
-            scrolling(files.count) {
-                ForEach(files.prefix(200)) { file in
-                    ItemRow {
-                        RowOpener(action: {
-                            model.sheet = .deletedPreview(file, files, replaced: replaced)
-                        }) {
-                            Text(file.path).lineLimit(2)
-                            Note("\(formatBytes(file.size)) · \(nothing) \(day(file.since))")
-                        }
-                        PillButton(title: "Restore", primary: false) {
-                            model.restore(file, replaced: replaced)
-                        }
-                    }
-                }
-            }
         }
     }
 
@@ -370,39 +380,6 @@ private struct TypeCodeView: View {
     }
 }
 
-private struct ModeView: View {
-    @EnvironmentObject private var model: AppModel
-    let device: DeviceSummary
-    @State private var mode: SyncMode
-    @State private var source: Side
-
-    private let modes: [SyncMode] = [.twoWay, .mirror, .backup]
-
-    init(device: DeviceSummary) {
-        self.device = device
-        _mode = State(initialValue: device.mode)
-        _source = State(initialValue: device.source)
-    }
-
-    var body: some View {
-        DragSegments(titles: ["Both ways", "Mirror", "Backup"],
-                     selected: modes.firstIndex(of: mode) ?? 0) { mode = modes[$0] }
-        if mode != .twoWay {
-            Note("Files come from")
-            DragSegments(titles: ["This Mac", device.name],
-                         selected: source == .thisDevice ? 0 : 1) {
-                source = $0 == 0 ? .thisDevice : .otherDevice
-            }
-        }
-        Note(modeHelp(mode, from: source, here: "this Mac", there: device.name))
-        Note("Deleted and replaced files can be restored for 30 days, within the space for old "
-            + "copies. The mode applies from the next sync, on both devices.")
-        PillButton(title: "Use this mode", wide: true) {
-            model.setMode(device, mode, from: source)
-        }
-    }
-}
-
 private struct ApproveView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.palette) private var palette
@@ -457,11 +434,13 @@ private struct ApproveView: View {
 /// Both versions of each file in conflict. The one not kept stays 30 days.
 private struct ConflictsView: View {
     @EnvironmentObject private var model: AppModel
+    let ruleId: String
     /// The version previewed under its file.
     @State private var shown: String?
 
     var body: some View {
-        let conflicts = model.overview?.conflicts ?? []
+        let rule = model.overview?.rules.first { $0.id == ruleId }
+        let conflicts = rule?.conflicts ?? []
         if conflicts.isEmpty { Note("Every file has one version.") }
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
@@ -471,7 +450,7 @@ private struct ConflictsView: View {
                     row(versions, versions.file, newer: newerIsFile, keep: .file)
                     row(versions, versions.copy, newer: !newerIsFile, keep: .copy)
                     PillButton(title: "Keep both", primary: false, wide: true) {
-                        model.settle(versions, keep: .both)
+                        settle(versions, .both)
                     }
                 }
                 if conflicts.count > 20 {
@@ -482,6 +461,15 @@ private struct ConflictsView: View {
         .frame(height: conflicts.count > 1 || shown != nil ? 440 : 220)
     }
 
+    private var folder: String {
+        model.overview?.rules.first { $0.id == ruleId }?.folder ?? ""
+    }
+
+    private func settle(_ versions: TwoVersions, _ keep: KeepVersion) {
+        guard let rule = model.overview?.rules.first(where: { $0.id == ruleId }) else { return }
+        model.settle(versions, of: rule, keep: keep)
+    }
+
     @ViewBuilder
     private func row(_ versions: TwoVersions, _ version: VersionFile, newer: Bool,
                      keep: KeepVersion) -> some View {
@@ -490,10 +478,11 @@ private struct ConflictsView: View {
                 Text(newer ? "Newer version" : "Older version")
                 Note("\(day(version.mtime)) · \(formatBytes(version.size)) · click to preview")
             }
-            PillButton(title: "Keep", primary: false) { model.settle(versions, keep: keep) }
+            PillButton(title: "Keep", primary: false) { settle(versions, keep) }
         }
         if shown == version.path {
-            FilePreview(url: model.location(of: version.path)).id(version.path)
+            FilePreview(url: URL(fileURLWithPath: folder).appendingPathComponent(version.path))
+                .id(version.path)
         }
     }
 }
@@ -502,8 +491,9 @@ private struct FilterSheet: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        let files = model.overview?.files
-        let devices = model.overview?.devices ?? []
+        let files = model.browsed?.files
+        let sharing = Set(model.rules(at: model.browsed?.folder ?? "").map(\.device))
+        let devices = (model.overview?.devices ?? []).filter { sharing.contains($0.id) }
         let matching = files?.list(view: model.fileView).entries.count ?? 0
 
         ScrollView {

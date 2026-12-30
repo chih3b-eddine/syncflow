@@ -38,12 +38,12 @@ struct MenuBarView: View {
             Text("Syncing… \(Int((running.progress ?? 0) * 100))%")
             Button("Pause Sync") { model.pauseSync() }
         }
-        ForEach(model.overview?.devices ?? []) { device in
-            Button("Sync with \(device.name)") {
+        ForEach((model.overview?.rules ?? []).filter { $0.state == .ready }) { rule in
+            Button("Sync \(rule.name) with \(rule.deviceName)") {
                 show()
-                model.sync(device)
+                model.sync(rule)
             }
-            .disabled(model.running != nil || !model.connected.contains(device.id))
+            .disabled(model.running != nil || !model.connected.contains(rule.device))
         }
         Divider()
         Button("Open SyncFlow") { show() }

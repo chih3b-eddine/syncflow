@@ -942,7 +942,7 @@ internal object UniffiLib {
     external fun uniffi_sync_engine_fn_func_answer_rule_change(`stateDir`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`accept`: Byte,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sync_engine_fn_func_contact_device(`stateDir`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`connection`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Byte
+    ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_func_delete_old_copies(`stateDir`: RustBuffer.ByValue,`deleted`: Byte,`replaced`: Byte,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_sync_engine_fn_func_delete_old_copy(`root`: RustBuffer.ByValue,`stateDir`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`replaced`: Byte,uniffi_out_err: Pointer, 
@@ -1140,7 +1140,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sync_engine_checksum_func_answer_rule_change() and 0xFFFF) != 32756) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_sync_engine_checksum_func_contact_device() and 0xFFFF) != 46024) {
+    if ((lib.uniffi_sync_engine_checksum_func_contact_device() and 0xFFFF) != 30249) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_func_delete_old_copies() and 0xFFFF) != 1557) {
@@ -5808,6 +5808,38 @@ public object FfiConverterOptionalULong: FfiConverterRustBuffer<kotlin.ULong?> {
 /**
  * @suppress
  */
+public object FfiConverterOptionalBoolean: FfiConverterRustBuffer<kotlin.Boolean?> {
+    override fun read(buf: ByteBuffer): kotlin.Boolean? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterBoolean.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.Boolean?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterBoolean.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.Boolean?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterBoolean.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
     override fun read(buf: ByteBuffer): kotlin.String? {
         if (buf.get().toInt() == 0) {
@@ -6529,10 +6561,10 @@ public object FfiConverterMapStringTypeDecision: FfiConverterRustBuffer<Map<kotl
     
 
         /**
-         * Whether a paired device answers right now. If so, both learn what changed in their rules.
-         * Blocks for a few seconds when it does not.
-         */ fun `contactDevice`(`stateDir`: kotlin.String, `deviceId`: kotlin.String, `connection`: PeerConnectionConfig): kotlin.Boolean {
-            return FfiConverterBoolean.lift(
+         * Compare rules with a paired device. Says whether any changed here; none if it does not
+         * answer, which takes a few seconds.
+         */ fun `contactDevice`(`stateDir`: kotlin.String, `deviceId`: kotlin.String, `connection`: PeerConnectionConfig): kotlin.Boolean? {
+            return FfiConverterOptionalBoolean.lift(
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_sync_engine_fn_func_contact_device(
     

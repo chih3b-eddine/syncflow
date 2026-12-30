@@ -4,15 +4,33 @@ import SyncFlowEngine
 // Words and colours for what the engine lists.
 
 extension DeviceSummary: Identifiable {}
+extension RuleSummary: Identifiable {
+    /// The other device asks something about it.
+    var needsAnswer: Bool { state == .asked || change?.askHere == true }
+}
 extension TrashedFile: Identifiable {}
 extension Entry: Identifiable {
     public var id: String { path }
 }
 
+extension RuleSummary: Equatable {
+    public static func == (left: RuleSummary, right: RuleSummary) -> Bool {
+        left.id == right.id && left.name == right.name && left.device == right.device
+            && left.deviceName == right.deviceName && left.kind == right.kind
+            && left.folder == right.folder && left.otherFolder == right.otherFolder
+            && left.mode == right.mode && left.source == right.source
+            && left.automatic == right.automatic && left.state == right.state
+            && left.change == right.change && left.syncedAt == right.syncedAt
+            && left.waiting == right.waiting && left.changeId == right.changeId
+            && left.syncDue == right.syncDue && left.usage == right.usage
+            && left.conflicts == right.conflicts && left.problem == right.problem
+            && left.files == right.files
+    }
+}
+
 extension Overview: Equatable {
     public static func == (left: Overview, right: Overview) -> Bool {
-        left.files == right.files && left.usage == right.usage
-            && left.devices == right.devices && left.conflicts == right.conflicts
+        left.rules == right.rules && left.usage == right.usage && left.devices == right.devices
     }
 }
 
@@ -78,30 +96,49 @@ func syncSummary(_ report: FolderSyncReport, here: String, there: String) -> Str
     return lines.isEmpty ? "Both already had the same files." : lines.joined(separator: "\n")
 }
 
-/// "Both ways", or which way files go.
-func modeName(_ mode: SyncMode, from source: Side, here: String, there: String) -> String {
-    let way = source == .thisDevice ? "\(here) → \(there)" : "\(there) → \(here)"
-    switch mode {
-    case .twoWay: return "Both ways"
-    case .mirror: return "Mirror: \(way)"
-    case .backup: return "Backup: \(way)"
+extension SyncMode {
+    static let all: [SyncMode] = [.twoWay, .mirror, .backup]
+
+    var label: String {
+        switch self {
+        case .twoWay: return "Both ways"
+        case .mirror: return "Mirror"
+        case .backup: return "Backup"
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .twoWay: return "changes and deletions go both ways"
+        case .mirror: return "exact copy of the source"
+        case .backup: return "keeps what the source deletes"
+        }
     }
 }
 
 func modeHelp(_ mode: SyncMode, from source: Side, here: String, there: String) -> String {
     let (from, target) = source == .thisDevice ? (here, there) : (there, here)
-    let first = target.prefix(1).uppercased() + target.dropFirst()
     switch mode {
     case .twoWay:
-        return "What you add, edit or delete on either one is done on the other too. "
-            + "Files that only one of them has are copied to the other."
+        return "What you add, edit or delete in either folder is done in the other too."
     case .mirror:
-        return "\(first) becomes an exact copy of \(from). Files edited on \(target) are replaced, "
-            + "and files that only \(target) has are deleted."
+        return "The folder on \(target) becomes an exact copy of the one on \(from). Files edited "
+            + "there are replaced, and files only it has are deleted, after you approve."
     case .backup:
-        return "\(first) gets what you add or edit on \(from), and keeps what you delete there. "
-            + "Backed-up files edited on \(target) are replaced."
+        return "The folder on \(target) gets what you add or edit on \(from), and keeps what you "
+            + "delete there. Backed-up files edited on \(target) are replaced."
     }
+}
+
+/// A folder as people know it: "~/Pictures" on a Mac, "DCIM/Camera" on a phone.
+func shownPath(_ path: String) -> String {
+    let phone = "/storage/emulated/0/"
+    if path.hasPrefix(phone) { return String(path.dropFirst(phone.count)) }
+    let parts = path.split(separator: "/", omittingEmptySubsequences: false)
+    if parts.count > 3, parts[1] == "Users" {
+        return "~/" + parts.dropFirst(3).joined(separator: "/")
+    }
+    return path
 }
 
 /// Asks about files gone from one side: where, and where they would go next. A mirror's target
@@ -141,10 +178,10 @@ func conflictMessage(_ conflicts: [ConflictCopy], here: String, there: String) -
     let name = fileName(first.path)
     if conflicts.count > 1 {
         return "\(conflicts.count) files changed on \(here) and on \(there), such as \(name). Both versions "
-            + "were kept; choose one under Devices."
+            + "were kept; choose one under Rules."
     }
     let mine = first.keptFrom == .thisDevice
     return "\(name) changed on \(here) and on \(there). "
         + "It is now the version from \(mine ? here : there); "
-        + "the one from \(mine ? there : here) is kept too; choose one under Devices."
+        + "the one from \(mine ? there : here) is kept too; choose one under Rules."
 }

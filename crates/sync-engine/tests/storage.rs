@@ -199,6 +199,9 @@ fn our_own_folder_cannot_be_synced() {
         .id;
     let refused = add_rule(&device.state(), &choices).unwrap_err();
     assert!(refused.to_string().contains("its own data"), "{refused}");
+    choices.folder = device.home.to_str().unwrap().to_string();
+    let refused = add_rule(&device.state(), &choices).unwrap_err();
+    assert!(refused.to_string().contains("not all of it"), "{refused}");
     assert!(LocalFolder::device(&device.state(), &device.state()).is_err());
 }
 
