@@ -1,4 +1,5 @@
-//! Two-way sync of one folder per device, compared with what both held after their last sync.
+//! Sync of one folder per device, compared with what both held after their last sync.
+//! It goes both ways or from one side only, see [`crate::rules`].
 //! Deletions need approval; replaced and deleted files are kept in `versions/` and `trash/`.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -14,7 +15,8 @@ use crate::lease::{acquire_lease, DestinationLease, DEFAULT_LEASE_TTL};
 use crate::local::{move_verified, LocalEndpoint};
 use crate::model::{ActionKind, Direction, FileEntry, Manifest, PlanAction};
 use crate::network::{apply_exclusions, is_excluded, PeerError, PeerResult};
-use crate::plan::{build_plan, detect_renames};
+use crate::plan::{build_one_way_plan, build_plan, detect_renames};
+use crate::rules::{self, Rule, SyncMode};
 use crate::scan::{scan_directory_with_cache, ScanCache};
 use crate::transfer::{
     copy_resumable, move_into_place, preserve_file, staging_paths, DEFAULT_CHUNK_SIZE,
@@ -26,6 +28,9 @@ const LINKS_DIR: &str = "links";
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
 const NODE_FILE: &str = "node.json";
 const APPROVALS_FILE: &str = "approved-deletions.json";
+/// A mirror that may delete without asking still asks about more files than this, if they
+/// are also over a quarter of the target: the source may have lost them by accident.
+const MANY_DELETIONS: usize = 10;
 
 /// Deletions the user has already agreed to, per other side: path to the
 /// content hash that was approved for removal.
@@ -107,6 +112,9 @@ pub struct LinkBase {
     pub root: String,
     #[serde(default)]
     pub synced_at: String,
+    /// The source, once the other side has become its mirror.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub mirror_of: String,
     #[serde(default)]
     pub entries: BTreeMap<String, FileEntry>,
 }
@@ -139,6 +147,10 @@ pub fn load_base(state_dir: &Path, other_id: &str, root: &Path) -> PeerResult<St
     } else {
         StoredBase::Stale
     })
+}
+
+pub(crate) fn has_base(state_dir: &Path, other_id: &str) -> PeerResult<bool> {
+    Ok(base_path(state_dir, other_id)?.is_file())
 }
 
 pub fn save_base(state_dir: &Path, other_id: &str, base: &LinkBase) -> PeerResult<()> {
@@ -181,10 +193,19 @@ pub struct Transfer<'a> {
     pub moved: &'a mut dyn FnMut(u64),
 }
 
+/// What a side shows when a sync starts.
+pub struct Opened {
+    pub files: Manifest,
+    /// Its memory of the other side.
+    pub base: StoredBase,
+    /// The rule it goes by, now that it has seen the other side's.
+    pub rule: Rule,
+}
+
 pub trait Folder {
     fn id(&self) -> &str;
-    /// Everything in the folder, and this side's memory of `other_id`.
-    fn open(&mut self, other_id: &str) -> PeerResult<(Manifest, StoredBase)>;
+    /// Everything in the folder, and this side's memory of `other_id`, whose rule is `rule`.
+    fn open(&mut self, other_id: &str, rule: &Rule) -> PeerResult<Opened>;
     /// Copy `entry` out of this folder to `destination` on this machine.
     fn fetch(
         &mut self,
@@ -356,10 +377,19 @@ impl Folder for LocalFolder {
         &self.id
     }
 
-    fn open(&mut self, other_id: &str) -> PeerResult<(Manifest, StoredBase)> {
+    fn open(&mut self, other_id: &str, rule: &Rule) -> PeerResult<Opened> {
         self.lock()?;
+        let rule = rules::agree(&self.state_dir, &self.id, other_id, rule)?;
+        // A drive cannot tell which devices still use it, so only devices check.
+        if self.state_dir != self.metadata {
+            rules::ensure_no_clash(&self.state_dir, &self.id, other_id, &rule)?;
+        }
         let base = load_base(&self.state_dir, other_id, &self.endpoint.root)?;
-        Ok((self.scan()?, base))
+        Ok(Opened {
+            files: self.scan()?,
+            base,
+            rule,
+        })
     }
 
     fn fetch(
@@ -480,13 +510,15 @@ fn prune_empty_parents(root: &Path, removed: &Path) {
 pub enum Decision {
     /// Delete it on the other side too (it goes to the trash).
     Delete,
-    /// Keep it, and copy it back to where it was deleted.
+    /// Keep it, and copy it back to where it was deleted. In a mirror nothing is copied
+    /// back, and the next sync asks again.
     Keep,
 }
 
 /// Which side of the sync, seen from the device running it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
 pub enum Side {
+    #[default]
     ThisDevice,
     OtherDevice,
 }
@@ -533,6 +565,9 @@ pub struct FolderSyncReport {
     pub failed: Vec<FailedFile>,
     pub bytes_total: u64,
     pub cancelled: bool,
+    /// How it was synced, and from which side if one way.
+    pub mode: SyncMode,
+    pub source: Side,
 }
 
 impl FolderSyncReport {
@@ -547,6 +582,8 @@ pub struct FolderSyncOptions<'a> {
     pub decisions: BTreeMap<String, Decision>,
     /// Ignore rules; matching files are neither copied nor deleted.
     pub exclusions: Vec<String>,
+    /// Let a mirror delete files without asking, except the first time and when there are many.
+    pub mirror_deletes: bool,
     /// Only report what would happen.
     pub dry_run: bool,
     pub cancel: CancellationToken,
@@ -605,6 +642,8 @@ struct Planned {
     report: FolderSyncReport,
     /// The base after this sync, before the steps are applied.
     base: BTreeMap<String, FileEntry>,
+    /// The user chose to keep files that a mirror should not have.
+    kept_extra: bool,
 }
 
 fn renamed(entry: &FileEntry, path: &str) -> FileEntry {
@@ -614,11 +653,39 @@ fn renamed(entry: &FileEntry, path: &str) -> FileEntry {
     }
 }
 
+/// Classify every path, with this device as the source of the plan.
+fn classify(
+    mine: &Manifest,
+    theirs: &Manifest,
+    known: &BTreeMap<String, FileEntry>,
+    mode: SyncMode,
+    source: Side,
+) -> Vec<PlanAction> {
+    if mode == SyncMode::TwoWay {
+        return build_plan(mine, theirs, known);
+    }
+    let known_only = mode == SyncMode::Backup;
+    if source == Side::ThisDevice {
+        return build_one_way_plan(mine, theirs, known, known_only);
+    }
+    let mut actions = build_one_way_plan(theirs, mine, known, known_only);
+    for action in &mut actions {
+        action.direction = match action.direction {
+            Some(Direction::SourceToDestination) => Some(Direction::DestinationToSource),
+            Some(Direction::DeleteDestination) => Some(Direction::DeleteSource),
+            other => other,
+        };
+        std::mem::swap(&mut action.source_entry, &mut action.dest_entry);
+    }
+    actions
+}
+
 fn plan(
     mine: &Manifest,
     theirs: &Manifest,
     base: &BTreeMap<String, FileEntry>,
     decisions: &BTreeMap<String, Decision>,
+    (mode, source): (SyncMode, Side),
     options: &FolderSyncOptions<'_>,
 ) -> Planned {
     let mine = apply_exclusions(mine, &options.exclusions);
@@ -628,7 +695,7 @@ fn plan(
         .filter(|(path, _)| !is_excluded(path, &options.exclusions))
         .map(|(path, entry)| (path.clone(), entry.clone()))
         .collect();
-    let actions = build_plan(&mine, &theirs, &known);
+    let actions = classify(&mine, &theirs, &known, mode, source);
 
     // Carry the old base forward; only settled paths change below. Paths
     // gone from both sides are dropped.
@@ -640,7 +707,12 @@ fn plan(
     });
 
     let mut steps = Vec::new();
-    let mut report = FolderSyncReport::default();
+    let mut report = FolderSyncReport {
+        mode,
+        source,
+        ..Default::default()
+    };
+    let mut kept_extra = false;
     let mut handled: BTreeSet<String> = BTreeSet::new();
 
     // A rename loses nothing, so it needs no approval.
@@ -669,6 +741,20 @@ fn plan(
         if handled.contains(&action.path) {
             continue;
         }
+        let decision = decisions.get(&action.path);
+        if action.kind == ActionKind::Delete && decision != Some(&Decision::Delete) {
+            // Nothing is ever copied back to the source.
+            let stays = match mode {
+                SyncMode::TwoWay => false,
+                SyncMode::Mirror => decision == Some(&Decision::Keep),
+                SyncMode::Backup => true,
+            };
+            if stays {
+                kept_extra = true;
+                next.remove(&action.path);
+                continue;
+            }
+        }
         plan_action(
             action,
             &mine,
@@ -684,6 +770,7 @@ fn plan(
         steps,
         report,
         base: next,
+        kept_extra,
     }
 }
 
@@ -700,11 +787,15 @@ fn plan_action(
     let here = mine.entries.get(path);
     let there = theirs.entries.get(path);
     match action.kind {
-        ActionKind::Unchanged => {
-            if let Some(entry) = here {
+        ActionKind::Unchanged => match (here, there) {
+            (Some(entry), Some(_)) => {
                 next.insert(path.clone(), entry.clone());
             }
-        }
+            // An extra file in a backup: no longer something both sides hold.
+            _ => {
+                next.remove(path);
+            }
+        },
         ActionKind::Add | ActionKind::Update => match action.direction {
             Some(Direction::SourceToDestination) => {
                 steps.extend(here.cloned().map(Step::Send));
@@ -772,9 +863,14 @@ pub fn sync_folders(
             "a folder cannot be synced with itself".to_string(),
         ));
     }
-    let (my_files, my_base) = mine.open(&other_id)?;
-    let (their_files, their_base) = other.open(&my_id)?;
-    let base = newest(my_base, their_base);
+    let my_rule = rules::load_rule(&mine.state_dir, &other_id)?;
+    mine.lock()?;
+    let theirs = other.open(&my_id, &my_rule)?;
+    let ours = mine.open(&other_id, &theirs.rule)?;
+    let (my_files, their_files) = (ours.files, theirs.files);
+    let base = newest(ours.base, theirs.base);
+    let rule = ours.rule;
+    let source = rule.source_side(&my_id);
 
     let mut approvals = read_approvals(&mine.state_dir)?;
     let mut approved = approvals.remove(&other_id).unwrap_or_default();
@@ -787,11 +883,44 @@ pub fn sync_folders(
     for path in approved.keys() {
         decisions.entry(path.clone()).or_insert(Decision::Delete);
     }
+    let how = (rule.mode, source);
+    let mut planned = plan(
+        &my_files,
+        &their_files,
+        &base.entries,
+        &decisions,
+        how,
+        options,
+    );
+    // The other side may just have made this a mirror; then the user here must see it first.
+    let settled = rule == my_rule && base.mirror_of == rule.source;
+    if options.mirror_deletes && rule.mode == SyncMode::Mirror && settled {
+        let pending = &planned.report.pending_deletions;
+        let target = match source {
+            Side::ThisDevice => &their_files,
+            Side::OtherDevice => &my_files,
+        };
+        let many = pending.len() > MANY_DELETIONS && pending.len() * 4 > target.entries.len();
+        if !pending.is_empty() && !many {
+            for file in pending {
+                decisions.insert(file.path.clone(), Decision::Delete);
+            }
+            planned = plan(
+                &my_files,
+                &their_files,
+                &base.entries,
+                &decisions,
+                how,
+                options,
+            );
+        }
+    }
     let Planned {
         steps,
         mut report,
         base: mut next,
-    } = plan(&my_files, &their_files, &base.entries, &decisions, options);
+        kept_extra,
+    } = planned;
 
     if options.dry_run {
         for step in &steps {
@@ -854,6 +983,13 @@ pub fn sync_folders(
         generation: base.generation + 1,
         root: String::new(),
         synced_at: util::utc_now_iso(),
+        mirror_of: if rule.mode == SyncMode::Mirror
+            && (base.mirror_of == rule.source || (report.complete() && !kept_extra))
+        {
+            rule.source.clone()
+        } else {
+            String::new()
+        },
         entries: next,
     };
     // Keep only approvals that could not be carried out yet.
@@ -998,6 +1134,23 @@ pub struct LinkStatus {
     pub waiting: Vec<String>,
     /// Deleted here since then.
     pub deleted: Vec<String>,
+}
+
+/// [`link_status`] without the changes that the rule keeps from the other side.
+pub(crate) fn link_status_by(
+    current: &Manifest,
+    base: &StoredBase,
+    rule: &Rule,
+    me: &str,
+) -> LinkStatus {
+    let mut status = link_status(current, base);
+    if rule.source_side(me) == Side::OtherDevice {
+        status.waiting.clear();
+        status.deleted.clear();
+    } else if rule.mode == SyncMode::Backup {
+        status.deleted.clear();
+    }
+    status
 }
 
 pub fn link_status(current: &Manifest, base: &StoredBase) -> LinkStatus {

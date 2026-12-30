@@ -48,11 +48,21 @@ fun SettingsScreen(model: AppViewModel, withAccess: Access) = ScreenColumn {
             model.autoSync,
             model::updateAutoSync,
         )
+        Toggle(
+            "Delete in mirrors without asking",
+            "Except the first time, and when many files are gone",
+            model.mirrorDeletes,
+            model::updateMirrorDeletes,
+        )
         Toggle("Wi-Fi only", "Never use mobile data", model.wifiOnly, model::updateWifiOnly)
         Toggle("Daily SSD sync", "While charging, if plugged in", model.dailyDriveSync, model::updateDaily)
         Toggle("Check for updates", "Once a day", model.checkUpdates, model::updateCheckUpdates)
         Fact("Encryption", "Set up by the pairing code", "Always on")
-        Fact("Deletions", "You approve them at each sync", "Always ask")
+        Fact(
+            "Deletions",
+            "You approve them at each sync",
+            if (model.mirrorDeletes) "Ask, except in mirrors" else "Always ask",
+        )
     }
 
     GlassCard(index = 2) {

@@ -1480,6 +1480,11 @@ public struct DeviceSummary: Equatable, Hashable {
      * Whether an automatic sync should run now, if it can be reached.
      */
     public var syncDue: Bool
+    /**
+     * How it is synced, and from which side if one way; see [`crate::set_sync_mode`].
+     */
+    public var mode: SyncMode
+    public var source: Side
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -1501,7 +1506,10 @@ public struct DeviceSummary: Equatable, Hashable {
          */changeId: String, 
         /**
          * Whether an automatic sync should run now, if it can be reached.
-         */syncDue: Bool) {
+         */syncDue: Bool, 
+        /**
+         * How it is synced, and from which side if one way; see [`crate::set_sync_mode`].
+         */mode: SyncMode, source: Side) {
         self.id = id
         self.name = name
         self.kind = kind
@@ -1512,6 +1520,8 @@ public struct DeviceSummary: Equatable, Hashable {
         self.waiting = waiting
         self.changeId = changeId
         self.syncDue = syncDue
+        self.mode = mode
+        self.source = source
     }
 
     
@@ -1539,7 +1549,9 @@ public struct FfiConverterTypeDeviceSummary: FfiConverterRustBuffer {
                 usage: FfiConverterTypeUsage.read(from: &buf), 
                 waiting: FfiConverterUInt64.read(from: &buf), 
                 changeId: FfiConverterString.read(from: &buf), 
-                syncDue: FfiConverterBool.read(from: &buf)
+                syncDue: FfiConverterBool.read(from: &buf), 
+                mode: FfiConverterTypeSyncMode.read(from: &buf), 
+                source: FfiConverterTypeSide.read(from: &buf)
         )
     }
 
@@ -1554,6 +1566,8 @@ public struct FfiConverterTypeDeviceSummary: FfiConverterRustBuffer {
         FfiConverterUInt64.write(value.waiting, into: &buf)
         FfiConverterString.write(value.changeId, into: &buf)
         FfiConverterBool.write(value.syncDue, into: &buf)
+        FfiConverterTypeSyncMode.write(value.mode, into: &buf)
+        FfiConverterTypeSide.write(value.source, into: &buf)
     }
 }
 
@@ -2096,6 +2110,10 @@ public struct FolderOptions: Equatable, Hashable {
      */
     public var ignored: String
     /**
+     * Let a mirror delete files without asking; see [`FolderSyncOptions`].
+     */
+    public var mirrorDeletes: Bool
+    /**
      * Only report what would happen.
      */
     public var dryRun: Bool
@@ -2110,10 +2128,14 @@ public struct FolderOptions: Equatable, Hashable {
          * The ignored files setting: patterns separated by commas.
          */ignored: String, 
         /**
+         * Let a mirror delete files without asking; see [`FolderSyncOptions`].
+         */mirrorDeletes: Bool, 
+        /**
          * Only report what would happen.
          */dryRun: Bool) {
         self.decisions = decisions
         self.ignored = ignored
+        self.mirrorDeletes = mirrorDeletes
         self.dryRun = dryRun
     }
 
@@ -2135,6 +2157,7 @@ public struct FfiConverterTypeFolderOptions: FfiConverterRustBuffer {
             try FolderOptions(
                 decisions: FfiConverterDictionaryStringTypeDecision.read(from: &buf), 
                 ignored: FfiConverterString.read(from: &buf), 
+                mirrorDeletes: FfiConverterBool.read(from: &buf), 
                 dryRun: FfiConverterBool.read(from: &buf)
         )
     }
@@ -2142,6 +2165,7 @@ public struct FfiConverterTypeFolderOptions: FfiConverterRustBuffer {
     public static func write(_ value: FolderOptions, into buf: inout [UInt8]) {
         FfiConverterDictionaryStringTypeDecision.write(value.decisions, into: &buf)
         FfiConverterString.write(value.ignored, into: &buf)
+        FfiConverterBool.write(value.mirrorDeletes, into: &buf)
         FfiConverterBool.write(value.dryRun, into: &buf)
     }
 }
@@ -2185,6 +2209,11 @@ public struct FolderSyncReport: Equatable, Hashable {
     public var failed: [FailedFile]
     public var bytesTotal: UInt64
     public var cancelled: Bool
+    /**
+     * How it was synced, and from which side if one way.
+     */
+    public var mode: SyncMode
+    public var source: Side
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -2197,7 +2226,10 @@ public struct FolderSyncReport: Equatable, Hashable {
          */conflictCopies: [ConflictCopy], 
         /**
          * Deletions waiting for a [`Decision`]; nothing happened to them.
-         */pendingDeletions: [PendingDeletion], failed: [FailedFile], bytesTotal: UInt64, cancelled: Bool) {
+         */pendingDeletions: [PendingDeletion], failed: [FailedFile], bytesTotal: UInt64, cancelled: Bool, 
+        /**
+         * How it was synced, and from which side if one way.
+         */mode: SyncMode, source: Side) {
         self.sent = sent
         self.received = received
         self.deletedHere = deletedHere
@@ -2208,6 +2240,8 @@ public struct FolderSyncReport: Equatable, Hashable {
         self.failed = failed
         self.bytesTotal = bytesTotal
         self.cancelled = cancelled
+        self.mode = mode
+        self.source = source
     }
 
     
@@ -2235,7 +2269,9 @@ public struct FfiConverterTypeFolderSyncReport: FfiConverterRustBuffer {
                 pendingDeletions: FfiConverterSequenceTypePendingDeletion.read(from: &buf), 
                 failed: FfiConverterSequenceTypeFailedFile.read(from: &buf), 
                 bytesTotal: FfiConverterUInt64.read(from: &buf), 
-                cancelled: FfiConverterBool.read(from: &buf)
+                cancelled: FfiConverterBool.read(from: &buf), 
+                mode: FfiConverterTypeSyncMode.read(from: &buf), 
+                source: FfiConverterTypeSide.read(from: &buf)
         )
     }
 
@@ -2250,6 +2286,8 @@ public struct FfiConverterTypeFolderSyncReport: FfiConverterRustBuffer {
         FfiConverterSequenceTypeFailedFile.write(value.failed, into: &buf)
         FfiConverterUInt64.write(value.bytesTotal, into: &buf)
         FfiConverterBool.write(value.cancelled, into: &buf)
+        FfiConverterTypeSyncMode.write(value.mode, into: &buf)
+        FfiConverterTypeSide.write(value.source, into: &buf)
     }
 }
 
@@ -3011,7 +3049,8 @@ public enum Decision: Equatable, Hashable {
      */
     case delete
     /**
-     * Keep it, and copy it back to where it was deleted.
+     * Keep it, and copy it back to where it was deleted. In a mirror nothing is copied
+     * back, and the next sync asks again.
      */
     case keep
 
@@ -3826,6 +3865,88 @@ public func FfiConverterTypeSortBy_lift(_ buf: RustBuffer) throws -> SortBy {
 #endif
 @Sendable public func FfiConverterTypeSortBy_lower(_ value: SortBy) -> RustBuffer {
     return FfiConverterTypeSortBy.lower(value)
+}
+
+
+
+
+public enum SyncMode: Equatable, Hashable {
+    
+    /**
+     * Every change goes to the other side.
+     */
+    case twoWay
+    /**
+     * The target becomes an exact copy of the source.
+     */
+    case mirror
+    /**
+     * The target gets what the source has, and keeps what the source deletes.
+     */
+    case backup
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension SyncMode: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSyncMode: FfiConverterRustBuffer {
+    typealias SwiftType = SyncMode
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SyncMode {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .twoWay
+        
+        case 2: return .mirror
+        
+        case 3: return .backup
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: SyncMode, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .twoWay:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .mirror:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .backup:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSyncMode_lift(_ buf: RustBuffer) throws -> SyncMode {
+    return try FfiConverterTypeSyncMode.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeSyncMode_lower(_ value: SyncMode) -> RustBuffer {
+    return FfiConverterTypeSyncMode.lower(value)
 }
 
 
@@ -4768,6 +4889,20 @@ public func restoreVersion(root: String, stateDir: String, id: String)throws  ->
 })
 }
 /**
+ * Choose how a device or drive is synced, and which side is the `source` if one way.
+ * It takes effect at the next sync, on both sides.
+ */
+public func setSyncMode(stateDir: String, deviceId: String, mode: SyncMode, source: Side)throws   {try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_set_sync_mode(
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(deviceId),
+        FfiConverterTypeSyncMode_lower(mode),
+        FfiConverterTypeSide_lower(source),uniffiCallStatus
+    )
+}
+}
+/**
  * Settle a file with two versions; `copy` is the copy's path.
  */
 public func settleVersions(root: String, stateDir: String, copy: String, keep: KeepVersion)throws  -> String  {
@@ -4962,6 +5097,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_restore_version() != 19707) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_set_sync_mode() != 32840) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_settle_versions() != 45336) {

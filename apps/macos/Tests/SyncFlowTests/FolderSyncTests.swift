@@ -29,6 +29,10 @@ final class FolderSyncTests: XCTestCase {
         let here = PendingDeletion(path: "a.txt", size: 1, deletedOn: .thisDevice)
         XCTAssertEqual(deletionQuestion([here], here: "this Mac", there: "Phone"),
                        "1 file was deleted on this Mac. Delete it on Phone too?")
+        XCTAssertEqual(deletionQuestion([here], here: "this Mac", there: "Phone", mode: .mirror),
+                       "1 file on Phone is not on this Mac. Delete it on Phone?")
+        XCTAssertEqual(modeName(.backup, from: .otherDevice, here: "this Mac", there: "Phone"),
+                       "Backup: Phone → this Mac")
         let full = FailedFile(path: "a.txt", error: "disk full", side: .otherDevice)
         XCTAssertEqual(failureText(full, here: "this Mac", there: "SSD"),
                        "Not updated on SSD: disk full")
@@ -53,7 +57,8 @@ final class FolderSyncTests: XCTestCase {
                           atomically: true, encoding: .utf8)
 
         let added = try addSyncDrive(stateDir: state, name: "SSD", path: drive.path)
-        let options = FolderOptions(decisions: [:], ignored: "", dryRun: false)
+        let options = FolderOptions(decisions: [:], ignored: "", mirrorDeletes: false,
+                                    dryRun: false)
         let report = try syncFolderWithDrive(root: folder.path, stateDir: state,
                                              driveId: added.id, options: options,
                                              listener: nil, cancel: nil)

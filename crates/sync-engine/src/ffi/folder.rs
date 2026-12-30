@@ -7,11 +7,14 @@ use std::sync::Arc;
 use super::{
     PeerConnectionConfig, PeerServerHandle, PeerSyncError, SyncCancelHandle, SyncProgressListener,
 };
-use crate::folder::{self, Decision, Folder, FolderSyncOptions, FolderSyncReport, LocalFolder};
+use crate::folder::{
+    self, Decision, Folder, FolderSyncOptions, FolderSyncReport, LocalFolder, Side,
+};
 use crate::folder_net::{self, Identity, RemoteFolder};
 use crate::home::{self, Drive, KeepVersion, OldCopies, Overview, TrashedFile};
 use crate::listing::ignored_patterns;
 use crate::network::{PeerError, PeerServer, PeerServerConfig};
+use crate::rules::{self, SyncMode};
 use crate::tls::{device_identity, ServerCheck};
 use crate::usb;
 
@@ -24,6 +27,8 @@ pub struct FolderOptions {
     pub decisions: HashMap<String, Decision>,
     /// The ignored files setting: patterns separated by commas.
     pub ignored: String,
+    /// Let a mirror delete files without asking; see [`FolderSyncOptions`].
+    pub mirror_deletes: bool,
     /// Only report what would happen.
     pub dry_run: bool,
 }
@@ -96,6 +101,23 @@ pub fn forget_device(state_dir: String, id: String) -> FolderResult<()> {
     Ok(folder_net::unpair(state_dir, &id)?)
 }
 
+/// Choose how a device or drive is synced, and which side is the `source` if one way.
+/// It takes effect at the next sync, on both sides.
+#[uniffi::export]
+pub fn set_sync_mode(
+    state_dir: String,
+    device_id: String,
+    mode: SyncMode,
+    source: Side,
+) -> FolderResult<()> {
+    Ok(rules::set_sync_mode(
+        Path::new(&state_dir),
+        &device_id,
+        mode,
+        source,
+    )?)
+}
+
 /// Add the sync folder chosen on an SSD or USB drive.
 #[uniffi::export]
 pub fn add_sync_drive(state_dir: String, name: String, path: String) -> FolderResult<Drive> {
@@ -137,6 +159,7 @@ fn run(
     let options = FolderSyncOptions {
         decisions: options.decisions.into_iter().collect(),
         exclusions: ignored_patterns(&options.ignored),
+        mirror_deletes: options.mirror_deletes,
         dry_run: options.dry_run,
         cancel: cancel.map(|c| c.token.clone()).unwrap_or_default(),
         progress: Some(&progress),

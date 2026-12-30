@@ -33,7 +33,33 @@ Press **Sync** on a device's card.
 | Edited on both sides | Both kept, until you choose one under **Devices**. The older one is called `name.syncflow-conflict-<time>.ext` |
 | Deleted on one side, edited on the other | The edited file is kept |
 
-The first sync only adds files. **Pause** stops a sync and **Resume** continues
+This is how **Both ways** works, the mode every device starts with.
+
+### Sync modes
+
+Choose the mode on a device's card, on either device. The other one follows at the
+next sync, and if both were changed the latest choice wins.
+
+| Mode | Added or edited on the source | Deleted on the source | Changed on the target |
+|---|---|---|---|
+| **Both ways** | No source: both are equal, as above | | |
+| **Mirror** | Copied | Deleted on the target, after you approve | Replaced; files only the target has are deleted, after you approve |
+| **Backup** | Copied | Kept on the target | Edits to backed-up files are replaced; other files stay |
+
+- **Backup** suits photos: free space on the phone and keep them on the SSD.
+- **Mirror** asks before every deletion. **Delete in mirrors without asking** in Settings
+  turns that off for syncs this device starts. It still asks the first time, and when more
+  than 10 files and over a quarter of the target would go.
+- Replaced and deleted files can be restored, see [below](#get-a-file-back).
+- Going from Backup to Both ways copies what only the target has back to the source.
+- Clean duplicates on the source: files removed only on the target are copied again.
+- A mirror cannot also get files from another device, because each sync would undo the
+  other. Passing them on works: phone → Mac → SSD.
+- Both devices need a SyncFlow with modes. An older one is refused, except both ways.
+
+### Good to know
+
+With Both ways, the first sync only adds files. **Pause** stops a sync and **Resume** continues
 where it stopped. So does **Sync** after an interruption. If the folder is reported as in use after a crash,
 wait two minutes.
 

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::auto;
 use crate::conflicts::{conflict_relative_path, original_of};
-use crate::folder::{self, Folder, LocalFolder, StoredBase};
+use crate::folder::{self, Folder, LocalFolder, Side, StoredBase};
 use crate::folder_net::list_partners;
 use crate::hash::hash_file;
 use crate::listing::{usage, FileList, OverviewFile, Usage};
@@ -18,6 +18,7 @@ use crate::local::LocalEndpoint;
 use crate::model::{FileEntry, Manifest};
 use crate::network::{is_excluded, PeerError, PeerResult};
 use crate::retention;
+use crate::rules::{self, SyncMode};
 use crate::util;
 
 const DRIVES_FILE: &str = "drives.json";
@@ -60,6 +61,10 @@ pub fn add_drive(state_dir: &Path, name: &str, path: &Path) -> PeerResult<Drive>
     drives.push(drive.clone());
     drives.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
     write_drives(state_dir, &drives)?;
+    // A drive that was here before remembers how it was synced.
+    let me = folder::node_id(state_dir)?;
+    let remembered = rules::load_rule(LocalFolder::drive(path)?.metadata(), &me)?;
+    rules::agree(state_dir, &me, &drive.id, &remembered)?;
     Ok(drive)
 }
 
@@ -68,6 +73,7 @@ pub fn remove_drive(state_dir: &Path, id: &str) -> PeerResult<()> {
     let mut drives = list_drives(state_dir)?;
     drives.retain(|drive| drive.id != id);
     write_drives(state_dir, &drives)?;
+    rules::remove_rule(state_dir, id)?;
     folder::remove_base(state_dir, id)
 }
 
@@ -95,6 +101,9 @@ pub struct DeviceSummary {
     pub change_id: String,
     /// Whether an automatic sync should run now, if it can be reached.
     pub sync_due: bool,
+    /// How it is synced, and from which side if one way; see [`crate::set_sync_mode`].
+    pub mode: SyncMode,
+    pub source: Side,
 }
 
 /// Everything the Home, Files, Duplicates and Dashboard screens show.
@@ -168,7 +177,10 @@ pub fn overview(root: &Path, state_dir: &Path, exclusions: &[String]) -> PeerRes
     let mut synced_to: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     for device in &mut devices {
         let base = folder::load_base(state_dir, &device.id, local.root())?;
-        let mut status = folder::link_status(&manifest, &base);
+        let rule = rules::load_rule(state_dir, &device.id)?;
+        device.mode = rule.mode;
+        device.source = rule.source_side(local.id());
+        let mut status = folder::link_status_by(&manifest, &base, &rule, local.id());
         status.waiting.retain(|path| !is_excluded(path, exclusions));
         status.deleted.retain(|path| !is_excluded(path, exclusions));
         device.change_id = auto::change_id(&status, &manifest);
@@ -222,6 +234,8 @@ fn summary(
         waiting: 0,
         change_id: String::new(),
         sync_due: false,
+        mode: SyncMode::default(),
+        source: Side::default(),
     }
 }
 

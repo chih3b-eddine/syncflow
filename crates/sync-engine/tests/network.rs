@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 use sync_engine::{
-    list_partners, pair_partner, Identity, Partner, PeerClientConfig, PeerError, PeerResult,
-    PeerServer, PeerServerConfig, RemoteFolder,
+    list_partners, pair_partner, set_sync_mode, Identity, Partner, PeerClientConfig, PeerError,
+    PeerResult, PeerServer, PeerServerConfig, RemoteFolder, Side, SyncMode,
 };
 
 struct Pair {
@@ -135,6 +135,32 @@ fn a_device_that_is_not_paired_sees_nothing() {
     // A request only old versions send.
     let old = json!({"type": "sync_request", "mode": "mirror"});
     assert_eq!(talk(port, &[hello, right, old])["type"], "error");
+}
+
+#[test]
+fn an_older_version_cannot_sync_a_folder_that_goes_one_way() {
+    let pair = Pair::new();
+    let partner = pair.pair("123456").unwrap();
+    let phone = list_partners(&pair.mac_state).unwrap().remove(0).id;
+    let open = || {
+        let login = json!({"type": "auth", "device_id": partner.device_id, "token": partner.token});
+        talk(
+            pair.server.port(),
+            &[
+                json!({"type": "hello", "protocol": 1, "device_name": "old"}),
+                login,
+                // An older version sends no rule.
+                json!({"type": "folder_open", "node_id": phone}),
+            ],
+        )
+    };
+    assert_eq!(open()["type"], "folder_opened");
+    for mode in [SyncMode::Mirror, SyncMode::Backup] {
+        set_sync_mode(&pair.mac_state, &phone, mode, Side::OtherDevice).unwrap();
+        let answer = open();
+        assert_eq!(answer["type"], "error");
+        assert!(answer["reason"].as_str().unwrap().contains("update"));
+    }
 }
 
 #[test]

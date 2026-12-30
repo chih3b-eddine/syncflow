@@ -28,6 +28,47 @@ pub(crate) fn build_plan(
         .collect()
 }
 
+/// Compare both sides when files only go from `source` to `destination`.
+/// Files only the destination has are deletions, which a backup then leaves alone; `known_only`
+/// limits them to files both sides once held.
+pub(crate) fn build_one_way_plan(
+    source: &Manifest,
+    destination: &Manifest,
+    base: &BTreeMap<String, FileEntry>,
+    known_only: bool,
+) -> Vec<PlanAction> {
+    let paths: BTreeSet<&String> = source
+        .entries
+        .keys()
+        .chain(destination.entries.keys())
+        .collect();
+    paths
+        .into_iter()
+        .map(|path| {
+            let src = source.entries.get(path);
+            let dst = destination.entries.get(path);
+            let known = |dst: &FileEntry| base.get(path).is_some_and(|b| b.hash == dst.hash);
+            let to_destination = Some(Direction::SourceToDestination);
+            let (kind, direction) = match (src, dst) {
+                (Some(src), Some(dst)) if src.hash == dst.hash => (ActionKind::Unchanged, None),
+                (Some(_), Some(_)) => (ActionKind::Update, to_destination),
+                (Some(_), None) => (ActionKind::Add, to_destination),
+                (None, Some(dst)) if !known_only || known(dst) => {
+                    (ActionKind::Delete, Some(Direction::DeleteDestination))
+                }
+                (None, _) => (ActionKind::Unchanged, None),
+            };
+            PlanAction {
+                kind,
+                path: path.clone(),
+                direction,
+                source_entry: src.cloned(),
+                dest_entry: dst.cloned(),
+            }
+        })
+        .collect()
+}
+
 /// Pair deletions with additions of the same content: `(old_path, new_path)` renames.
 /// Empty files are only paired when the name changed in letter case alone.
 pub(crate) fn detect_renames(actions: &[PlanAction]) -> Vec<(String, String)> {

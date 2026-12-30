@@ -6,6 +6,7 @@ import com.syncflow.engine.FolderSyncReport
 import com.syncflow.engine.PeerSyncException
 import com.syncflow.engine.PendingDeletion
 import com.syncflow.engine.Side
+import com.syncflow.engine.SyncMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -27,7 +28,7 @@ class LogicTest {
     fun aFinishedSyncSaysWhatItDid() {
         val nothing = FolderSyncReport(
             emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
-            0uL, false,
+            0uL, false, SyncMode.TWO_WAY, Side.THIS_DEVICE,
         )
         assertEquals("Both already had the same files.", syncSummary(nothing, "this phone", "SSD"))
         assertEquals(
@@ -49,6 +50,11 @@ class LogicTest {
                 .startsWith("2 files were deleted on Mac. Delete them on this phone too?"),
         )
         assertTrue(deletionQuestion(listOf(here, there), "this phone", "Mac").startsWith("Some files"))
+        assertEquals(
+            "2 files on this phone are not on Mac. Delete them on this phone?",
+            deletionQuestion(listOf(there, there), "this phone", "Mac", SyncMode.MIRROR),
+        )
+        assertEquals("Mirror: this phone → Mac", modeName(SyncMode.MIRROR, Side.THIS_DEVICE, "this phone", "Mac"))
         val full = FailedFile("a.txt", "not enough free space", Side.OTHER_DEVICE)
         assertEquals("Not updated on SSD: not enough free space", failureText(full, "this phone", "SSD"))
         assertEquals("Phone, Mac and SSD", names(listOf("Phone", "Mac", "SSD")))

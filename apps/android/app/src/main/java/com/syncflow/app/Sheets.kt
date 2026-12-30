@@ -24,11 +24,13 @@ import com.journeyapps.barcodescanner.ScanOptions
 import com.syncflow.engine.Decision
 import com.syncflow.engine.DeviceFilter
 import com.syncflow.engine.DeviceKind
+import com.syncflow.engine.DeviceSummary
 import com.syncflow.engine.FileView
 import com.syncflow.engine.KeepVersion
 import com.syncflow.engine.PendingDeletion
 import com.syncflow.engine.Side
 import com.syncflow.engine.SortBy
+import com.syncflow.engine.SyncMode
 import com.syncflow.engine.TwoVersions
 import com.syncflow.engine.VersionFile
 import java.io.File
@@ -46,6 +48,8 @@ private fun title(sheet: Sheet): String = when (sheet) {
     Sheet.AddDrive -> "SSD or USB drive"
 
     is Sheet.Remove -> "Remove ${sheet.device.name}?"
+
+    is Sheet.Mode -> "Sync mode for ${sheet.device.name}"
 
     is Sheet.Folder -> "Sync folder"
 
@@ -137,6 +141,8 @@ fun Sheets(model: AppViewModel) {
                         color = LocalPalette.current.bad,
                     ) { model.forget(sheet.device) }
                 }
+
+                is Sheet.Mode -> ModeSheet(model, sheet.device)
 
                 is Sheet.Folder -> {
                     val drive = sheet.drive
@@ -496,26 +502,45 @@ private fun TypeSheet(model: AppViewModel) {
 }
 
 @Composable
+private fun ModeSheet(model: AppViewModel, device: DeviceSummary) {
+    var mode by remember { mutableStateOf(device.mode) }
+    var source by remember { mutableStateOf(device.source) }
+    Segments(listOf("Both ways", "Mirror", "Backup"), mode.ordinal) { mode = SyncMode.entries[it] }
+    if (mode != SyncMode.TWO_WAY) {
+        Note("Files come from")
+        Segments(listOf("This phone", device.name), source.ordinal) { source = Side.entries[it] }
+    }
+    Note(modeHelp(mode, source, "this phone", device.name))
+    Note(
+        "Deleted and replaced files can be restored for 30 days, within the space for old copies. " +
+            "The mode applies from the next sync, on both devices.",
+    )
+    PillButton("Use this mode", Modifier.fillMaxWidth()) { model.setMode(device, mode, source) }
+}
+
+@Composable
 private fun ApproveSheet(model: AppViewModel, outcome: Outcome) {
     val palette = LocalPalette.current
     val pending: List<PendingDeletion> = outcome.report?.pendingDeletions.orEmpty()
     var kept by remember { mutableStateOf(setOf<String>()) }
-    Note(
-        deletionQuestion(pending, "this phone", outcome.name) + " Choose Keep to put a file back where it was " +
-            "deleted. Nothing is deleted until you confirm.",
-    )
+    val mirror = outcome.report?.mode == SyncMode.MIRROR
+    val keeping = if (mirror) {
+        "Choose Keep to leave a file there; the next sync asks again."
+    } else {
+        "Choose Keep to put a file back where it was deleted."
+    }
+    Note("${outcome.question()} $keeping Nothing is deleted until you confirm.")
     pending.take(200).forEach { item ->
         val keep = item.path in kept
         ItemRow(onClick = { kept = if (keep) kept - item.path else kept + item.path }) {
             Column(Modifier.weight(1f)) {
                 Label(item.path)
-                Note(
-                    if (item.deletedOn == Side.THIS_DEVICE) {
-                        "Deleted on this phone, still on ${outcome.name}"
-                    } else {
-                        "Deleted on ${outcome.name}, still on this phone"
-                    },
-                )
+                val (gone, left) = if (item.deletedOn == Side.THIS_DEVICE) {
+                    "this phone" to outcome.name
+                } else {
+                    outcome.name to "this phone"
+                }
+                Note(if (mirror) "Only on $left" else "Deleted on $gone, still on $left")
             }
             Chip(if (keep) "Keep" else "Delete", if (keep) palette.ok else palette.bad)
         }

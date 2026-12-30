@@ -40,6 +40,11 @@ class Preferences(context: Context) {
         get() = prefs.getBoolean("autoSync", false)
         set(value) = prefs.edit().putBoolean("autoSync", value).apply()
 
+    /** Mirrors delete files without asking, except the first time or when there are many. */
+    var mirrorDeletes: Boolean
+        get() = prefs.getBoolean("mirrorDeletes", false)
+        set(value) = prefs.edit().putBoolean("mirrorDeletes", value).apply()
+
     /** Ids of devices whose sync was paused; they wait for "Resume". */
     var paused: Set<String>
         get() = prefs.getStringSet("paused", emptySet()).orEmpty().toSet()

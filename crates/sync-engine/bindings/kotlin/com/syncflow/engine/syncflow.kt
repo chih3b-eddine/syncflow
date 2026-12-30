@@ -795,6 +795,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sync_engine_checksum_func_restore_version(
     ): Int
+    external fun uniffi_sync_engine_checksum_func_set_sync_mode(
+    ): Int
     external fun uniffi_sync_engine_checksum_func_settle_versions(
     ): Int
     external fun uniffi_sync_engine_checksum_func_start_device_server(
@@ -951,6 +953,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_func_restore_version(`root`: RustBuffer.ByValue,`stateDir`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_func_set_sync_mode(`stateDir`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,`source`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_sync_engine_fn_func_settle_versions(`root`: RustBuffer.ByValue,`stateDir`: RustBuffer.ByValue,`copy`: RustBuffer.ByValue,`keep`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_func_start_device_server(`root`: RustBuffer.ByValue,`stateDir`: RustBuffer.ByValue,`port`: Short,`name`: RustBuffer.ByValue,`pairingCode`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -1146,6 +1150,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_func_restore_version() and 0xFFFF) != 19707) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_func_set_sync_mode() and 0xFFFF) != 32840) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_func_settle_versions() and 0xFFFF) != 45336) {
@@ -3164,6 +3171,13 @@ data class DeviceSummary (
      * Whether an automatic sync should run now, if it can be reached.
      */
     var `syncDue`: kotlin.Boolean
+    , 
+    /**
+     * How it is synced, and from which side if one way; see [`crate::set_sync_mode`].
+     */
+    var `mode`: SyncMode
+    , 
+    var `source`: Side
     
 ){
     
@@ -3190,6 +3204,8 @@ public object FfiConverterTypeDeviceSummary: FfiConverterRustBuffer<DeviceSummar
             FfiConverterULong.read(buf),
             FfiConverterString.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterTypeSyncMode.read(buf),
+            FfiConverterTypeSide.read(buf),
         )
     }
 
@@ -3203,7 +3219,9 @@ public object FfiConverterTypeDeviceSummary: FfiConverterRustBuffer<DeviceSummar
             FfiConverterTypeUsage.allocationSize(value.`usage`) +
             FfiConverterULong.allocationSize(value.`waiting`) +
             FfiConverterString.allocationSize(value.`changeId`) +
-            FfiConverterBoolean.allocationSize(value.`syncDue`)
+            FfiConverterBoolean.allocationSize(value.`syncDue`) +
+            FfiConverterTypeSyncMode.allocationSize(value.`mode`) +
+            FfiConverterTypeSide.allocationSize(value.`source`)
     )
 
     override fun write(value: DeviceSummary, buf: ByteBuffer) {
@@ -3217,6 +3235,8 @@ public object FfiConverterTypeDeviceSummary: FfiConverterRustBuffer<DeviceSummar
             FfiConverterULong.write(value.`waiting`, buf)
             FfiConverterString.write(value.`changeId`, buf)
             FfiConverterBoolean.write(value.`syncDue`, buf)
+            FfiConverterTypeSyncMode.write(value.`mode`, buf)
+            FfiConverterTypeSide.write(value.`source`, buf)
     }
 }
 
@@ -3611,6 +3631,11 @@ data class FolderOptions (
     var `ignored`: kotlin.String
     , 
     /**
+     * Let a mirror delete files without asking; see [`FolderSyncOptions`].
+     */
+    var `mirrorDeletes`: kotlin.Boolean
+    , 
+    /**
      * Only report what would happen.
      */
     var `dryRun`: kotlin.Boolean
@@ -3633,18 +3658,21 @@ public object FfiConverterTypeFolderOptions: FfiConverterRustBuffer<FolderOption
             FfiConverterMapStringTypeDecision.read(buf),
             FfiConverterString.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
     override fun allocationSize(value: FolderOptions) = (
             FfiConverterMapStringTypeDecision.allocationSize(value.`decisions`) +
             FfiConverterString.allocationSize(value.`ignored`) +
+            FfiConverterBoolean.allocationSize(value.`mirrorDeletes`) +
             FfiConverterBoolean.allocationSize(value.`dryRun`)
     )
 
     override fun write(value: FolderOptions, buf: ByteBuffer) {
             FfiConverterMapStringTypeDecision.write(value.`decisions`, buf)
             FfiConverterString.write(value.`ignored`, buf)
+            FfiConverterBoolean.write(value.`mirrorDeletes`, buf)
             FfiConverterBoolean.write(value.`dryRun`, buf)
     }
 }
@@ -3683,6 +3711,13 @@ data class FolderSyncReport (
     var `bytesTotal`: kotlin.ULong
     , 
     var `cancelled`: kotlin.Boolean
+    , 
+    /**
+     * How it was synced, and from which side if one way.
+     */
+    var `mode`: SyncMode
+    , 
+    var `source`: Side
     
 ){
     
@@ -3709,6 +3744,8 @@ public object FfiConverterTypeFolderSyncReport: FfiConverterRustBuffer<FolderSyn
             FfiConverterSequenceTypeFailedFile.read(buf),
             FfiConverterULong.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterTypeSyncMode.read(buf),
+            FfiConverterTypeSide.read(buf),
         )
     }
 
@@ -3722,7 +3759,9 @@ public object FfiConverterTypeFolderSyncReport: FfiConverterRustBuffer<FolderSyn
             FfiConverterSequenceTypePendingDeletion.allocationSize(value.`pendingDeletions`) +
             FfiConverterSequenceTypeFailedFile.allocationSize(value.`failed`) +
             FfiConverterULong.allocationSize(value.`bytesTotal`) +
-            FfiConverterBoolean.allocationSize(value.`cancelled`)
+            FfiConverterBoolean.allocationSize(value.`cancelled`) +
+            FfiConverterTypeSyncMode.allocationSize(value.`mode`) +
+            FfiConverterTypeSide.allocationSize(value.`source`)
     )
 
     override fun write(value: FolderSyncReport, buf: ByteBuffer) {
@@ -3736,6 +3775,8 @@ public object FfiConverterTypeFolderSyncReport: FfiConverterRustBuffer<FolderSyn
             FfiConverterSequenceTypeFailedFile.write(value.`failed`, buf)
             FfiConverterULong.write(value.`bytesTotal`, buf)
             FfiConverterBoolean.write(value.`cancelled`, buf)
+            FfiConverterTypeSyncMode.write(value.`mode`, buf)
+            FfiConverterTypeSide.write(value.`source`, buf)
     }
 }
 
@@ -4310,7 +4351,8 @@ enum class Decision {
      */
     DELETE,
     /**
-     * Keep it, and copy it back to where it was deleted.
+     * Keep it, and copy it back to where it was deleted. In a mirror nothing is copied
+     * back, and the next sync asks again.
      */
     KEEP;
 
@@ -5050,6 +5092,50 @@ public object FfiConverterTypeSortBy: FfiConverterRustBuffer<SortBy> {
     override fun allocationSize(value: SortBy) = 4UL
 
     override fun write(value: SortBy, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class SyncMode {
+    
+    /**
+     * Every change goes to the other side.
+     */
+    TWO_WAY,
+    /**
+     * The target becomes an exact copy of the source.
+     */
+    MIRROR,
+    /**
+     * The target gets what the source has, and keeps what the source deletes.
+     */
+    BACKUP;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSyncMode: FfiConverterRustBuffer<SyncMode> {
+    override fun read(buf: ByteBuffer) = try {
+        SyncMode.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: SyncMode) = 4UL
+
+    override fun write(value: SyncMode, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }
@@ -6060,6 +6146,24 @@ public object FfiConverterMapStringTypeDecision: FfiConverterRustBuffer<Map<kotl
 }
     )
     }
+    
+
+        /**
+         * Choose how a device or drive is synced, and which side is the `source` if one way.
+         * It takes effect at the next sync, on both sides.
+         */
+    @Throws(PeerSyncException::class) fun `setSyncMode`(`stateDir`: kotlin.String, `deviceId`: kotlin.String, `mode`: SyncMode, `source`: Side)
+        = 
+    uniffiRustCallWithError(PeerSyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_func_set_sync_mode(
+    
+        
+        FfiConverterString.lower(`stateDir`),
+        FfiConverterString.lower(`deviceId`),
+        FfiConverterTypeSyncMode.lower(`mode`),
+        FfiConverterTypeSide.lower(`source`),_status)
+}
+    
     
 
         /**
