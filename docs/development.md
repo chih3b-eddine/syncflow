@@ -59,7 +59,10 @@ A new message or field must not break the previous version; otherwise raise
 
 ## Build
 
-Needs [Rust](https://rustup.rs). Run from the repository root.
+To build both apps without installing anything, or to sign the APK with a release
+key, see the [README](../README.md#build-both-apps).
+
+To work on them, you need [Rust](https://rustup.rs). Run from the repository root.
 
 **Mac app** (macOS 13+, Apple silicon, Xcode):
 
