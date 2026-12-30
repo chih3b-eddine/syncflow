@@ -9,19 +9,38 @@ let serverPort: UInt16 = 49320
 private let discoveryPort: UInt16 = 49321
 
 enum Screen: String, CaseIterable {
+    case rules = "Sync rules"
     case devices = "Devices"
-    case files = "Files"
-    case clean = "Duplicates"
     case stats = "Dashboard"
     case settings = "Settings"
 }
 
+/// The parts of a rule's folder that its open card shows.
+enum BrowseTab: CaseIterable {
+    case files, duplicates, deleted
+}
+
 /// A sync that finished with deletions waiting for an answer.
 struct Approval: Equatable {
-    let deviceId: String
+    let ruleId: String
     let deviceName: String
     let mode: SyncMode
     let pending: [PendingDeletion]
+}
+
+/// A rule while it is being added or changed.
+struct RuleDraft: Equatable {
+    /// None for a new one.
+    var id: String?
+    var choices: RuleChoices
+}
+
+/// What a notice offers besides OK.
+enum Offer: Equatable {
+    /// Files of this rule wait for a choice between two versions.
+    case versions(rule: String)
+    /// A first rule with this device.
+    case rule(device: String)
 }
 
 enum Sheet: Equatable {
@@ -31,22 +50,27 @@ enum Sheet: Equatable {
     case typeCode
     case addDrive
     case remove(DeviceSummary)
-    case mode(DeviceSummary)
+    case rule(RuleDraft)
+    /// A rule the other device added.
+    case answer(RuleSummary)
+    /// A mirror the other device wants to turn a rule into.
+    case change(RuleSummary)
     case approve(Approval)
-    /// Deleted files, or earlier versions of replaced ones; `restored` was just put back.
-    case deleted([TrashedFile], replaced: Bool, restored: String = "")
-    /// Files with two versions; read from the overview, so it follows each choice.
-    case conflicts
+    /// Folders that rules used before, with what can still be restored from them.
+    case retired([RetiredFolder])
+    case retiredFolder(String)
+    /// Files of a rule with two versions; read from the overview, so it follows each choice.
+    case conflicts(rule: String)
     case failed([FailedFile], name: String)
-    /// Something to tell; with `conflicts`, files wait for a choice between two versions.
-    case notice(title: String, text: String, conflicts: Bool = false)
+    /// Something to tell.
+    case notice(title: String, text: String, offer: Offer? = nil)
     case pairing
     /// Asks before the settings go back to their defaults.
     case reset
-    /// A file of the sync folder; `duplicate` when opened from Duplicates.
-    case preview(path: String, duplicate: Duplicate?)
-    /// A deleted or replaced file, and the list to go back to.
-    case deletedPreview(TrashedFile, [TrashedFile], replaced: Bool)
+    /// A file of a sync folder; `duplicate` when opened from Duplicates.
+    case preview(path: String, folder: String, duplicate: Duplicate?)
+    /// A deleted or replaced file of a folder; no rule uses that any more if `retired`.
+    case deletedPreview(TrashedFile, folder: String, replaced: Bool, retired: Bool)
     case filter
     case sort
     /// Asks before a limit deletes `frees` bytes of old copies.
@@ -63,7 +87,7 @@ struct Duplicate: Equatable {
 
 /// The sync running right now. `progress` is nil while folders are compared.
 struct RunState: Equatable {
-    let deviceId: String
+    let ruleId: String
     var progress: Double?
 }
 
@@ -105,9 +129,18 @@ private func describe(_ error: Error, name: String) -> String {
 @MainActor
 final class AppModel: ObservableObject {
     private let preferences: Preferences
-    private var stateDirectory: String
+    private let stateDirectory: String
 
-    @Published var screen = Screen.devices
+    @Published var screen = Screen.rules
+    /// The rule whose card is open.
+    @Published var browsing: String?
+    @Published var browseTab = BrowseTab.files
+    /// Only the rules with this device are shown.
+    @Published var deviceFilter: String?
+    /// Deletions that wait for an answer, by rule.
+    @Published private(set) var approvals: [String: Approval] = [:]
+    /// Grows when old copies were restored or deleted, so that lists of them follow.
+    @Published private(set) var copiesChanged = 0
     @Published var sheet: Sheet?
     /// Popups that came while another was open.
     private var waiting: [Sheet] = []
@@ -122,10 +155,8 @@ final class AppModel: ObservableObject {
     @Published var fileView = FileView(sort: .name)
     /// What the user changed on the Duplicates screen after the rule, by path.
     @Published var duplicateChoices: [String: Bool] = [:]
-    @Published private(set) var scanning = false
     @Published private(set) var checkingUpdate = false
 
-    @Published private(set) var folder: String
     @Published var theme: ThemeChoice {
         didSet { preferences.theme = theme }
     }
@@ -157,17 +188,6 @@ final class AppModel: ObservableObject {
     @Published private(set) var onUsb: Set<String> = []
     private var cableTimer: Timer?
     private var checkingCable = false
-    @Published var autoSync: Bool {
-        didSet {
-            preferences.autoSync = autoSync
-            guard autoSync else { return }
-            if canNotify {
-                UNUserNotificationCenter.current()
-                    .requestAuthorization(options: [.alert]) { _, _ in }
-            }
-            refresh()
-        }
-    }
     @Published var mirrorDeletes: Bool {
         didSet { preferences.mirrorDeletes = mirrorDeletes }
     }
@@ -177,9 +197,6 @@ final class AppModel: ObservableObject {
     private var autoTask: Task<Void, Never>?
     /// Notifications need an app bundle, which `swift run` does not have.
     private let canNotify = Bundle.main.bundleIdentifier != nil
-    @Published var dailyDriveSync: Bool {
-        didSet { preferences.dailyDriveSync = dailyDriveSync }
-    }
     @Published var vibrate: Bool {
         didSet { preferences.vibrate = vibrate }
     }
@@ -192,18 +209,18 @@ final class AppModel: ObservableObject {
     private var cancel: SyncCancelHandle?
     private var timer: Timer?
     private var watcher: FolderWatcher?
+    private var watched: Set<String> = []
+    /// Rules still to run after "Sync all".
+    private var queue: [String] = []
+    private var news: UInt64 = 0
     private var checking = false
-    private var ticks = 0
 
     init(preferences: Preferences = Preferences()) {
         self.preferences = preferences
-        folder = preferences.folder
-        stateDirectory = AppModel.prepareData(for: preferences.folder)
+        stateDirectory = AppModel.prepareData(preferences)
         theme = preferences.theme
         deviceName = preferences.deviceName
         reachable = preferences.reachable
-        dailyDriveSync = preferences.dailyDriveSync
-        autoSync = preferences.autoSync
         mirrorDeletes = preferences.mirrorDeletes
         paused = preferences.paused
         usbPhones = preferences.usbPhones
@@ -211,8 +228,9 @@ final class AppModel: ObservableObject {
         vibrate = preferences.vibrate
     }
 
-    /// Keeps SyncFlow's own files in `~/.syncflow`, and returns where its records are.
-    private static func prepareData(for folder: String) -> String {
+    /// Keeps SyncFlow's own files in `~/.syncflow`, and returns where its records are. The one
+    /// folder of older versions becomes a rule with each device.
+    private static func prepareData(_ preferences: Preferences) -> String {
         let files = FileManager.default
         let data = files.homeDirectoryForCurrentUser.appendingPathComponent(".syncflow")
         let state = data.appendingPathComponent("state").path
@@ -220,7 +238,10 @@ final class AppModel: ObservableObject {
         let old = files.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("SyncFlow/state").path
         do {
-            try prepareStorage(root: folder, stateDir: state, dataDir: data.path, oldStateDir: old)
+            try prepareStorage(stateDir: state, dataDir: data.path,
+                               old: OldSetup(stateDir: old, folder: preferences.oldFolder,
+                                             automatic: preferences.oldAutoSync,
+                                             automaticDrives: preferences.oldDailyDriveSync))
         } catch {
             // Paired devices must not seem gone because they could not be moved.
             if !files.fileExists(atPath: state), files.fileExists(atPath: old) { return old }
@@ -231,15 +252,8 @@ final class AppModel: ObservableObject {
     /// Called once the window appears.
     func start() {
         guard timer == nil else { return }
-        // Only the default folder is created; a missing chosen folder (say on
-        // an unplugged disk) must stay missing, not come back empty.
-        if preferences.defaults.string(forKey: "syncFolder") == nil {
-            try? FileManager.default.createDirectory(atPath: folder,
-                                                     withIntermediateDirectories: true)
-        }
         restartServer()
         refresh()
-        watchFolder()
         timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
@@ -250,18 +264,34 @@ final class AppModel: ObservableObject {
             Task { @MainActor in self?.refresh() }
         }
         cableTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.checkCable() }
+            Task { @MainActor in
+                self?.checkCable()
+                self?.checkNews()
+            }
         }
     }
 
-    /// Shows changes to the folder as they happen.
-    private func watchFolder() {
-        watcher = FolderWatcher(path: folder) { [weak self] in
+    private var hasAutomaticRules: Bool { overview?.rules.contains(where: \.automatic) ?? false }
+
+    /// Shows changes to the rules' folders as they happen.
+    private func watchFolders(of rules: [RuleSummary]) {
+        let folders = Set(rules.map(\.folder).filter { !$0.isEmpty })
+        guard folders != watched else { return }
+        watched = folders
+        watcher = FolderWatcher(paths: folders.sorted()) { [weak self] in
             Task { @MainActor in
-                guard let self, NSApp.isActive || self.autoSync, self.running == nil else { return }
+                guard let self, NSApp.isActive || self.hasAutomaticRules,
+                      self.running == nil else { return }
                 self.refresh(probe: false)
             }
         }
+    }
+
+    /// Another device paired, changed the rules or synced.
+    private func checkNews() {
+        guard let now = server?.news(), now != news else { return }
+        news = now
+        refresh(probe: false)
     }
 
     private func checkCable() {
@@ -278,36 +308,22 @@ final class AppModel: ObservableObject {
     }
 
     private func tick() {
-        ticks += 1
         // Nothing is shown while another app is in front.
-        if NSApp.isActive || autoSync { refresh() }
-        // Every half hour, sync plugged-in drives that are a day behind.
-        if dailyDriveSync && ticks % 30 == 1 { syncStaleDrives() }
-    }
-
-    private func syncStaleDrives() {
-        let dayAgo = Date().addingTimeInterval(-24 * 60 * 60)
-        let stale = overview?.devices.first { device in
-            guard device.kind == .drive, connected.contains(device.id),
-                  !paused.contains(device.id) else { return false }
-            guard let last = ISO8601DateFormatter().date(from: device.syncedAt) else { return true }
-            return last < dayAgo
-        }
-        if let stale { sync(stale, asked: false) }
+        if NSApp.isActive || hasAutomaticRules { refresh() }
     }
 
     private func restartServer() {
         server?.stop()
         server = nil
+        news = 0
         discovery?.stop()
         discovery = nil
         guard reachable else { return }
         do {
             try FileManager.default.createDirectory(atPath: stateDirectory,
                                                     withIntermediateDirectories: true)
-            server = try startDeviceServer(root: folder, stateDir: stateDirectory,
-                                           port: serverPort, name: deviceName,
-                                           pairingCode: nil)
+            server = try startDeviceServer(stateDir: stateDirectory, port: serverPort,
+                                           name: deviceName, pairingCode: nil)
             // Being found again after an address change is a convenience only.
             discovery = try? startDiscoveryResponder(name: deviceName, tcpPort: serverPort,
                                                      host: "0.0.0.0", udpPort: discoveryPort)
@@ -328,35 +344,59 @@ final class AppModel: ObservableObject {
     }
 
     func refresh(probe: Bool = true) {
-        let (root, state, ignoring) = (folder, stateDirectory, preferences.ignored)
+        let (state, ignoring) = (stateDirectory, preferences.ignored)
         Task {
             do {
                 let seen = try await background {
-                    try folderOverview(root: root, stateDir: state, ignored: ignoring)
+                    try rulesOverview(stateDir: state, ignored: ignoring)
                 }
-                told["folder"] = nil
+                told["rules"] = nil
                 if seen != overview { overview = seen }
-                let kept = try? await background { try oldCopies(root: root, stateDir: state) }
+                follow(seen)
+                let kept = try? await background { try oldCopies(stateDir: state) }
                 if kept != copies { copies = kept }
                 syncWhenQuiet()
                 if probe { checkConnections(seen.devices) }
             } catch {
                 overview = nil
-                tellOnce("folder", "Cannot read the sync folder on this Mac", describe(error))
+                tellOnce("rules", "Cannot read the sync rules on this Mac", describe(error))
             }
         }
     }
 
-    /// Syncs what is due once nothing has changed for ten seconds, so that files
+    /// Keeps up with rules that came or went.
+    private func follow(_ seen: Overview) {
+        let ids = Set(seen.rules.map(\.id))
+        if let browsing, !ids.contains(browsing) { self.browsing = nil }
+        if !seen.rules.contains(where: { $0.device == deviceFilter }) { deviceFilter = nil }
+        approvals = approvals.filter { ids.contains($0.key) }
+        // Versions before there were rules paused whole devices.
+        for rule in seen.rules where paused.contains(rule.device) { paused.insert(rule.id) }
+        if !paused.isSubset(of: ids) { paused.formIntersection(ids) }
+        watchFolders(of: seen.rules)
+        for rule in seen.rules {
+            let key = "answer \(rule.id)"
+            if !rule.needsAnswer {
+                told[key] = nil
+            } else if told[key] == nil {
+                let title = "\(rule.deviceName) wants to sync"
+                let text = "Answer for “\(rule.name)” under Rules."
+                told[key] = .notice(title: title, text: text)
+                notify(title, text)
+            }
+        }
+    }
+
+    /// Runs what is due once nothing has changed for ten seconds, so that files
     /// still being written are left alone.
     private func syncWhenQuiet() {
         autoTask?.cancel()
-        guard autoSync, overview?.devices.contains(where: \.syncDue) == true else { return }
+        guard overview?.rules.contains(where: \.syncDue) == true else { return }
         autoTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 10_000_000_000)
-            guard !Task.isCancelled, let self, self.autoSync, self.running == nil else { return }
-            let due = self.overview?.devices.first {
-                $0.syncDue && self.connected.contains($0.id) && !self.paused.contains($0.id)
+            guard !Task.isCancelled, let self, self.running == nil else { return }
+            let due = self.overview?.rules.first {
+                $0.syncDue && self.connected.contains($0.device) && !self.paused.contains($0.id)
             }
             if let due { self.sync(due, auto: true) }
         }
@@ -367,23 +407,26 @@ final class AppModel: ObservableObject {
         checking = true
         let (state, config) = (stateDirectory, connection)
         Task {
-            let online = await Task.detached { () -> Set<String> in
+            let (online, changed) = await Task.detached { () -> (Set<String>, Bool) in
                 var found: Set<String> = []
+                var changed = false
                 for device in devices {
-                    let answers: Bool
                     if device.kind == .drive {
-                        answers = FileManager.default.fileExists(atPath: device.folder)
-                    } else {
-                        answers = isDeviceReachable(stateDir: state, deviceId: device.id,
-                                                    connection: config)
+                        if driveLocation(stateDir: state, id: device.id) != nil {
+                            found.insert(device.id)
+                        }
+                    } else if let news = contactDevice(stateDir: state, deviceId: device.id,
+                                                       connection: config) {
+                        found.insert(device.id)
+                        changed = changed || news
                     }
-                    if answers { found.insert(device.id) }
                 }
-                return found
+                return (found, changed)
             }.value
             connected = online
             onUsb = online.filter { isDeviceOnUsb(deviceId: $0) }
             checking = false
+            if changed { refresh(probe: false) } else { syncWhenQuiet() }
         }
     }
 
@@ -391,16 +434,20 @@ final class AppModel: ObservableObject {
         screen = next
     }
 
-    /// Reads the folder again, to look for duplicates anew.
-    func rescan() {
-        guard !scanning else { return }
-        scanning = true
-        Task {
-            refresh()
-            // Long enough for the spinner to be seen.
-            try? await Task.sleep(nanoseconds: 900_000_000)
-            scanning = false
-        }
+    // MARK: Browsing
+
+    var browsed: RuleSummary? { overview?.rules.first { $0.id == browsing } }
+
+    func browse(_ rule: RuleSummary, _ tab: BrowseTab = .files) {
+        fileView = FileView(sort: fileView.sort)
+        duplicateChoices = [:]
+        browseTab = tab
+        browsing = rule.id
+    }
+
+    /// The rules that keep this folder in sync.
+    func rules(at folder: String) -> [RuleSummary] {
+        overview?.rules.filter { $0.folder == folder && $0.state == .ready } ?? []
     }
 
     /// The "check now" button: the answer comes as a popup.
@@ -415,11 +462,6 @@ final class AppModel: ObservableObject {
                 sheet = .checked(updates.availableUpdate, failed: !reached)
             }
         }
-    }
-
-    /// Where a file of the sync folder is on disk.
-    func location(of path: String) -> URL {
-        URL(fileURLWithPath: folder).appendingPathComponent(path)
     }
 
     func close() {
@@ -458,19 +500,19 @@ final class AppModel: ObservableObject {
     // MARK: Syncing
 
     /// `auto` syncs do not interrupt; one that was `asked` for says how it went.
-    func sync(_ device: DeviceSummary, decisions: [String: Decision] = [:], auto: Bool = false,
+    func sync(_ rule: RuleSummary, decisions: [String: Decision] = [:], auto: Bool = false,
               asked: Bool = true) {
         guard running == nil else { return }
-        if !auto { paused.remove(device.id) }
-        running = RunState(deviceId: device.id)
+        if !auto { paused.remove(rule.id) }
+        running = RunState(ruleId: rule.id)
         let handle = SyncCancelHandle()
         cancel = handle
-        let (root, state, config) = (folder, stateDirectory, connection)
+        let (state, config) = (stateDirectory, connection)
         let options = FolderOptions(decisions: decisions, ignored: preferences.ignored,
                                     mirrorDeletes: preferences.mirrorDeletes, dryRun: false)
         let relay = ProgressRelay { [weak self] fraction in
             Task { @MainActor in
-                if self?.running?.deviceId == device.id { self?.running?.progress = fraction }
+                if self?.running?.ruleId == rule.id { self?.running?.progress = fraction }
             }
         }
         // Keeps the Mac awake until the copy is done.
@@ -479,7 +521,7 @@ final class AppModel: ObservableObject {
         // So that the same changes are not tried again at once.
         func note(finished: Bool) {
             guard auto else { return }
-            try? noteAutoSync(stateDir: state, deviceId: device.id, changeId: device.changeId,
+            try? noteAutoSync(stateDir: state, ruleId: rule.id, changeId: rule.changeId,
                               finished: finished)
         }
         Task {
@@ -488,58 +530,79 @@ final class AppModel: ObservableObject {
                 running = nil
                 cancel = nil
                 refresh()
+                syncNext()
             }
             do {
                 let report = try await background {
-                    device.kind == .drive
-                        ? try syncFolderWithDrive(root: root, stateDir: state, driveId: device.id,
-                                                  options: options, listener: relay,
-                                                  cancel: handle)
-                        : try syncFolderWithDevice(root: root, stateDir: state,
-                                                   deviceId: device.id, connection: config,
-                                                   options: options, listener: relay,
-                                                   cancel: handle)
+                    try syncRule(stateDir: state, ruleId: rule.id, connection: config,
+                                 options: options, listener: relay, cancel: handle)
                 }
                 note(finished: !report.cancelled)
-                finished(report, with: device, auto: auto, asked: asked)
+                finished(report, of: rule, auto: auto, asked: asked)
             } catch {
                 note(finished: false)
                 // An automatic sync tries again by itself.
-                if !auto { showLater(.notice(title: "Could not sync with \(device.name)",
-                                             text: describe(error, name: device.name))) }
+                if !auto { showLater(.notice(title: "Could not sync “\(rule.name)”",
+                                             text: describe(error, name: rule.deviceName))) }
             }
         }
     }
 
-    private func finished(_ report: FolderSyncReport, with device: DeviceSummary, auto: Bool,
+    private func finished(_ report: FolderSyncReport, of rule: RuleSummary, auto: Bool,
                           asked: Bool) {
         let pending = report.pendingDeletions
+        let there = rule.deviceName
+        let approval = Approval(ruleId: rule.id, deviceName: there, mode: report.mode,
+                                pending: pending)
+        approvals[rule.id] = pending.isEmpty ? nil : approval
         if auto {
             if !pending.isEmpty {
-                let title = "\(count(pending.count, "deletion")) to approve"
-                let text = deletionQuestion(pending, here: "this Mac", there: device.name,
+                let title = "\(rule.name): \(count(pending.count, "deletion")) to approve"
+                let text = deletionQuestion(pending, here: "this Mac", there: there,
                                             mode: report.mode)
-                    + "\nTo answer, press Sync next to \(device.name) under Devices."
-                tellOnce(device.id, title, text)
+                    + "\nTo answer, press Review on “\(rule.name)” under Rules."
+                tellOnce(rule.id, title, text)
                 notify(title, text)
             } else if let failure = report.failed.first {
-                tellOnce(device.id, "\(count(report.failed.count, "file")) not synced with \(device.name)",
+                tellOnce(rule.id, "\(rule.name): \(count(report.failed.count, "file")) not synced",
                          "\(failure.path)\n"
-                             + failureText(failure, here: "this Mac", there: device.name))
+                             + failureText(failure, here: "this Mac", there: there))
             } else {
-                told[device.id] = nil
+                told[rule.id] = nil
             }
         } else if !pending.isEmpty {
-            sheet = .approve(Approval(deviceId: device.id, deviceName: device.name,
-                                      mode: report.mode, pending: pending))
+            showLater(.approve(approval))
         } else if !report.failed.isEmpty {
-            sheet = .failed(report.failed, name: device.name)
+            showLater(.failed(report.failed, name: there))
         } else if asked && !report.cancelled {
-            // A paused device says so on its card.
-            let text = syncSummary(report, here: "this Mac", there: device.name)
-            told[device.id] = nil
-            showLater(.notice(title: "In sync with \(device.name)", text: text,
-                              conflicts: !report.conflicts.isEmpty))
+            // A paused rule says so on its card.
+            told[rule.id] = nil
+            showLater(.notice(title: "“\(rule.name)” is in sync",
+                              text: syncSummary(report, here: "this Mac", there: there),
+                              offer: report.conflicts.isEmpty ? nil : .versions(rule: rule.id)))
+        }
+    }
+
+    /// The rules that "Sync all" runs.
+    var ready: [RuleSummary] {
+        overview?.rules.filter {
+            $0.state == .ready && $0.problem.isEmpty && connected.contains($0.device)
+                && !paused.contains($0.id) && ($0.waiting > 0 || $0.syncedAt.isEmpty)
+        } ?? []
+    }
+
+    func syncAll() {
+        queue = ready.map(\.id)
+        syncNext()
+    }
+
+    private func syncNext() {
+        guard running == nil, !queue.isEmpty else { return }
+        let id = queue.removeFirst()
+        if let rule = overview?.rules.first(where: { $0.id == id }) {
+            sync(rule, asked: false)
+        } else {
+            syncNext()
         }
     }
 
@@ -554,14 +617,15 @@ final class AppModel: ObservableObject {
 
     /// Stops now; "Resume" goes on where it stopped, even after a restart.
     func pauseSync() {
-        if let running { paused.insert(running.deviceId) }
+        if let running { paused.insert(running.ruleId) }
+        queue = []
         cancel?.cancel()
     }
 
     func confirm(_ approval: Approval, decisions: [String: Decision]) {
         close()
-        if let device = overview?.devices.first(where: { $0.id == approval.deviceId }) {
-            sync(device, decisions: decisions)
+        if let rule = overview?.rules.first(where: { $0.id == approval.ruleId }) {
+            sync(rule, decisions: decisions)
         }
     }
 
@@ -602,14 +666,14 @@ final class AppModel: ObservableObject {
         Task {
             while case .showCode = sheet {
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
-                let (root, state, ignoring) = (folder, stateDirectory, preferences.ignored)
+                let (state, ignoring) = (stateDirectory, preferences.ignored)
                 let seen = try? await background {
-                    try folderOverview(root: root, stateDir: state, ignored: ignoring)
+                    try rulesOverview(stateDir: state, ignored: ignoring)
                 }
                 if let seen, let added = seen.devices.first(where: { !before.contains($0.id) }) {
                     overview = seen
                     close()
-                    tellPaired(added.name)
+                    tellPaired(added.id, added.name)
                     refresh()
                 }
             }
@@ -631,16 +695,15 @@ final class AppModel: ObservableObject {
         let config = connectionTo(host: String(host), port: port)
         let state = stateDirectory
         let code = code.trimmingCharacters(in: .whitespaces)
-        let root = folder
         Task {
             do {
-                let name = try await background {
+                let (id, name) = try await background { () -> (String, String?) in
                     let id = try pairDevice(connection: config, code: code, listenPort: serverPort,
                                             stateDir: state, fingerprint: nil)
-                    let seen = try? folderOverview(root: root, stateDir: state, ignored: "")
-                    return seen?.devices.first { $0.id == id }?.name
+                    let seen = try? rulesOverview(stateDir: state, ignored: "")
+                    return (id, seen?.devices.first { $0.id == id }?.name)
                 }
-                tellPaired(name ?? "the other device")
+                tellPaired(id, name ?? "the other device")
                 refresh()
             } catch {
                 tell(error)
@@ -648,8 +711,10 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func tellPaired(_ name: String) {
-        tell("Paired with \(name)", "To start, press Sync next to \(name) under Devices.")
+    private func tellPaired(_ id: String, _ name: String) {
+        sheet = .notice(title: "Paired with \(name)",
+                        text: "Nothing is synced yet. Add a rule to choose what is.",
+                        offer: .rule(device: id))
     }
 
     /// Mounted removable volumes.
@@ -679,28 +744,124 @@ final class AppModel: ObservableObject {
 
     func addDrive(_ volume: URL) {
         close()
-        guard let chosen = chooseFolder(startingAt: volume, prompt: "Use this folder") else { return }
-        guard chosen.path.hasPrefix(volume.path), chosen.path != volume.path else {
-            tell("Choose another folder",
-                 "Choose or create a folder on the drive, not the whole drive.")
-            return
-        }
         let (state, name) = (stateDirectory, volume.lastPathComponent)
-        perform { _ = try addSyncDrive(stateDir: state, name: name, path: chosen.path) }
+        Task {
+            do {
+                let id = try await background {
+                    try addSyncDrive(stateDir: state, name: name, path: volume.path)
+                }
+                connected.insert(id)
+                tellPaired(id, name)
+                refresh()
+            } catch {
+                tell(error)
+            }
+        }
     }
 
-    /// Used from the next sync on, by the other device too.
-    func setMode(_ device: DeviceSummary, _ mode: SyncMode, from source: Side) {
-        close()
+    // MARK: Rules
+
+    func newRule(with device: String? = nil) {
+        guard let device = device ?? deviceFilter ?? overview?.devices.first?.id else {
+            sheet = .add
+            return
+        }
+        sheet = .rule(RuleDraft(choices: RuleChoices(device: device, folder: "", otherFolder: "",
+                                                     mode: .twoWay, source: .thisDevice,
+                                                     automatic: false)))
+    }
+
+    func edit(_ rule: RuleSummary) {
+        sheet = .rule(RuleDraft(id: rule.id, choices: RuleChoices(
+            device: rule.device, folder: rule.folder, otherFolder: "", mode: rule.mode,
+            source: rule.source, automatic: rule.automatic)))
+    }
+
+    /// What needs an answer opens a popup about it; anything else syncs.
+    func act(on rule: RuleSummary) {
+        if rule.state == .asked {
+            sheet = .answer(rule)
+        } else if rule.change?.askHere == true {
+            sheet = .change(rule)
+        } else if let approval = approvals[rule.id] {
+            sheet = .approve(approval)
+        } else {
+            sync(rule)
+        }
+    }
+
+    /// Why a rule cannot be like this; empty if it can.
+    func problem(with draft: RuleDraft) async -> String {
+        let state = stateDirectory
+        let found = try? await background {
+            try ruleProblem(stateDir: state, id: draft.id, choices: draft.choices)
+        }
+        return found ?? ""
+    }
+
+    func save(_ draft: RuleDraft) {
+        let state = stateDirectory
+        if draft.choices.automatic, canNotify {
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { _, _ in }
+        }
+        perform {
+            if let id = draft.id {
+                try editRule(stateDir: state, id: id, choices: draft.choices)
+            } else {
+                _ = try addRule(stateDir: state, choices: draft.choices)
+            }
+        } then: {
+            self.close()
+            self.show(.rules)
+        }
+    }
+
+    func accept(_ rule: RuleSummary, folder: String) {
         let state = stateDirectory
         perform {
-            try setSyncMode(stateDir: state, deviceId: device.id, mode: mode, source: source)
+            try acceptRule(stateDir: state, id: rule.id, folder: folder)
+        } then: {
+            self.close()
         }
+    }
+
+    func answer(_ rule: RuleSummary, accept: Bool) {
+        close()
+        let state = stateDirectory
+        perform { try answerRuleChange(stateDir: state, id: rule.id, accept: accept) }
+    }
+
+    /// Removes or declines it, on the other device too.
+    func removeRule(_ id: String) {
+        close()
+        if running?.ruleId == id { cancel?.cancel() }
+        let state = stateDirectory
+        perform { try SyncFlowEngine.removeRule(stateDir: state, id: id) }
+    }
+
+    /// Folders of a drive that other devices sync with it.
+    func known(on drive: String) async -> [DriveRule] {
+        let state = stateDirectory
+        return await Task.detached {
+            (try? rulesOnDrive(stateDir: state, id: drive)) ?? []
+        }.value
+    }
+
+    func location(of drive: String) -> String? { driveLocation(stateDir: stateDirectory, id: drive) }
+
+    /// Asks for the folder of a rule here, or on `drive`.
+    func pickFolder(on drive: String? = nil, from current: String = "") -> String? {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        var start = current.isEmpty ? home : URL(fileURLWithPath: current)
+        if let drive {
+            guard let top = location(of: drive) else { return nil }
+            start = URL(fileURLWithPath: top)
+        }
+        return chooseFolder(startingAt: start, prompt: "Sync this folder")?.path
     }
 
     func forget(_ device: DeviceSummary) {
         close()
-        paused.remove(device.id)
         let state = stateDirectory
         perform {
             try forgetDevice(stateDir: state, id: device.id)
@@ -721,85 +882,60 @@ final class AppModel: ObservableObject {
         }
     }
 
-    // MARK: Files and duplicates
+    // MARK: Duplicates and old copies
 
-    func changeFolder() {
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        guard let chosen = chooseFolder(startingAt: URL(fileURLWithPath: folder),
-                                        prompt: "Sync this folder") else { return }
-        // The whole disk or home folder is never a sync folder.
-        guard chosen.path != "/", chosen.standardizedFileURL != home.standardizedFileURL else {
-            tell("Choose another folder",
-                 "Choose or create a folder to sync, not your whole home folder.")
-            return
-        }
-        folder = chosen.path
-        preferences.folder = chosen.path
-        stateDirectory = AppModel.prepareData(for: chosen.path)
-        overview = nil
-        fileView = FileView(sort: fileView.sort)
-        restartServer()
-        watchFolder()
-        refresh()
-    }
-
-    func removeDuplicates(_ paths: [String], everywhere: Bool) {
-        let others = everywhere ? (overview?.devices.map(\.id) ?? []) : []
-        let (root, state) = (folder, stateDirectory)
+    func removeDuplicates(_ paths: [String], in folder: String, alsoOn rules: [RuleSummary]) {
+        let state = stateDirectory
+        duplicateChoices = [:]
         perform {
-            _ = try removeDuplicateFiles(root: root, stateDir: state, paths: paths, alsoOn: others)
+            _ = try removeDuplicateFiles(root: folder, stateDir: state, paths: paths,
+                                         alsoOn: rules.map(\.id))
         } then: {
+            self.copiesChanged += 1
             let noun = paths.count == 1 ? "copy" : "copies"
             self.tell("Moved \(paths.count) \(noun) to SyncFlow’s trash on this Mac",
-                      "Get them back in Settings, under Recently deleted."
-                          + (everywhere ? " They leave your other devices at their next sync." : ""))
+                      "Get them back in this folder, under Deleted."
+                          + (rules.isEmpty ? "" : " They leave the other devices at the next sync."))
         }
     }
 
-    /// Deleted files, or earlier versions of replaced ones.
-    func showDeleted(replaced: Bool, restored: String = "") {
-        let (root, state) = (folder, stateDirectory)
-        Task {
-            do {
-                let files = try await background {
-                    replaced ? try replacedFiles(root: root, stateDir: state)
-                        : try recentlyDeleted(root: root, stateDir: state)
-                }
-                sheet = .deleted(files, replaced: replaced, restored: restored)
-            } catch {
-                tell(error)
-            }
-        }
+    func oldFiles(in folder: String, replaced: Bool) async -> [TrashedFile] {
+        let state = stateDirectory
+        return await Task.detached {
+            (try? replaced ? replacedFiles(root: folder, stateDir: state)
+                : recentlyDeleted(root: folder, stateDir: state)) ?? []
+        }.value
     }
 
-    func restore(_ file: TrashedFile, replaced: Bool) {
-        let (root, state) = (folder, stateDirectory)
+    func restore(_ file: TrashedFile, in folder: String, replaced: Bool) {
+        let state = stateDirectory
         perform {
-            _ = replaced ? try restoreVersion(root: root, stateDir: state, id: file.id)
-                : try restoreDeleted(root: root, stateDir: state, id: file.id)
-        } then: {
-            self.showDeleted(replaced: replaced, restored: file.path)
-        }
+            _ = replaced ? try restoreVersion(root: folder, stateDir: state, id: file.id)
+                : try restoreDeleted(root: folder, stateDir: state, id: file.id)
+        } then: { self.copiesChanged += 1 }
     }
 
-    func deleteForGood(_ file: TrashedFile, replaced: Bool) {
-        let (root, state) = (folder, stateDirectory)
+    func deleteForGood(_ file: TrashedFile, in folder: String, replaced: Bool) {
+        let state = stateDirectory
         perform {
-            try deleteOldCopy(root: root, stateDir: state, id: file.id, replaced: replaced)
-        } then: {
-            self.showDeleted(replaced: replaced)
-        }
+            try deleteOldCopy(root: folder, stateDir: state, id: file.id, replaced: replaced)
+        } then: { self.copiesChanged += 1 }
+    }
+
+    func retired() async -> [RetiredFolder] {
+        let state = stateDirectory
+        return await Task.detached { (try? retiredFolders(stateDir: state)) ?? [] }.value
     }
 
     func deleteCopies(deleted: Bool, replaced: Bool) {
         close()
-        let (root, state) = (folder, stateDirectory)
+        let state = stateDirectory
         Task {
             do {
                 let freed = try await background {
-                    try deleteOldCopies(root: root, stateDir: state, deleted: deleted,
-                                        replaced: replaced)
+                    try deleteOldCopies(stateDir: state, deleted: deleted, replaced: replaced)
                 }
+                copiesChanged += 1
                 tell("Old copies deleted", "\(formatBytes(freed)) freed on this Mac.")
                 refresh()
             } catch {
@@ -815,11 +951,11 @@ final class AppModel: ObservableObject {
         let current = copies?.limit
         guard limit != current else { return }
         let lower = (limit ?? .max) < (current ?? .max)
-        let (root, state) = (folder, stateDirectory)
+        let state = stateDirectory
         Task {
             do {
                 let frees = try await background {
-                    try limitWouldFree(root: root, stateDir: state, limit: limit)
+                    try limitWouldFree(stateDir: state, limit: limit)
                 }
                 if frees > 0 || (lower && hasDrives) {
                     sheet = .limitCopies(limit, frees: frees)
@@ -832,16 +968,14 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// The folder, the devices and all files stay as they are.
+    /// The rules, the devices and all files stay as they are.
     func resetSettings(_ updates: UpdateChecker) {
         close()
         preferences.reset()
         theme = preferences.theme
         vibrate = preferences.vibrate
         usbPhones = preferences.usbPhones
-        autoSync = preferences.autoSync
         mirrorDeletes = preferences.mirrorDeletes
-        dailyDriveSync = preferences.dailyDriveSync
         ignored = preferences.ignored
         deviceName = preferences.deviceName
         // Turning it on restarts the server, which would cut off a device that is syncing.
@@ -852,22 +986,23 @@ final class AppModel: ObservableObject {
 
     func applyLimit(_ limit: UInt64?) {
         close()
-        let (root, state) = (folder, stateDirectory)
-        perform { try limitOldCopies(root: root, stateDir: state, limit: limit) }
+        let state = stateDirectory
+        perform { try limitOldCopies(stateDir: state, limit: limit) } then: { self.copiesChanged += 1 }
     }
 
     /// Settles a file with two versions; the other devices follow at the next sync.
-    func settle(_ versions: TwoVersions, keep: KeepVersion) {
-        let (root, state, ignoring) = (folder, stateDirectory, preferences.ignored)
+    func settle(_ versions: TwoVersions, of rule: RuleSummary, keep: KeepVersion) {
+        let (state, ignoring) = (stateDirectory, preferences.ignored)
         Task {
             do {
                 let seen = try await background {
-                    _ = try settleVersions(root: root, stateDir: state,
+                    _ = try settleVersions(root: rule.folder, stateDir: state,
                                            copy: versions.copy.path, keep: keep)
-                    return try folderOverview(root: root, stateDir: state, ignored: ignoring)
+                    return try rulesOverview(stateDir: state, ignored: ignoring)
                 }
                 overview = seen
-                if seen.conflicts.isEmpty { close() }
+                copiesChanged += 1
+                if seen.rules.first(where: { $0.id == rule.id })?.conflicts.isEmpty ?? true { close() }
                 syncWhenQuiet()
             } catch {
                 tell(error)

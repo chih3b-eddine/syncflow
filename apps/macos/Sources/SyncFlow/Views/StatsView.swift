@@ -4,12 +4,25 @@ import SyncFlowEngine
 struct StatsView: View {
     @EnvironmentObject private var model: AppModel
 
+    /// Each folder once, with what removing its extra copies would free.
+    private var duplicates: [(rule: RuleSummary, bytes: UInt64)] {
+        var seen: Set<String> = []
+        return (model.overview?.rules ?? []).compactMap { rule in
+            guard !rule.folder.isEmpty, seen.insert(rule.folder).inserted,
+                  model.cleanedElsewhere(rule) == nil else { return nil }
+            let bytes = rule.files.duplicates(rule: .newest).groups.reduce(UInt64(0)) {
+                $0 + $1.size * UInt64($1.copies.count - 1)
+            }
+            return bytes > 0 ? (rule, bytes) : nil
+        }
+    }
+
     var body: some View {
         ScreenScroll {
             if let overview = model.overview {
-                LazyVGrid(columns: cardColumns, spacing: 16) {
+                CompactGrid {
                     DeviceStats(name: model.deviceName, seen: "now",
-                                usage: overview.usage)
+                                usage: overview.usage, duplicates: duplicates)
                     ForEach(Array(overview.devices.enumerated()), id: \.element.id) { index, device in
                         DeviceStats(
                             name: device.name,
@@ -29,11 +42,13 @@ struct StatsView: View {
 }
 
 private struct DeviceStats: View {
+    @EnvironmentObject var model: AppModel
     @Environment(\.palette) var palette
     let name: String
     let seen: String
     let usage: Usage
     var index = 0
+    var duplicates: [(rule: RuleSummary, bytes: UInt64)] = []
     @State var chosen: FileKind?
 
     var body: some View {
@@ -66,6 +81,17 @@ private struct DeviceStats: View {
                             Note(slice.kind.label)
                         }
                     }
+                }
+            }
+            ForEach(duplicates, id: \.rule.id) { found in
+                ItemRow(action: { model.browse(found.rule, .duplicates) }) {
+                    Image(systemName: "square.on.square")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Duplicates in \(found.rule.name)")
+                        Note("\(formatBytes(found.bytes)) to free up")
+                    }
+                    Spacer()
+                    Note("Review", color: palette.accentText)
                 }
             }
         }

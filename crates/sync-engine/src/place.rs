@@ -94,10 +94,17 @@ pub(crate) fn ensure_syncable(folder: &Path, state_dir: &Path) -> PeerResult<()>
     if let Some(volume) = volume_of(folder) {
         ensure_apart(folder, &volume.join(DATA_DIR))?;
     }
-    match data_setting(state_dir)? {
-        Some(data) => ensure_apart(folder, &data),
-        None => Ok(()),
+    let Some(data) = data_setting(state_dir)? else {
+        return Ok(());
+    };
+    // The home folder, or all of a phone's storage.
+    if data.parent().map(resolved) == Some(resolved(folder)) {
+        return Err(PeerError::InvalidInput(format!(
+            "choose a folder inside {}, not all of it",
+            folder.display()
+        )));
     }
+    ensure_apart(folder, &data)
 }
 
 /// The top of the drive holding `path`, and the rest of the path; all of it is the drive if it

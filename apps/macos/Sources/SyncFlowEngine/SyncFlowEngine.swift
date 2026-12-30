@@ -4776,6 +4776,30 @@ fileprivate struct FfiConverterOptionUInt64: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionBool: FfiConverterRustBuffer {
+    typealias SwiftType = Bool?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterBool.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterBool.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
     typealias SwiftType = String?
 
@@ -5368,11 +5392,11 @@ public func answerRuleChange(stateDir: String, id: String, accept: Bool)throws  
 }
 }
 /**
- * Whether a paired device answers right now. If so, both learn what changed in their rules.
- * Blocks for a few seconds when it does not.
+ * Compare rules with a paired device. Says whether any changed here; none if it does not
+ * answer, which takes a few seconds.
  */
-public func contactDevice(stateDir: String, deviceId: String, connection: PeerConnectionConfig) -> Bool  {
-    return try!  FfiConverterBool.lift(try! rustCall() {
+public func contactDevice(stateDir: String, deviceId: String, connection: PeerConnectionConfig) -> Bool?  {
+    return try!  FfiConverterOptionBool.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_sync_engine_fn_func_contact_device(
         FfiConverterString.lower(stateDir),
@@ -5817,7 +5841,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sync_engine_checksum_func_answer_rule_change() != 32756) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_sync_engine_checksum_func_contact_device() != 46024) {
+    if (uniffi_sync_engine_checksum_func_contact_device() != 30249) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_delete_old_copies() != 1557) {

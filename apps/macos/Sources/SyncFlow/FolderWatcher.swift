@@ -1,13 +1,14 @@
 import CoreServices
 import Foundation
 
-/// Tells when something below a folder changes.
+/// Tells when something below one of the folders changes.
 final class FolderWatcher {
     private var stream: FSEventStreamRef?
     private let changed: () -> Void
 
-    init?(path: String, changed: @escaping () -> Void) {
+    init?(paths: [String], changed: @escaping () -> Void) {
         self.changed = changed
+        guard !paths.isEmpty else { return nil }
         var context = FSEventStreamContext()
         context.info = Unmanaged.passUnretained(self).toOpaque()
         let callback: FSEventStreamCallback = { _, info, count, paths, _, _ in
@@ -21,7 +22,7 @@ final class FolderWatcher {
             if news { watcher.changed() }
         }
         // Changes within two seconds arrive together.
-        stream = FSEventStreamCreate(nil, callback, &context, [path] as CFArray,
+        stream = FSEventStreamCreate(nil, callback, &context, paths as CFArray,
                                      FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 2,
                                      FSEventStreamCreateFlags(kFSEventStreamCreateFlagFileEvents))
         guard let stream else { return nil }

@@ -67,6 +67,8 @@ private struct TitleBarColor: NSViewRepresentable {
 private struct ShellContent: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.palette) private var palette
+    /// Where each rule's card is, for opening one out of it.
+    @State private var cards: [String: CGRect] = [:]
 
     var body: some View {
         ZStack {
@@ -89,8 +91,14 @@ private struct ShellContent: View {
                     .foregroundColor(palette.mute)
             }
             .padding(.bottom, 6)
+            if let rule = model.browsed {
+                BrowseView(rule: rule, card: cards[rule.id])
+                    .id(rule.id)
+            }
             SheetHost()
         }
+        .coordinateSpace(name: CardFrames.space)
+        .onPreferenceChange(CardFrames.self) { cards = $0 }
     }
 
     private var header: some View {
@@ -101,9 +109,10 @@ private struct ShellContent: View {
                 Note(subtitle)
             }
             Spacer()
-            if model.screen == .devices {
+            if model.screen == .devices || model.screen == .rules {
+                let adds = model.screen == .rules ? "New rule" : "Add a device"
                 Button {
-                    model.sheet = .add
+                    if model.screen == .rules { model.newRule() } else { model.sheet = .add }
                 } label: {
                     Image(systemName: "plus")
                         .font(.system(size: 20, weight: .semibold))
@@ -112,8 +121,8 @@ private struct ShellContent: View {
                         .background(Brand.button, in: Circle())
                 }
                 .buttonStyle(Bounce(corner: 23))
-                .help("Add a device")
-                .accessibilityLabel("Add a device")
+                .help(adds)
+                .accessibilityLabel(adds)
             }
         }
         .padding(.horizontal, 24)
@@ -126,9 +135,8 @@ private struct ShellContent: View {
         case .devices:
             let devices = model.overview?.devices.count ?? 0
             return "\(count(devices + 1, "device")) · \(model.connected.count) connected"
-        case .files: return "On this Mac, with where each item is synced"
-        case .clean: return "Identical files in your sync folder"
-        case .stats: return "What each device holds"
+        case .rules: return "\(count(model.overview?.rules.count ?? 0, "rule")) on this Mac"
+        case .stats: return "What the rules’ folders hold on each device"
         case .settings: return "This Mac"
         }
     }
@@ -136,9 +144,8 @@ private struct ShellContent: View {
     @ViewBuilder
     private var screen: some View {
         switch model.screen {
+        case .rules: RulesView()
         case .devices: DevicesView()
-        case .files: FilesView()
-        case .clean: CleanView()
         case .stats: StatsView()
         case .settings: SettingsView()
         }
@@ -159,9 +166,8 @@ private struct Dock: View {
     }
 
     private static let tabs = [
+        Tab(screen: .rules, name: "Rules", symbol: "arrow.left.arrow.right"),
         Tab(screen: .devices, name: "Devices", symbol: "laptopcomputer.and.iphone"),
-        Tab(screen: .files, name: "Files", symbol: "folder"),
-        Tab(screen: .clean, name: "Duplicates", symbol: "square.on.square"),
         Tab(screen: .stats, name: "Stats", symbol: "chart.bar"),
         Tab(screen: .settings, name: "Settings", symbol: "gearshape")
     ]
@@ -204,6 +210,11 @@ private struct Dock: View {
         .fixedSize()
     }
 
+    /// Rules that wait for an answer.
+    private var asking: Int {
+        model.overview?.rules.filter { $0.needsAnswer || model.approvals[$0.id] != nil }.count ?? 0
+    }
+
     private func tab(_ screen: Screen, _ name: String, _ symbol: String) -> some View {
         let selected = model.screen == screen
         return Button {
@@ -215,6 +226,17 @@ private struct Dock: View {
             }
             .foregroundColor(selected ? palette.text : palette.mute)
             .frame(width: tabWidth, height: 54)
+            .overlay(alignment: .top) {
+                if screen == .rules && asking > 0 {
+                    Text("\(asking)")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundColor(.white)
+                        .frame(minWidth: 16, minHeight: 16)
+                        .background(Color(hex: 0xC41D5F), in: Capsule())
+                        .offset(x: 14, y: 4)
+                        .accessibilityLabel("\(asking) waiting for your answer")
+                }
+            }
         }
         .buttonStyle(Bounce(corner: 26))
         .accessibilityAddTraits(selected ? .isSelected : [])

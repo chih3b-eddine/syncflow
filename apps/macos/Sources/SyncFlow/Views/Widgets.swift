@@ -309,6 +309,51 @@ struct FlowLayout: Layout {
     }
 }
 
+/// Cards of one width, each in the highest place where it fits, so a tall one leaves no hole
+/// beside it.
+struct CompactGrid: Layout {
+    var minimum: CGFloat = 380
+    var spacing: CGFloat = 16
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews,
+                      cache: inout ()) -> CGSize {
+        // SwiftUI also asks how wide it could get.
+        let width = min(proposal.width ?? minimum, 10_000)
+        return CGSize(width: width, height: arrange(width, subviews).height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews,
+                       cache: inout ()) {
+        let places = arrange(bounds.width, subviews)
+        for (subview, origin) in zip(subviews, places.origins) {
+            subview.place(at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y),
+                          anchor: .topLeading,
+                          proposal: ProposedViewSize(width: places.width, height: nil))
+        }
+    }
+
+    private struct Places {
+        let origins: [CGPoint]
+        let width: CGFloat
+        let height: CGFloat
+    }
+
+    private func arrange(_ width: CGFloat, _ subviews: Subviews) -> Places {
+        let columns = max(Int((width + spacing) / (minimum + spacing)), 1)
+        let card = max((width - spacing * CGFloat(columns - 1)) / CGFloat(columns), 0)
+        var ends = [CGFloat](repeating: 0, count: columns)
+        let origins = subviews.map { subview -> CGPoint in
+            let column = ends.indices.min { ends[$0] < ends[$1] } ?? 0
+            let origin = CGPoint(x: CGFloat(column) * (card + spacing), y: ends[column])
+            let height = subview.sizeThatFits(ProposedViewSize(width: card, height: nil)).height
+            ends[column] += height + spacing
+            return origin
+        }
+        return Places(origins: origins, width: card,
+                      height: max((ends.max() ?? 0) - spacing, 0))
+    }
+}
+
 struct Bar: View {
     @Environment(\.palette) var palette
     let fraction: Double

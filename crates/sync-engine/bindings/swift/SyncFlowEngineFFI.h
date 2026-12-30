@@ -412,7 +412,7 @@ void uniffi_sync_engine_fn_func_answer_rule_change(RustBuffer state_dir, RustBuf
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_CONTACT_DEVICE
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_CONTACT_DEVICE
-int8_t uniffi_sync_engine_fn_func_contact_device(RustBuffer state_dir, RustBuffer device_id, RustBuffer connection, RustCallStatus *_Nonnull out_status
+RustBuffer uniffi_sync_engine_fn_func_contact_device(RustBuffer state_dir, RustBuffer device_id, RustBuffer connection, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_DELETE_OLD_COPIES
