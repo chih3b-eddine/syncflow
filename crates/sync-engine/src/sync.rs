@@ -1,6 +1,7 @@
 //! Runs one rule: finds both folders, brings the rule up to date and syncs.
 
 use std::path::Path;
+use std::time::Duration;
 
 use crate::drives;
 use crate::folder::{self, FolderSyncOptions, FolderSyncReport, Link, LocalFolder};
@@ -8,9 +9,14 @@ use crate::folder_net::RemoteFolder;
 use crate::network::{PeerClientConfig, PeerError, PeerResult};
 use crate::rules;
 
+/// How long a device may take to say that it is there.
+const ANSWER_TIMEOUT: Duration = Duration::from_secs(5);
+
 /// Reach a paired device and compare rules with it. Returns whether any changed here.
 pub fn contact(state_dir: &Path, device: &str, template: &PeerClientConfig) -> PeerResult<bool> {
-    RemoteFolder::connect(state_dir, device, template)?.compare_rules(state_dir)
+    let mut template = template.clone();
+    template.timeout = template.timeout.min(ANSWER_TIMEOUT);
+    RemoteFolder::connect(state_dir, device, &template)?.compare_rules(state_dir)
 }
 
 /// Sync the two folders of a rule. `template` names this device and says how to connect.

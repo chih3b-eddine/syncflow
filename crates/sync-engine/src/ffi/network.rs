@@ -69,6 +69,15 @@ impl PeerServerHandle {
             .map_or(0, |server| server.news())
     }
 
+    /// Ids of paired devices that connected since the last call: they can be reached again.
+    pub fn heard_from(&self) -> Vec<String> {
+        self.inner
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .as_ref()
+            .map_or_else(Vec::new, |server| server.heard_from())
+    }
+
     /// Offer or withdraw pairing with a short code shown out of band.
     pub fn set_pairing_code(&self, pairing_code: Option<String>) {
         if let Some(server) = self

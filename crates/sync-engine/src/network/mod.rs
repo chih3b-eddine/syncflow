@@ -18,7 +18,7 @@ pub use secrets::generate_pairing_code;
 use secrets::*;
 pub use server::*;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::fs::{self, File};
 use std::io::{Read, Write};
@@ -54,6 +54,8 @@ pub const NETWORK_CHUNK_SIZE: usize = 256 * 1024;
 const MAX_HEADER_BYTES: u32 = 64 * 1024 * 1024;
 /// Largest message read from a device that has not logged in yet.
 const MAX_UNPAIRED_HEADER_BYTES: u32 = 64 * 1024;
+/// How long a device may take to pick up. One that is asleep never does.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// How long a device may take to log in.
 const LOGIN_TIMEOUT: Duration = Duration::from_secs(15);
 const SESSION_TIMEOUT: Duration = Duration::from_secs(120);

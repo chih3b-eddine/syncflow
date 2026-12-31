@@ -178,7 +178,12 @@ fun Heading(text: String, modifier: Modifier = Modifier) =
 
 /** A card that rises into place, [index] staggering it after the ones above. */
 @Composable
-fun GlassCard(modifier: Modifier = Modifier, index: Int = 0, content: @Composable ColumnScope.() -> Unit) {
+fun GlassCard(
+    modifier: Modifier = Modifier,
+    index: Int = 0,
+    compact: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val arrival = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         delay(70L * index.coerceAtMost(6))
@@ -196,8 +201,8 @@ fun GlassCard(modifier: Modifier = Modifier, index: Int = 0, content: @Composabl
             }
             .pressable()
             .glass(RoundedCornerShape(28.dp))
-            .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(if (compact) 14.dp else 18.dp),
+        verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
         content = content,
     )
 }
@@ -233,8 +238,10 @@ fun Symbol(
 ) = Icon(icon, contentDescription = null, modifier = modifier.size(size), tint = color)
 
 @Composable
-fun IconTile(icon: ImageVector) {
-    Box(Modifier.size(46.dp).glass(RoundedCornerShape(16.dp)), Alignment.Center) { Symbol(icon) }
+fun IconTile(icon: ImageVector, size: Dp = 46.dp) {
+    Box(Modifier.size(size).glass(RoundedCornerShape(size * 0.35f)), Alignment.Center) {
+        Symbol(icon, size = size * 0.43f)
+    }
 }
 
 @Composable

@@ -6,6 +6,7 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::RecvTimeoutError;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -82,8 +83,15 @@ fn write_partners(state_dir: &Path, partners: &BTreeMap<String, Partner>) -> Pee
     Ok(())
 }
 
+/// Held while the list is changed: several devices are contacted at once.
+fn changing_partners() -> MutexGuard<'static, ()> {
+    static CHANGING: Mutex<()> = Mutex::new(());
+    CHANGING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 fn save_partner(state_dir: &Path, partner: Partner) -> PeerResult<()> {
     folder::validate_node_id(&partner.id)?;
+    let _guard = changing_partners();
     let mut partners = read_partners(state_dir)?;
     partners.insert(partner.id.clone(), partner);
     write_partners(state_dir, &partners)
@@ -98,6 +106,7 @@ fn find_partner(state_dir: &Path, id: &str) -> PeerResult<Partner> {
 /// Forget a partner: revoke its access and drop its rules. No files are
 /// touched.
 pub fn unpair(state_dir: &Path, id: &str) -> PeerResult<()> {
+    let guard = changing_partners();
     let mut partners = read_partners(state_dir)?;
     if let Some(partner) = partners.remove(id) {
         let registry = DeviceRegistry::new(state_dir.to_path_buf());
@@ -105,6 +114,7 @@ pub fn unpair(state_dir: &Path, id: &str) -> PeerResult<()> {
         let _ = registry.revoke(&partner.local_device_id);
         write_partners(state_dir, &partners)?;
     }
+    drop(guard);
     rules::remove_rules_with(state_dir, id)
 }
 
@@ -199,25 +209,27 @@ pub(crate) fn accept_partner(
     )
 }
 
-/// Keep a partner's address current: it connected from `host`.
-pub(crate) fn note_address(state_dir: &Path, local_device_id: &str, host: IpAddr) {
-    let Ok(mut partners) = read_partners(state_dir) else {
-        return;
-    };
+/// Keep a partner's address current: it connected from `host`. Returns the partner's id.
+pub(crate) fn note_address(
+    state_dir: &Path,
+    local_device_id: &str,
+    host: IpAddr,
+) -> Option<String> {
+    let _guard = changing_partners();
+    let mut partners = read_partners(state_dir).ok()?;
     let loopback = host.is_loopback();
     let host = host.to_string();
-    let mut changed = false;
-    for partner in partners.values_mut() {
-        // A loopback address is a cable's end, gone once it is unplugged.
-        if partner.local_device_id == local_device_id && partner.host != host && !loopback {
-            partner.host = host.clone();
-            changed = true;
-        }
-    }
-    if changed {
+    let partner = partners
+        .values_mut()
+        .find(|partner| partner.local_device_id == local_device_id)?;
+    let id = partner.id.clone();
+    // A loopback address is a cable's end, gone once it is unplugged.
+    if partner.host != host && !loopback {
+        partner.host = host;
         // Only a convenience; discovery finds the partner otherwise.
         let _ = write_partners(state_dir, &partners);
     }
+    Some(id)
 }
 
 /// Record where a partner is reached over the network.

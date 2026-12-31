@@ -103,6 +103,8 @@ pub(super) struct ServerState {
     sync_lock: Mutex<()>,
     /// Counts what other devices changed here.
     news: AtomicU64,
+    /// Ids of paired devices that connected since the app last asked.
+    heard: Mutex<BTreeSet<String>>,
 }
 
 /// Serves the folders of accepted rules to paired peers over TCP until stopped or dropped.
@@ -136,6 +138,7 @@ impl PeerServer {
             fingerprint,
             sync_lock: Mutex::new(()),
             news: AtomicU64::new(0),
+            heard: Mutex::default(),
         });
         let stop = Arc::new(AtomicBool::new(false));
         let thread_stop = Arc::clone(&stop);
@@ -202,6 +205,13 @@ impl PeerServer {
     /// Grows whenever another device paired, changed the rules or finished a sync.
     pub fn news(&self) -> u64 {
         self.state.news.load(Ordering::SeqCst)
+    }
+
+    /// Paired devices that connected since the last call: they can be reached again.
+    pub fn heard_from(&self) -> Vec<String> {
+        std::mem::take(&mut *lock(&self.state.heard))
+            .into_iter()
+            .collect()
     }
 
     /// Allow pairing with this code, or stop allowing it. Only show the code on screen.
@@ -432,7 +442,8 @@ pub(super) fn authenticate(
             };
             if verified {
                 let device = lock(&state.registry).get(&device_id)?;
-                folder_net::note_address(&state.state_dir, &device.id, host);
+                let partner = folder_net::note_address(&state.state_dir, &device.id, host);
+                lock(&state.heard).extend(partner);
                 io.send_msg(&json!({
                     "type": "auth_ok",
                     "device_id": device_id,

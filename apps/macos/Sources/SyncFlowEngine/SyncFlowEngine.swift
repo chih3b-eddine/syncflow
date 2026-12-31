@@ -937,6 +937,11 @@ public func FfiConverterTypeFileList_lift(_ handle: UInt64) throws -> FileList {
 public protocol PeerServerHandleProtocol: AnyObject, Sendable {
     
     /**
+     * Ids of paired devices that connected since the last call: they can be reached again.
+     */
+    func heardFrom()  -> [String]
+    
+    /**
      * Whether another device is syncing with this one right now.
      */
     func isSyncing()  -> Bool
@@ -1018,6 +1023,18 @@ open class PeerServerHandle: PeerServerHandleProtocol, @unchecked Sendable {
 
     
 
+    
+    /**
+     * Ids of paired devices that connected since the last call: they can be reached again.
+     */
+open func heardFrom() -> [String]  {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_peerserverhandle_heard_from(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
     
     /**
      * Whether another device is syncing with this one right now.
@@ -5950,6 +5967,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_method_discoveryresponderhandle_stop() != 39148) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_method_peerserverhandle_heard_from() != 55778) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_method_peerserverhandle_is_syncing() != 47227) {
