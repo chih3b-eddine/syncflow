@@ -76,16 +76,38 @@ pub(crate) fn is_drive_due(state_dir: &Path, rule: &str, status: &LinkStatus) ->
     })
 }
 
-/// Whether an automatic rule with a device should run.
-pub(crate) fn is_due(state_dir: &Path, id: &str, change_id: &str, status: &LinkStatus) -> bool {
+/// Marks changes made on the other device, whose syncs are remembered apart from those of
+/// changes made here.
+const THERE: &str = "there:";
+
+/// The id here of changes that the other device calls `change_id`.
+pub(crate) fn id_from_there(change_id: &str) -> String {
+    if change_id.is_empty() {
+        return String::new();
+    }
+    format!("{THERE}{change_id}")
+}
+
+/// Under which name a sync started by these changes is remembered.
+fn attempt_of(rule: &str, change_id: &str) -> String {
+    if change_id.starts_with(THERE) {
+        format!("{THERE}{rule}")
+    } else {
+        rule.to_string()
+    }
+}
+
+/// Whether an automatic rule with a device should run. `has_files` unless there are only
+/// deletions.
+pub(crate) fn is_due(state_dir: &Path, id: &str, change_id: &str, has_files: bool) -> bool {
     if change_id.is_empty() {
         return false;
     }
     let attempts = read(state_dir);
-    let Some(last) = attempts.get(id) else {
+    let Some(last) = attempts.get(&attempt_of(id, change_id)) else {
         return true;
     };
-    due_after(last, change_id, !status.waiting.is_empty(), now())
+    due_after(last, change_id, has_files, now())
 }
 
 fn due_after(last: &Attempt, change_id: &str, has_files: bool, now: u64) -> bool {
@@ -99,7 +121,7 @@ fn due_after(last: &Attempt, change_id: &str, has_files: bool, now: u64) -> bool
 }
 
 /// Remember an automatic sync, so the same changes are not tried again at once.
-/// `change_id` is the one from the overview that started it.
+/// `change_id` is the one from the overview, or from the other device, that started it.
 pub fn note_auto_sync(
     state_dir: &Path,
     id: &str,
@@ -109,7 +131,7 @@ pub fn note_auto_sync(
     validate_node_id(id)?;
     let mut attempts = read(state_dir);
     attempts.insert(
-        id.to_string(),
+        attempt_of(id, change_id),
         Attempt {
             change_id: change_id.to_string(),
             at: now(),

@@ -70,6 +70,8 @@ Each rule has a mode, and for Mirror and Backup a direction.
 | **Backup** | Copied | Kept on the target | Edits to backed-up files are replaced; other files stay |
 
 - **Backup** suits photos: free space on the phone and keep them on the SSD.
+- In a mirror or backup, files that you delete or edit in the copy come back from the source.
+  To delete on both sides from either device, use Both ways.
 - **Mirror** asks before every deletion. **Delete in mirrors without asking** in Settings
   turns that off for syncs this device starts. It still asks the first time, and when more
   than 10 files and over a quarter of the target would go.
@@ -87,8 +89,11 @@ wait two minutes.
 
 - **Sync automatically** (on each rule, off at first): with a phone or computer, soon
   after a file changes; with a drive, once a day if it is plugged in. Deletions still ask,
-  and a paused rule waits. Each device sends its own changes. On the phone this takes
-  about a minute while SyncFlow is open, and 15 minutes or more while hidden.
+  and a paused rule waits. The Mac also notices changes on a phone within about two minutes
+  while it can reach it. Otherwise the phone starts by itself: about a minute after a change
+  while SyncFlow is open there, and 15 minutes or more while hidden.
+- **Refresh** (the round arrow at the top; ⌘R on the Mac) looks for changes on all devices
+  right away.
 - **Reachable while open**: paired devices can start a sync with this one.
 - **Reachable in the background** (phone): the same while the app is hidden, with
   a notification. Without it, only a sync already running is finished.

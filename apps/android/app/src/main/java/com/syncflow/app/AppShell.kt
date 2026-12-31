@@ -92,6 +92,21 @@ private fun Header(model: AppViewModel, withAccess: Access) {
             Label(model.screen.title, size = 28.sp, weight = FontWeight.Bold)
             Note(subtitle)
         }
+        if (model.screen != Screen.SETTINGS) {
+            Box(
+                Modifier
+                    .size(46.dp)
+                    .bounce(!model.refreshing) { withAccess { model.refreshNow() } }
+                    .glass(CircleShape),
+                Alignment.Center,
+            ) {
+                if (model.refreshing) {
+                    InfinitySpinner(26.dp)
+                } else {
+                    Icon(Glyphs.refresh, "Refresh", Modifier.size(22.dp), tint = LocalPalette.current.text)
+                }
+            }
+        }
         if (model.screen == Screen.DEVICES || model.screen == Screen.RULES) {
             val rules = model.screen == Screen.RULES
             Box(

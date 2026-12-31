@@ -28,6 +28,7 @@ object Glyphs {
     val phone = line("M10 2h4a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3h-4a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3z M11 18h2")
     val computer = line("M6 5h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M2 19h20")
     val drive = line("M6 7h12a3 3 0 0 1 3 3v4a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3v-4a3 3 0 0 1 3-3z M7 12h.01M11 12h6")
+    val refresh = line("M20 12a8 8 0 1 1-2.3-5.7L20 8.5M20 4v4.5h-4.5", 2.2f)
     val sync = line("M20 11a8 8 0 0 0-14-4L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4l2-2M20 20v-5h-5", 2.2f)
     val more = line("M5 12h.01M12 12h.01M19 12h.01", 3.4f)
     val close = line("M6 6l12 12M18 6L6 18")

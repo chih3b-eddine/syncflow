@@ -100,7 +100,8 @@ func ruleStatus(_ rule: RuleSummary, _ model: AppModel,
         return ("\(count(approval.pending.count, "deletion")) to approve", palette.warn)
     }
     if rule.syncedAt.isEmpty { return ("Never synced", palette.warn) }
-    if rule.waiting > 0 { return ("\(count(Int(rule.waiting), "change")) to sync", palette.warn) }
+    let waiting = model.waiting(rule)
+    if waiting > 0 { return ("\(count(waiting, "change")) to sync", palette.warn) }
     return ("Synced", palette.ok)
 }
 

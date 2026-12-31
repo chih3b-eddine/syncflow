@@ -17,6 +17,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 enum class Screen(val title: String) {
     RULES("Sync rules"),
@@ -155,6 +156,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var onUsb by mutableStateOf(setOf<String>())
         private set
 
+    /** What changed on other devices, by rule. */
+    var changedThere by mutableStateOf(mapOf<String, OtherChanges>())
+        private set
+
+    /** The user asked for a fresh look, and some device has not answered yet. */
+    var refreshing by mutableStateOf(false)
+        private set
+
     /** A drive is plugged in, but Android lets this app in only after a restart. */
     var driveLocked by mutableStateOf(false)
         private set
@@ -283,19 +292,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun refresh() {
+    /** The refresh button. */
+    fun refreshNow() {
+        if (refreshing) return
+        refreshing = true
         viewModelScope.launch {
-            val seen = runCatching {
-                withContext(Dispatchers.IO) { look() }
-            }.onFailure { tellOnce("rules", "Cannot read the sync rules on this phone", explain(it)) }
-                .getOrNull() ?: return@launch
-            told -= "rules"
-            overview = seen
-            follow(seen)
-            copies = withContext(Dispatchers.IO) { runCatching { oldCopies(stateDir) }.getOrNull() }
-            checkConnections(seen.devices)
-            syncWhatIsDue(seen)
+            // Long enough to be seen, and until every device has answered, but not for ever: what
+            // a slow one says later is still shown.
+            val look = refresh()
+            withTimeoutOrNull(10_000) {
+                do delay(600) while (look.isActive || probing.isNotEmpty() || asking.isNotEmpty())
+            }
+            refreshing = false
         }
+    }
+
+    fun refresh() = viewModelScope.launch {
+        val seen = runCatching {
+            withContext(Dispatchers.IO) { look() }
+        }.onFailure { tellOnce("rules", "Cannot read the sync rules on this phone", explain(it)) }
+            .getOrNull() ?: return@launch
+        told -= "rules"
+        overview = seen
+        follow(seen)
+        copies = withContext(Dispatchers.IO) { runCatching { oldCopies(stateDir) }.getOrNull() }
+        checkConnections(seen.devices)
+        syncWhatIsDue(seen)
     }
 
     private fun look() = rulesOverview(stateDir, preferences.ignored)
@@ -309,6 +331,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (browsing !in ids) browsing = null
         if (seen.rules.none { it.device == deviceFilter }) deviceFilter = null
         approvals = approvals.filterKeys { it in ids }
+        changedThere = changedThere.filterKeys { it in ids }
         // Versions before there were rules paused whole devices.
         val kept = seen.rules.filter { it.id in paused || it.device in paused }.map { it.id }.toSet()
         if (kept != paused) {
@@ -349,6 +372,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Devices being asked whether they are there. */
     private val probing = mutableSetOf<String>()
 
+    /** Devices being asked what changed there. */
+    private val asking = mutableSetOf<String>()
+
     /** Those that got in touch while they seemed gone. */
     private val heard = mutableSetOf<String>()
 
@@ -370,9 +396,29 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 connected = if (online) connected + device.id else connected - device.id
                 onUsb = if (online && isDeviceOnUsb(device.id)) onUsb + device.id else onUsb - device.id
                 if (changed) refresh()
+                if (online && device.kind == DeviceKind.DEVICE) askForChanges(device.id)
             }
         }
     }
+
+    private suspend fun askForChanges(device: String) {
+        val rules = overview?.rules.orEmpty().filter { it.device == device && it.state == RuleState.READY }
+            .map { it.id }.toSet()
+        if (rules.isEmpty() || running != null || !asking.add(device)) return
+        try {
+            val told = withContext(Dispatchers.IO) {
+                otherChanges(stateDir, device, connectionTo("", 0, deviceName), preferences.ignored)
+            }
+            // A sync settles them, and could be running by now.
+            if (running != null) return
+            changedThere = changedThere - rules + told.filter { it.changeId.isNotEmpty() }.associateBy { it.rule }
+        } finally {
+            asking -= device
+        }
+    }
+
+    /** Changes on both sides that a sync would settle. */
+    fun waiting(rule: RuleSummary) = (rule.waiting + (changedThere[rule.id]?.count ?: 0uL)).toInt()
 
     /** Someone opened the app on another device, for example. */
     private fun checkHeard() {
@@ -456,7 +502,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** The rules that "Sync all" runs. */
     val ready get() = overview?.rules.orEmpty().filter {
         it.state == RuleState.READY && it.problem.isEmpty() && it.device in connected && it.id !in paused &&
-            (it.waiting > 0uL || it.syncedAt.isEmpty())
+            (waiting(it) > 0 || it.syncedAt.isEmpty())
     }
 
     fun syncAll() = ready.forEach { sync(it, asked = false) }
@@ -478,6 +524,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val failed = report?.failed.orEmpty()
         val (name, there) = outcome.name to outcome.deviceName
         if (report != null) {
+            if (!report.cancelled) changedThere = changedThere - outcome.ruleId
             approvals = if (pending.isEmpty()) {
                 approvals - outcome.ruleId
             } else {

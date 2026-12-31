@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::folder::{self, Folder, Link, LinkBase, LocalFolder, Opened, StoredBase, Transfer};
+use crate::home::{changes_for, Changes};
 use crate::model::{FileEntry, Manifest};
 use crate::network::{
     discover_peers, msg_str, msg_type, msg_u64, validate_peer_manifest, DeviceRegistry, FrameIo,
@@ -340,6 +341,27 @@ impl RemoteFolder {
         rules::merge_notes(state_dir, &self.id, notes)
     }
 
+    /// What changed on the other device, by rule. A version that cannot say refuses.
+    pub(crate) fn changes(&mut self, exclusions: &[String]) -> PeerResult<Vec<Changes>> {
+        self.io
+            .send_msg(&json!({"type": "changes", "ignored": exclusions}))?;
+        let reply = self.recv_when_done()?;
+        if msg_type(&reply) != "changes" {
+            return Err(PeerError::Protocol(msg_str(&reply, "reason").to_string()));
+        }
+        Ok(serde_json::from_value(reply["rules"].clone())?)
+    }
+
+    /// The answer to something that can take the other device a while.
+    fn recv_when_done(&mut self) -> PeerResult<Value> {
+        loop {
+            let reply = self.io.recv_msg()?;
+            if msg_type(&reply) != "working" {
+                return Ok(reply);
+            }
+        }
+    }
+
     fn expect_ok(&mut self) -> PeerResult<()> {
         let reply = self.io.recv_msg()?;
         check_result(&reply)
@@ -366,10 +388,7 @@ impl Folder for RemoteFolder {
             "rule": link.id,
             "way": link.way,
         }))?;
-        let mut reply = self.io.recv_msg()?;
-        while msg_type(&reply) == "working" {
-            reply = self.io.recv_msg()?;
-        }
+        let reply = self.recv_when_done()?;
         if msg_type(&reply) != "folder_opened" {
             return Err(PeerError::Protocol(msg_str(&reply, "reason").to_string()));
         }
@@ -628,6 +647,21 @@ pub(crate) fn serve_rules(
     Ok(changed)
 }
 
+/// Tell the device that asks what changed here in the rules with it.
+pub(crate) fn serve_changes(
+    state_dir: &Path,
+    io: &mut FrameIo,
+    local_device_id: &str,
+    request: &Value,
+) -> PeerResult<()> {
+    let partner = partner_of(state_dir, local_device_id)?;
+    let ignored: Vec<String> = serde_json::from_value(request["ignored"].clone())?;
+    let changes = with_signs_of_life(io, SIGN_OF_LIFE, || {
+        changes_for(state_dir, &partner.id, &ignored)
+    })?;
+    io.send_msg(&json!({"type": "changes", "rules": changes}))
+}
+
 /// Serve the folder of one rule, from `folder_open` to `folder_close`.
 pub(crate) fn serve_folder(
     state_dir: &Path,
@@ -651,7 +685,7 @@ pub(crate) fn serve_folder(
     rules::ensure_fits(state_dir, &rule)?;
     let link = Link { id: rule.id, way };
     let mut local = LocalFolder::device(Path::new(&rule.folder), state_dir)?;
-    let opened = open_with_signs_of_life(&mut local, io, &link, SIGN_OF_LIFE)?;
+    let opened = with_signs_of_life(io, SIGN_OF_LIFE, || local.open(&link))?;
     io.send_msg(&json!({
         "type": "folder_opened",
         "manifest": opened.files,
@@ -688,16 +722,15 @@ pub(crate) fn serve_folder(
 }
 
 /// List the folder, telling the other device now and then that it is not forgotten.
-fn open_with_signs_of_life(
-    local: &mut LocalFolder,
+fn with_signs_of_life<T: Send>(
     io: &mut FrameIo,
-    link: &Link,
     every: Duration,
-) -> PeerResult<Opened> {
+    work: impl FnOnce() -> PeerResult<T> + Send,
+) -> PeerResult<T> {
     std::thread::scope(|scope| {
         let (done, listed) = std::sync::mpsc::channel();
         scope.spawn(move || {
-            let _ = done.send(local.open(link));
+            let _ = done.send(work());
         });
         loop {
             match listed.recv_timeout(every) {

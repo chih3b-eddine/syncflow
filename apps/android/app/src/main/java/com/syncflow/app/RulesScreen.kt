@@ -121,7 +121,7 @@ fun ruleStatus(rule: RuleSummary, model: AppViewModel, palette: Palette): Pair<S
 
         rule.syncedAt.isEmpty() -> "Never synced" to palette.warn
 
-        rule.waiting > 0uL -> "${count(rule.waiting.toInt(), "change")} to sync" to palette.warn
+        model.waiting(rule) > 0 -> "${count(model.waiting(rule), "change")} to sync" to palette.warn
 
         else -> "Synced" to palette.ok
     }

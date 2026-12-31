@@ -787,6 +787,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sync_engine_checksum_func_old_copies(
     ): Int
+    external fun uniffi_sync_engine_checksum_func_other_changes(
+    ): Int
     external fun uniffi_sync_engine_checksum_func_pair_device(
     ): Int
     external fun uniffi_sync_engine_checksum_func_pairing_fingerprint(
@@ -968,6 +970,8 @@ internal object UniffiLib {
     external fun uniffi_sync_engine_fn_func_note_auto_sync(`stateDir`: RustBuffer.ByValue,`ruleId`: RustBuffer.ByValue,`changeId`: RustBuffer.ByValue,`finished`: Byte,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sync_engine_fn_func_old_copies(`stateDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_func_other_changes(`stateDir`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`connection`: RustBuffer.ByValue,`ignored`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_func_pair_device(`connection`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,`listenPort`: Short,`stateDir`: RustBuffer.ByValue,`fingerprint`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1178,6 +1182,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_func_old_copies() and 0xFFFF) != 48424) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_func_other_changes() and 0xFFFF) != 37320) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_func_pair_device() and 0xFFFF) != 824) {
@@ -4075,6 +4082,63 @@ public object FfiConverterTypeOldSetup: FfiConverterRustBuffer<OldSetup> {
 
 
 /**
+ * Changes that a paired device made to the folder of a rule.
+ */
+data class OtherChanges (
+    var `rule`: kotlin.String
+    , 
+    var `count`: kotlin.ULong
+    , 
+    /**
+     * Identifies them, for [`crate::note_auto_sync`].
+     */
+    var `changeId`: kotlin.String
+    , 
+    /**
+     * Whether an automatic sync should run now because of them.
+     */
+    var `syncDue`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeOtherChanges: FfiConverterRustBuffer<OtherChanges> {
+    override fun read(buf: ByteBuffer): OtherChanges {
+        return OtherChanges(
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: OtherChanges) = (
+            FfiConverterString.allocationSize(value.`rule`) +
+            FfiConverterULong.allocationSize(value.`count`) +
+            FfiConverterString.allocationSize(value.`changeId`) +
+            FfiConverterBoolean.allocationSize(value.`syncDue`)
+    )
+
+    override fun write(value: OtherChanges, buf: ByteBuffer) {
+            FfiConverterString.write(value.`rule`, buf)
+            FfiConverterULong.write(value.`count`, buf)
+            FfiConverterString.write(value.`changeId`, buf)
+            FfiConverterBoolean.write(value.`syncDue`, buf)
+    }
+}
+
+
+
+/**
  * Everything the screens show.
  */
 data class Overview (
@@ -4447,7 +4511,7 @@ data class RuleSummary (
     var `syncedAt`: kotlin.String
     , 
     /**
-     * Changes made here that the other side does not have yet, ignored files aside.
+     * Changes made here that a sync would settle, ignored files aside.
      */
     var `waiting`: kotlin.ULong
     , 
@@ -6312,6 +6376,34 @@ public object FfiConverterSequenceTypeKindUsage: FfiConverterRustBuffer<List<Kin
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeOtherChanges: FfiConverterRustBuffer<List<OtherChanges>> {
+    override fun read(buf: ByteBuffer): List<OtherChanges> {
+        val len = buf.getInt()
+        return List<OtherChanges>(len) {
+            FfiConverterTypeOtherChanges.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<OtherChanges>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeOtherChanges.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<OtherChanges>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeOtherChanges.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypePendingDeletion: FfiConverterRustBuffer<List<PendingDeletion>> {
     override fun read(buf: ByteBuffer): List<PendingDeletion> {
         val len = buf.getInt()
@@ -6773,6 +6865,24 @@ public object FfiConverterMapStringTypeDecision: FfiConverterRustBuffer<Map<kotl
     
         
         FfiConverterString.lower(`stateDir`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Ask a paired device what changed there in the rules with it. Empty if it does not say.
+         * Takes a while if it has many new files.
+         */ fun `otherChanges`(`stateDir`: kotlin.String, `deviceId`: kotlin.String, `connection`: PeerConnectionConfig, `ignored`: kotlin.String): List<OtherChanges> {
+            return FfiConverterSequenceTypeOtherChanges.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sync_engine_fn_func_other_changes(
+    
+        
+        FfiConverterString.lower(`stateDir`),
+        FfiConverterString.lower(`deviceId`),
+        FfiConverterTypePeerConnectionConfig.lower(`connection`),
+        FfiConverterString.lower(`ignored`),_status)
 }
     )
     }

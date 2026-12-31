@@ -2593,6 +2593,83 @@ public func FfiConverterTypeOldSetup_lift(_ buf: RustBuffer) throws -> OldSetup 
 
 
 /**
+ * Changes that a paired device made to the folder of a rule.
+ */
+public struct OtherChanges: Equatable, Hashable {
+    public var rule: String
+    public var count: UInt64
+    /**
+     * Identifies them, for [`crate::note_auto_sync`].
+     */
+    public var changeId: String
+    /**
+     * Whether an automatic sync should run now because of them.
+     */
+    public var syncDue: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(rule: String, count: UInt64, 
+        /**
+         * Identifies them, for [`crate::note_auto_sync`].
+         */changeId: String, 
+        /**
+         * Whether an automatic sync should run now because of them.
+         */syncDue: Bool) {
+        self.rule = rule
+        self.count = count
+        self.changeId = changeId
+        self.syncDue = syncDue
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension OtherChanges: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeOtherChanges: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> OtherChanges {
+        return
+            try OtherChanges(
+                rule: FfiConverterString.read(from: &buf), 
+                count: FfiConverterUInt64.read(from: &buf), 
+                changeId: FfiConverterString.read(from: &buf), 
+                syncDue: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: OtherChanges, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.rule, into: &buf)
+        FfiConverterUInt64.write(value.count, into: &buf)
+        FfiConverterString.write(value.changeId, into: &buf)
+        FfiConverterBool.write(value.syncDue, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeOtherChanges_lift(_ buf: RustBuffer) throws -> OtherChanges {
+    return try FfiConverterTypeOtherChanges.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeOtherChanges_lower(_ value: OtherChanges) -> RustBuffer {
+    return FfiConverterTypeOtherChanges.lower(value)
+}
+
+
+/**
  * Everything the screens show.
  */
 public struct Overview {
@@ -3049,7 +3126,7 @@ public struct RuleSummary {
      */
     public var syncedAt: String
     /**
-     * Changes made here that the other side does not have yet, ignored files aside.
+     * Changes made here that a sync would settle, ignored files aside.
      */
     public var waiting: UInt64
     /**
@@ -3093,7 +3170,7 @@ public struct RuleSummary {
          * Empty if never synced.
          */syncedAt: String, 
         /**
-         * Changes made here that the other side does not have yet, ignored files aside.
+         * Changes made here that a sync would settle, ignored files aside.
          */waiting: UInt64, 
         /**
          * Identifies those changes, for [`crate::note_auto_sync`].
@@ -5186,6 +5263,31 @@ fileprivate struct FfiConverterSequenceTypeKindUsage: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeOtherChanges: FfiConverterRustBuffer {
+    typealias SwiftType = [OtherChanges]
+
+    public static func write(_ value: [OtherChanges], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeOtherChanges.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [OtherChanges] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [OtherChanges]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeOtherChanges.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypePendingDeletion: FfiConverterRustBuffer {
     typealias SwiftType = [PendingDeletion]
 
@@ -5555,6 +5657,21 @@ public func oldCopies(stateDir: String)throws  -> OldCopies  {
 })
 }
 /**
+ * Ask a paired device what changed there in the rules with it. Empty if it does not say.
+ * Takes a while if it has many new files.
+ */
+public func otherChanges(stateDir: String, deviceId: String, connection: PeerConnectionConfig, ignored: String) -> [OtherChanges]  {
+    return try!  FfiConverterSequenceTypeOtherChanges.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_other_changes(
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(deviceId),
+        FfiConverterTypePeerConnectionConfig_lower(connection),
+        FfiConverterString.lower(ignored),uniffiCallStatus
+    )
+})
+}
+/**
  * Pair with a device showing `code`, and return its id. Either side can then sync.
  * Without a `fingerprint` (code typed by hand) the code itself proves the certificate.
  */
@@ -5892,6 +6009,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_old_copies() != 48424) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_other_changes() != 37320) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_pair_device() != 824) {

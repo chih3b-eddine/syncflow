@@ -3,11 +3,12 @@
 use std::path::Path;
 use std::time::Duration;
 
+use crate::auto;
 use crate::drives;
 use crate::folder::{self, FolderSyncOptions, FolderSyncReport, Link, LocalFolder};
 use crate::folder_net::RemoteFolder;
 use crate::network::{PeerClientConfig, PeerError, PeerResult};
-use crate::rules;
+use crate::rules::{self, RuleState};
 
 /// How long a device may take to say that it is there.
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(5);
@@ -17,6 +18,45 @@ pub fn contact(state_dir: &Path, device: &str, template: &PeerClientConfig) -> P
     let mut template = template.clone();
     template.timeout = template.timeout.min(ANSWER_TIMEOUT);
     RemoteFolder::connect(state_dir, device, &template)?.compare_rules(state_dir)
+}
+
+/// Changes that a paired device made to the folder of a rule.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct OtherChanges {
+    pub rule: String,
+    pub count: u64,
+    /// Identifies them, for [`crate::note_auto_sync`].
+    pub change_id: String,
+    /// Whether an automatic sync should run now because of them.
+    pub sync_due: bool,
+}
+
+/// Ask a paired device what changed there: it may be unable to start a sync itself.
+pub fn other_changes(
+    state_dir: &Path,
+    device: &str,
+    template: &PeerClientConfig,
+    exclusions: &[String],
+) -> PeerResult<Vec<OtherChanges>> {
+    let told = RemoteFolder::connect(state_dir, device, template)?.changes(exclusions)?;
+    let rules = rules::list_rules(state_dir)?;
+    Ok(told
+        .into_iter()
+        .filter_map(|changes| {
+            let rule = rules
+                .iter()
+                .find(|rule| rule.id == changes.rule && rule.device == device)?;
+            let change_id = auto::id_from_there(&changes.id);
+            Some(OtherChanges {
+                rule: changes.rule,
+                count: changes.files + changes.deleted,
+                sync_due: rule.automatic()
+                    && rule.state() == RuleState::Ready
+                    && auto::is_due(state_dir, &rule.id, &change_id, changes.files > 0),
+                change_id,
+            })
+        })
+        .collect())
 }
 
 /// Sync the two folders of a rule. `template` names this device and says how to connect.

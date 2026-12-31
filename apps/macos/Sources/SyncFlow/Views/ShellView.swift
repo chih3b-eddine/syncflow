@@ -109,6 +109,7 @@ private struct ShellContent: View {
                 Note(subtitle)
             }
             Spacer()
+            if model.screen != .settings { refresh }
             if model.screen == .devices || model.screen == .rules {
                 let adds = model.screen == .rules ? "New rule" : "Add a device"
                 Button {
@@ -128,6 +129,27 @@ private struct ShellContent: View {
         .padding(.horizontal, 24)
         .padding(.top, 18)
         .padding(.bottom, 10)
+    }
+
+    private var refresh: some View {
+        Button { model.refreshNow() } label: {
+            ZStack {
+                if model.refreshing {
+                    InfinitySpinner(width: 26)
+                } else {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundColor(palette.text)
+                }
+            }
+            .frame(width: 46, height: 46)
+            .glass(23)
+        }
+        .buttonStyle(Bounce(corner: 23))
+        .keyboardShortcut("r")
+        .disabled(model.refreshing)
+        .help("Look for changes on all devices now (⌘R)")
+        .accessibilityLabel(model.refreshing ? "Refreshing" : "Refresh")
     }
 
     private var subtitle: String {

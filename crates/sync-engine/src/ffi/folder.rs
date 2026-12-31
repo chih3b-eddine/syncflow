@@ -15,6 +15,7 @@ use crate::listing::ignored_patterns;
 use crate::network::{PeerError, PeerServer, PeerServerConfig};
 use crate::place::OldSetup;
 use crate::rules::{self, RuleChoices};
+use crate::sync::OtherChanges;
 use crate::tls::{device_identity, ServerCheck};
 use crate::usb;
 
@@ -179,6 +180,24 @@ pub fn contact_device(
         &connection.client_config(),
     )
     .ok()
+}
+
+/// Ask a paired device what changed there in the rules with it. Empty if it does not say.
+/// Takes a while if it has many new files.
+#[uniffi::export]
+pub fn other_changes(
+    state_dir: String,
+    device_id: String,
+    connection: PeerConnectionConfig,
+    ignored: String,
+) -> Vec<OtherChanges> {
+    crate::sync::other_changes(
+        Path::new(&state_dir),
+        &device_id,
+        &connection.client_config(),
+        &ignored_patterns(&ignored),
+    )
+    .unwrap_or_default()
 }
 
 /// Sync the two folders of a rule.

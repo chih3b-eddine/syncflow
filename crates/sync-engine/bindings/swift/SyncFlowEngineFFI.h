@@ -476,6 +476,11 @@ void uniffi_sync_engine_fn_func_note_auto_sync(RustBuffer state_dir, RustBuffer 
 RustBuffer uniffi_sync_engine_fn_func_old_copies(RustBuffer state_dir, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_OTHER_CHANGES
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_OTHER_CHANGES
+RustBuffer uniffi_sync_engine_fn_func_other_changes(RustBuffer state_dir, RustBuffer device_id, RustBuffer connection, RustBuffer ignored, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_PAIR_DEVICE
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_PAIR_DEVICE
 RustBuffer uniffi_sync_engine_fn_func_pair_device(RustBuffer connection, RustBuffer code, uint16_t listen_port, RustBuffer state_dir, RustBuffer fingerprint, RustCallStatus *_Nonnull out_status
@@ -940,6 +945,12 @@ uint16_t uniffi_sync_engine_checksum_func_note_auto_sync(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_OLD_COPIES
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_OLD_COPIES
 uint16_t uniffi_sync_engine_checksum_func_old_copies(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_OTHER_CHANGES
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_OTHER_CHANGES
+uint16_t uniffi_sync_engine_checksum_func_other_changes(void
     
 );
 #endif

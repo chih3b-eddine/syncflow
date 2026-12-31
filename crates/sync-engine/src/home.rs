@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::auto;
 use crate::conflicts::{conflict_relative_path, original_of};
 use crate::drives::{find_mounted, list_drives};
-use crate::folder::{self, Folder, LocalFolder, Side, StoredBase};
+use crate::folder::{self, Folder, LinkStatus, LocalFolder, Side, StoredBase};
 use crate::folder_net::list_partners;
 use crate::hash::hash_file;
 use crate::lease::{acquire_lease, DEFAULT_LEASE_TTL};
@@ -66,7 +66,7 @@ pub struct RuleSummary {
     pub change: Option<RuleChange>,
     /// Empty if never synced.
     pub synced_at: String,
-    /// Changes made here that the other side does not have yet, ignored files aside.
+    /// Changes made here that a sync would settle, ignored files aside.
     pub waiting: u64,
     /// Identifies those changes, for [`crate::note_auto_sync`].
     pub change_id: String,
@@ -171,6 +171,58 @@ impl Seen {
     }
 }
 
+/// What a sync of this rule would settle here, ignored files aside.
+fn changes(
+    current: &Manifest,
+    base: &StoredBase,
+    rule: &Rule,
+    me: &str,
+    exclusions: &[String],
+) -> LinkStatus {
+    let mut status = folder::link_status_by(current, base, rule.way(), me);
+    status.waiting.retain(|path| !is_excluded(path, exclusions));
+    status.deleted.retain(|path| !is_excluded(path, exclusions));
+    status
+}
+
+/// Changes to the folder of a rule, as one device tells the other.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Changes {
+    pub rule: String,
+    /// New, edited, or to be brought back.
+    pub files: u64,
+    pub deleted: u64,
+    pub id: String,
+}
+
+/// What changed here in the rules with `device`.
+pub(crate) fn changes_for(
+    state_dir: &Path,
+    device: &str,
+    exclusions: &[String],
+) -> PeerResult<Vec<Changes>> {
+    let me = folder::node_id(state_dir)?;
+    let mut found = Vec::new();
+    for rule in list_rules(state_dir)? {
+        if rule.device != device || rule.state() != RuleState::Ready {
+            continue;
+        }
+        // A folder that is gone says so on this device.
+        let Ok(folder) = look(&rule.folder, state_dir) else {
+            continue;
+        };
+        let base = folder::load_base(state_dir, &rule.id, &folder.root)?;
+        let status = changes(&folder.manifest, &base, &rule, &me, exclusions);
+        found.push(Changes {
+            id: auto::change_id(&status, &folder.manifest),
+            files: status.waiting.len() as u64,
+            deleted: status.deleted.len() as u64,
+            rule: rule.id,
+        });
+    }
+    Ok(found)
+}
+
 /// Read the folder of every rule and compare it with that rule's last sync.
 /// Works offline.
 pub fn overview(state_dir: &Path, exclusions: &[String]) -> PeerResult<Overview> {
@@ -206,17 +258,18 @@ pub fn overview(state_dir: &Path, exclusions: &[String]) -> PeerResult<Overview>
             }
         };
         let base = folder::load_base(state_dir, &rule.id, &folder.root)?;
-        let mut status = folder::link_status_by(&folder.manifest, &base, rule.way(), &me);
-        status.waiting.retain(|path| !is_excluded(path, exclusions));
-        status.deleted.retain(|path| !is_excluded(path, exclusions));
+        let status = changes(&folder.manifest, &base, &rule, &me, exclusions);
         summary.change_id = auto::change_id(&status, &folder.manifest);
         summary.sync_due = rule.automatic()
             && rule.state() == RuleState::Ready
             && match device.kind {
                 DeviceKind::Drive => auto::is_drive_due(state_dir, &rule.id, &status),
-                DeviceKind::Device => {
-                    auto::is_due(state_dir, &rule.id, &summary.change_id, &status)
-                }
+                DeviceKind::Device => auto::is_due(
+                    state_dir,
+                    &rule.id,
+                    &summary.change_id,
+                    !status.waiting.is_empty(),
+                ),
             };
         summary.waiting = (status.waiting.len() + status.deleted.len()) as u64;
         summary.synced_at = status.synced_at;

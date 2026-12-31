@@ -1159,7 +1159,9 @@ pub struct LinkStatus {
     pub deleted: Vec<String>,
 }
 
-/// [`link_status`] without the changes that never go to the other side.
+/// [`link_status`] with only what a sync by this rule would settle. In a copy of the other side
+/// those are the files that were edited or deleted here: they come back. What was added here is
+/// left for the next sync, which may ask about it.
 pub(crate) fn link_status_by(
     current: &Manifest,
     base: &StoredBase,
@@ -1168,8 +1170,15 @@ pub(crate) fn link_status_by(
 ) -> LinkStatus {
     let mut status = link_status(current, base);
     if way.source_side(me) == Side::OtherDevice {
-        status.waiting.clear();
-        status.deleted.clear();
+        if let StoredBase::Current(base) = base {
+            status
+                .waiting
+                .retain(|path| base.entries.contains_key(path));
+        } else {
+            status.waiting.clear();
+        }
+        status.waiting.append(&mut status.deleted);
+        status.waiting.sort();
     } else if way.mode == SyncMode::Backup {
         status.deleted.clear();
     }

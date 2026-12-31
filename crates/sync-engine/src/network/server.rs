@@ -313,6 +313,13 @@ pub(super) fn serve_connection(
                     return Err(err);
                 }
             },
+            "changes" => {
+                let told = folder_net::serve_changes(&state.state_dir, io, &device.id, &message);
+                if let Err(err) = told {
+                    let _ = io.send_msg(&json!({"type": "error", "reason": err.to_string()}));
+                    return Err(err);
+                }
+            }
             "folder_open" => {
                 let _guard = wait_for_turn(state, io)?;
                 let served = folder_net::serve_folder(&state.state_dir, io, &device.id, &message);

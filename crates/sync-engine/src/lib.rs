@@ -59,7 +59,7 @@ pub use rules::{
     accept_rule, add_rule, answer_change, edit_rule, list_rules, remove_rule, rule_problem, Rule,
     RuleChange, RuleChoices, RuleState, SyncMode, Way,
 };
-pub use sync::{contact, sync_rule};
+pub use sync::{contact, other_changes, sync_rule, OtherChanges};
 pub use tls::{device_identity, DeviceIdentity, ServerCheck};
 
 /// SyncFlow version, from the repo's `VERSION` file (see build.rs).

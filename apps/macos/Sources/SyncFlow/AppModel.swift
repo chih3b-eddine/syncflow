@@ -186,6 +186,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var usbPhone = UsbPhone.none
     /// Those of `connected` that are reached through a cable.
     @Published private(set) var onUsb: Set<String> = []
+    /// What changed on other devices, by rule. Not all of them can start a sync themselves.
+    @Published private(set) var changedThere: [String: OtherChanges] = [:]
     private var cableTimer: Timer?
     private var checkingCable = false
     @Published var mirrorDeletes: Bool {
@@ -213,6 +215,10 @@ final class AppModel: ObservableObject {
     /// Rules still to run after "Sync all".
     private var queue: [String] = []
     private var news: UInt64 = 0
+    /// The user asked for a fresh look, and some device has not answered yet.
+    @Published private(set) var refreshing = false
+    /// Devices being asked what changed there.
+    private var asking: Set<String> = []
     /// Devices being asked whether they are there.
     private var checking: Set<String> = []
     /// Those that got in touch while they seemed gone.
@@ -356,9 +362,32 @@ final class AppModel: ObservableObject {
                              platform: "macos")
     }
 
-    func refresh(probe: Bool = true) {
-        let (state, ignoring) = (stateDirectory, preferences.ignored)
+    /// The refresh button.
+    func refreshNow() {
+        guard !refreshing else { return }
+        refreshing = true
+        var looked = false
+        checkCable()
         Task {
+            // Long enough to be seen, and until every device has answered, but not for ever: what
+            // a slow one says later is still shown.
+            let end = Date().addingTimeInterval(10)
+            let look = refresh()
+            Task {
+                await look.value
+                looked = true
+            }
+            repeat {
+                try? await Task.sleep(nanoseconds: 600_000_000)
+            } while (!looked || !checking.isEmpty || !asking.isEmpty) && Date() < end
+            refreshing = false
+        }
+    }
+
+    @discardableResult
+    func refresh(probe: Bool = true) -> Task<Void, Never> {
+        let (state, ignoring) = (stateDirectory, preferences.ignored)
+        return Task {
             do {
                 let seen = try await background {
                     try rulesOverview(stateDir: state, ignored: ignoring)
@@ -385,6 +414,7 @@ final class AppModel: ObservableObject {
         approvals = approvals.filter { ids.contains($0.key) }
         // Versions before there were rules paused whole devices.
         for rule in seen.rules where paused.contains(rule.device) { paused.insert(rule.id) }
+        changedThere = changedThere.filter { ids.contains($0.key) }
         if !paused.isSubset(of: ids) { paused.formIntersection(ids) }
         watchFolders(of: seen.rules)
         for rule in seen.rules {
@@ -404,14 +434,28 @@ final class AppModel: ObservableObject {
     /// still being written are left alone.
     private func syncWhenQuiet() {
         autoTask?.cancel()
-        guard overview?.rules.contains(where: \.syncDue) == true else { return }
+        guard overview?.rules.contains(where: \.syncDue) == true
+            || changedThere.values.contains(where: \.syncDue) else { return }
         autoTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 10_000_000_000)
             guard !Task.isCancelled, let self, self.running == nil else { return }
-            let due = self.overview?.rules.first {
-                $0.syncDue && self.connected.contains($0.device) && !self.paused.contains($0.id)
+            let able = (self.overview?.rules ?? []).filter {
+                self.connected.contains($0.device) && !self.paused.contains($0.id)
             }
-            if let due { self.sync(due, auto: true) }
+            if let due = able.first(where: \.syncDue) {
+                self.sync(due, auto: due.changeId)
+            } else if let due = able.first(where: { self.changedThere[$0.id]?.syncDue == true }) {
+                // Files may still be written there too.
+                let before = self.changedThere[due.id]
+                let now = await self.changes(on: due.device).first { $0.rule == due.id }
+                guard !Task.isCancelled, self.running == nil else { return }
+                self.changedThere[due.id] = now.flatMap { $0.changeId.isEmpty ? nil : $0 }
+                if let now, now.syncDue, now == before {
+                    self.sync(due, auto: now.changeId)
+                } else {
+                    self.syncWhenQuiet()
+                }
+            }
         }
     }
 
@@ -440,9 +484,35 @@ final class AppModel: ObservableObject {
                     if cable { onUsb.insert(device.id) } else { onUsb.remove(device.id) }
                 }
                 if changed { refresh(probe: false) } else if online { syncWhenQuiet() }
+                if online && device.kind == .device { await askForChanges(on: device.id) }
             }
         }
     }
+
+    private func askForChanges(on device: String) async {
+        let rules = Set((overview?.rules ?? []).filter { $0.device == device && $0.state == .ready }
+            .map(\.id))
+        guard !rules.isEmpty, running == nil, asking.insert(device).inserted else { return }
+        defer { asking.remove(device) }
+        let found = await changes(on: device)
+        // A sync settles them, and could be running by now.
+        guard running == nil else { return }
+        var next = changedThere.filter { !rules.contains($0.key) }
+        for told in found where !told.changeId.isEmpty { next[told.rule] = told }
+        guard next != changedThere else { return }
+        changedThere = next
+        syncWhenQuiet()
+    }
+
+    private func changes(on device: String) async -> [OtherChanges] {
+        let (state, config, ignoring) = (stateDirectory, connection, preferences.ignored)
+        return await Task.detached {
+            otherChanges(stateDir: state, deviceId: device, connection: config, ignored: ignoring)
+        }.value
+    }
+
+    /// Changes on both sides that a sync would settle.
+    func waiting(_ rule: RuleSummary) -> Int { Int(rule.waiting + (changedThere[rule.id]?.count ?? 0)) }
 
     func show(_ next: Screen) {
         screen = next
@@ -513,11 +583,12 @@ final class AppModel: ObservableObject {
 
     // MARK: Syncing
 
-    /// `auto` syncs do not interrupt; one that was `asked` for says how it went.
-    func sync(_ rule: RuleSummary, decisions: [String: Decision] = [:], auto: Bool = false,
+    /// Syncs started by the changes `auto` do not interrupt; one that was `asked` for says how it
+    /// went.
+    func sync(_ rule: RuleSummary, decisions: [String: Decision] = [:], auto: String? = nil,
               asked: Bool = true) {
         guard running == nil else { return }
-        if !auto { paused.remove(rule.id) }
+        if auto == nil { paused.remove(rule.id) }
         running = RunState(ruleId: rule.id)
         let handle = SyncCancelHandle()
         cancel = handle
@@ -534,8 +605,8 @@ final class AppModel: ObservableObject {
             options: [.userInitiated, .idleSystemSleepDisabled], reason: "Syncing files")
         // So that the same changes are not tried again at once.
         func note(finished: Bool) {
-            guard auto else { return }
-            try? noteAutoSync(stateDir: state, ruleId: rule.id, changeId: rule.changeId,
+            guard let auto else { return }
+            try? noteAutoSync(stateDir: state, ruleId: rule.id, changeId: auto,
                               finished: finished)
         }
         Task {
@@ -552,11 +623,12 @@ final class AppModel: ObservableObject {
                                  options: options, listener: relay, cancel: handle)
                 }
                 note(finished: !report.cancelled)
-                finished(report, of: rule, auto: auto, asked: asked)
+                if !report.cancelled { changedThere[rule.id] = nil }
+                finished(report, of: rule, auto: auto != nil, asked: asked)
             } catch {
                 note(finished: false)
                 // An automatic sync tries again by itself.
-                if !auto { showLater(.notice(title: "Could not sync “\(rule.name)”",
+                if auto == nil { showLater(.notice(title: "Could not sync “\(rule.name)”",
                                              text: describe(error, name: rule.deviceName))) }
             }
         }
@@ -601,7 +673,7 @@ final class AppModel: ObservableObject {
     var ready: [RuleSummary] {
         overview?.rules.filter {
             $0.state == .ready && $0.problem.isEmpty && connected.contains($0.device)
-                && !paused.contains($0.id) && ($0.waiting > 0 || $0.syncedAt.isEmpty)
+                && !paused.contains($0.id) && (waiting($0) > 0 || $0.syncedAt.isEmpty)
         } ?? []
     }
 

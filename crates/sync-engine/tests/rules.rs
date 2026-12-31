@@ -9,9 +9,9 @@ use std::time::{Duration, Instant};
 use common::{choices, client, files, Device, Paired, Ssd};
 use sync_engine::{
     accept_rule, add_rule, answer_change, contact, drive_rules, edit_rule, list_rules,
-    note_auto_sync, overview, remove_drive, remove_duplicates, remove_rule, rule_problem, unpair,
-    Decision, FolderSyncOptions, PeerClientConfig, RemoteFolder, RuleChoices, RuleState, Side,
-    SyncMode,
+    note_auto_sync, other_changes, overview, remove_drive, remove_duplicates, remove_rule,
+    rule_problem, unpair, Decision, FolderSyncOptions, PeerClientConfig, RemoteFolder, RuleChoices,
+    RuleState, Side, SyncMode,
 };
 
 #[test]
@@ -504,4 +504,79 @@ fn a_device_that_does_not_answer_is_given_up_on_soon() {
     let start = Instant::now();
     assert!(contact(&pair.phone.state, &pair.mac_id, &client(0)).is_err());
     assert!(start.elapsed() < Duration::from_secs(20));
+}
+
+#[test]
+fn what_is_deleted_or_edited_in_a_copy_comes_back_by_itself() {
+    for mode in [SyncMode::Mirror, SyncMode::Backup] {
+        let pair = Paired::new();
+        // The Mac's folder is the copy.
+        let id = pair.share(|chosen| {
+            chosen.mode = mode;
+            chosen.automatic = true;
+        });
+        let ask = || {
+            let mut told = other_changes(&pair.phone.state, &pair.mac_id, &client(0), &[]).unwrap();
+            told.remove(0)
+        };
+        for name in ["a", "b", "c"] {
+            pair.phone.write(name, name);
+        }
+        pair.phone.sync(&id).unwrap();
+        assert_eq!((pair.mac.card(&id).waiting, ask().count), (0, 0));
+        assert!(!ask().sync_due);
+
+        pair.mac.delete("a");
+        pair.mac.write("b", "edited");
+        // Left for the next sync.
+        pair.mac.write("own", "x");
+        let card = pair.mac.card(&id);
+        assert_eq!((card.waiting, card.sync_due), (2, true));
+        let told = ask();
+        assert_eq!((told.count, told.sync_due), (2, true));
+        assert_eq!(pair.phone.card(&id).waiting, 0);
+
+        // Remembered apart from the changes made here.
+        note_auto_sync(&pair.phone.state, &id, &told.change_id, false).unwrap();
+        assert!(!ask().sync_due);
+        pair.phone.write("d", "d");
+        assert!(pair.phone.card(&id).sync_due);
+
+        pair.phone.sync(&id).unwrap();
+        assert_eq!(pair.mac.files(), ["a=a", "b=b", "c=c", "d=d", "own=x"]);
+        assert_eq!((pair.mac.card(&id).waiting, ask().count), (0, 0));
+    }
+}
+
+#[test]
+fn changes_on_the_other_device_are_known_when_it_cannot_start_a_sync() {
+    let pair = Paired::new();
+    let id = pair.share(|chosen| chosen.automatic = true);
+    let ask = |ignored: &[String]| {
+        let mut told = other_changes(&pair.phone.state, &pair.mac_id, &client(0), ignored).unwrap();
+        told.remove(0)
+    };
+    pair.mac.write("a", "a");
+    pair.mac.write("b.tmp", "b");
+    assert_eq!(ask(&[]).count, 2);
+    let told = ask(&["*.tmp".to_string()]);
+    assert_eq!(
+        (told.rule.as_str(), told.count, told.sync_due),
+        (&*id, 1, true)
+    );
+    pair.phone.sync(&id).unwrap();
+    assert_eq!(ask(&[]).count, 0);
+
+    // A deletion is worth one sync, which asks about it.
+    pair.mac.delete("a");
+    let deleted = ask(&[]);
+    assert!(deleted.sync_due);
+    note_auto_sync(&pair.phone.state, &id, &deleted.change_id, true).unwrap();
+    assert!(!ask(&[]).sync_due);
+
+    let manual = choices(&pair.mac_id, &pair.phone.root);
+    edit_rule(&pair.phone.state, &id, &manual).unwrap();
+    pair.mac.write("c", "c");
+    let told = ask(&[]);
+    assert_eq!((told.count, told.sync_due), (2, false));
 }
