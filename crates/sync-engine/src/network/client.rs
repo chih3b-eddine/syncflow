@@ -77,7 +77,7 @@ impl PeerClient {
         let mut last_error: Option<std::io::Error> = None;
         let mut stream: Option<TcpStream> = None;
         for address in (self.config.host.as_str(), self.config.port).to_socket_addrs()? {
-            match TcpStream::connect_timeout(&address, self.config.timeout) {
+            match TcpStream::connect_timeout(&address, self.config.timeout.min(CONNECT_TIMEOUT)) {
                 Ok(connected) => {
                     stream = Some(connected);
                     break;

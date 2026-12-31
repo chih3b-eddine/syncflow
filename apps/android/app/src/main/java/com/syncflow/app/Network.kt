@@ -55,6 +55,9 @@ class PhoneServer private constructor(context: Context) {
     /** Changes whenever another device paired, changed the rules or synced. */
     val news get() = server?.news() ?: 0uL
 
+    /** Ids of paired devices that connected since the last call: they can be reached again. */
+    fun heardFrom(): List<String> = server?.heardFrom().orEmpty()
+
     /** While a code is set, a device presenting it may pair. */
     fun offerPairing(code: String?) {
         server?.setPairingCode(code)

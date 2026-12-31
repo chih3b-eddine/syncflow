@@ -213,7 +213,10 @@ final class AppModel: ObservableObject {
     /// Rules still to run after "Sync all".
     private var queue: [String] = []
     private var news: UInt64 = 0
-    private var checking = false
+    /// Devices being asked whether they are there.
+    private var checking: Set<String> = []
+    /// Those that got in touch while they seemed gone.
+    private var heard: Set<String> = []
 
     init(preferences: Preferences = Preferences()) {
         self.preferences = preferences
@@ -289,7 +292,17 @@ final class AppModel: ObservableObject {
 
     /// Another device paired, changed the rules or synced.
     private func checkNews() {
-        guard let now = server?.news(), now != news else { return }
+        guard let server else { return }
+        // Someone opened the app there, for example.
+        heard.formUnion(server.heardFrom())
+        heard.subtract(connected)
+        let back = (overview?.devices ?? []).filter {
+            heard.contains($0.id) && !checking.contains($0.id)
+        }
+        heard.subtract(back.map(\.id))
+        if !back.isEmpty { checkConnections(back, all: false) }
+        let now = server.news()
+        guard now != news else { return }
         news = now
         refresh(probe: false)
     }
@@ -402,31 +415,32 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func checkConnections(_ devices: [DeviceSummary]) {
-        guard !checking else { return }
-        checking = true
+    /// Asks every device at once: one that is asleep takes seconds to give up on.
+    /// `all` unless these are only some of them.
+    private func checkConnections(_ devices: [DeviceSummary], all: Bool = true) {
+        let ids = Set(devices.map(\.id))
+        if all, !connected.isSubset(of: ids) { connected.formIntersection(ids) }
         let (state, config) = (stateDirectory, connection)
-        Task {
-            let (online, changed) = await Task.detached { () -> (Set<String>, Bool) in
-                var found: Set<String> = []
-                var changed = false
-                for device in devices {
+        for device in devices where checking.insert(device.id).inserted {
+            Task {
+                let (online, changed) = await Task.detached { () -> (Bool, Bool) in
                     if device.kind == .drive {
-                        if driveLocation(stateDir: state, id: device.id) != nil {
-                            found.insert(device.id)
-                        }
-                    } else if let news = contactDevice(stateDir: state, deviceId: device.id,
-                                                       connection: config) {
-                        found.insert(device.id)
-                        changed = changed || news
+                        return (driveLocation(stateDir: state, id: device.id) != nil, false)
                     }
+                    let news = contactDevice(stateDir: state, deviceId: device.id,
+                                             connection: config)
+                    return (news != nil, news ?? false)
+                }.value
+                checking.remove(device.id)
+                if online != connected.contains(device.id) {
+                    if online { connected.insert(device.id) } else { connected.remove(device.id) }
                 }
-                return (found, changed)
-            }.value
-            connected = online
-            onUsb = online.filter { isDeviceOnUsb(deviceId: $0) }
-            checking = false
-            if changed { refresh(probe: false) } else { syncWhenQuiet() }
+                let cable = online && isDeviceOnUsb(deviceId: device.id)
+                if cable != onUsb.contains(device.id) {
+                    if cable { onUsb.insert(device.id) } else { onUsb.remove(device.id) }
+                }
+                if changed { refresh(probe: false) } else if online { syncWhenQuiet() }
+            }
         }
     }
 
@@ -681,8 +695,8 @@ final class AppModel: ObservableObject {
     }
 
     private func localAddress() -> String? {
-        let usable = Host.current().addresses.filter {
-            $0.contains(".") && !$0.hasPrefix("127.") && !$0.hasPrefix("169.254.")
+        let usable = networkAddresses().filter {
+            !$0.hasPrefix("127.") && !$0.hasPrefix("169.254.")
         }
         return usable.first { $0.hasPrefix("192.168.") || $0.hasPrefix("10.") } ?? usable.first
     }
@@ -1009,6 +1023,26 @@ final class AppModel: ObservableObject {
             }
         }
     }
+}
+
+/// This Mac's IPv4 addresses, those of Wi-Fi and Ethernet first. Unlike `Host`, it does not ask
+/// the network for their names, which can take seconds.
+func networkAddresses() -> [String] {
+    var first: UnsafeMutablePointer<ifaddrs>?
+    guard getifaddrs(&first) == 0 else { return [] }
+    defer { freeifaddrs(first) }
+    var found: [(name: String, address: String)] = []
+    for entry in sequence(first: first, next: { $0?.pointee.ifa_next }) {
+        guard let entry = entry?.pointee, let address = entry.ifa_addr,
+              address.pointee.sa_family == UInt8(AF_INET),
+              entry.ifa_flags & UInt32(IFF_UP) != 0 else { continue }
+        var text = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+        guard getnameinfo(address, socklen_t(address.pointee.sa_len), &text,
+                          socklen_t(text.count), nil, 0, NI_NUMERICHOST) == 0 else { continue }
+        found.append((String(cString: entry.ifa_name), String(cString: text)))
+    }
+    let wired = found.filter { $0.name.hasPrefix("en") }
+    return (wired + found.filter { !$0.name.hasPrefix("en") }).map(\.address)
 }
 
 func qrImage(_ text: String) -> NSImage? {

@@ -10,6 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -163,41 +164,37 @@ private fun RuleCard(model: AppViewModel, rule: RuleSummary, index: Int, withAcc
     } else {
         Modifier
     }
-    GlassCard(outline.animateContentSize(), index) {
+    GlassCard(outline.animateContentSize(), index, compact = true) {
         Row(
-            Modifier.heightIn(min = 44.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Heading(rule.name, Modifier.weight(1f))
             if (rule.automatic) Chip("Automatic")
             if (running == null && (rule.state == RuleState.READY || rule.state == RuleState.WAITING)) {
-                RoundButton(Glyphs.more, "Edit ${rule.name}", filled = false) { withAccess { model.edit(rule) } }
-            }
-        }
-        RouteView(route(rule, model), moving = running != null)
-        Column {
-            val (text, color) = ruleStatus(rule, model, palette)
-            Note(text, color = color)
-            Note(
-                when (rule.state) {
-                    RuleState.ASKED -> "Added on ${rule.deviceName}. Nothing is copied yet."
-                    RuleState.READY -> "Last sync: ${ago(rule.syncedAt)}"
-                    else -> "Nothing is copied yet."
-                },
-            )
-        }
-        if (rule.state != RuleState.WAITING) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            ) {
-                if (rule.state == RuleState.READY && rule.problem.isEmpty()) {
-                    PillButton("Browse", primary = false, icon = Glyphs.folder) { withAccess { model.browse(rule) } }
+                // Easy to hit, without making the card taller.
+                Box(Modifier.size(28.dp).wrapContentSize(unbounded = true)) {
+                    RoundButton(Glyphs.more, "Edit ${rule.name}", filled = false) { withAccess { model.edit(rule) } }
                 }
-                RuleAction(model, rule, withAccess)
             }
+        }
+        RouteView(route(rule, model), compact = true, moving = running != null)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f)) {
+                val (text, color) = ruleStatus(rule, model, palette)
+                Note(text, color = color)
+                Note(
+                    when (rule.state) {
+                        RuleState.ASKED -> "Added on ${rule.deviceName}. Nothing is copied yet."
+                        RuleState.READY -> "Last sync: ${ago(rule.syncedAt)}"
+                        else -> "Nothing is copied yet."
+                    },
+                )
+            }
+            if (rule.state == RuleState.READY && rule.problem.isEmpty()) {
+                RoundButton(Glyphs.folder, "Browse ${rule.name}") { withAccess { model.browse(rule) } }
+            }
+            RuleAction(model, rule, withAccess)
         }
         running?.progress?.let { Bar(it) }
         if (rule.conflicts.isNotEmpty()) {
@@ -234,16 +231,22 @@ fun route(rule: RuleSummary, model: AppViewModel, folder: String = rule.folder) 
     model.overview?.devices?.firstOrNull { it.id == rule.device }?.platform.orEmpty(),
 )
 
-/** The source above the target; both ways, this phone comes first. */
+/**
+ * The source above the target; both ways, this phone comes first. If [compact], it is smaller, with
+ * each folder on one line.
+ */
 @Composable
-fun RouteView(route: Route, moving: Boolean = false, onSwap: (() -> Unit)? = null) {
+fun RouteView(route: Route, moving: Boolean = false, compact: Boolean = false, onSwap: (() -> Unit)? = null) {
     val palette = LocalPalette.current
     val fromHere = route.mode == SyncMode.TWO_WAY || route.source == Side.THIS_DEVICE
+    val (tile, gap) = if (compact) 34.dp to 10.dp else 46.dp to 14.dp
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Place(route, here = fromHere)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Wire(route.mode, moving)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp)) {
+            Place(route, here = fromHere, compact)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(gap)) {
+                Box(Modifier.size(tile, if (compact) 30.dp else 46.dp), Alignment.Center) {
+                    Wire(route.mode, moving, if (compact) 0.65f else 1f)
+                }
                 val text = buildAnnotatedString {
                     withStyle(SpanStyle(palette.accentText, fontWeight = FontWeight.SemiBold)) {
                         append(route.mode.label)
@@ -252,7 +255,7 @@ fun RouteView(route: Route, moving: Boolean = false, onSwap: (() -> Unit)? = nul
                 }
                 Text(text, color = palette.mute, fontSize = 13.sp, lineHeight = 17.sp)
             }
-            Place(route, here = !fromHere)
+            Place(route, here = !fromHere, compact)
         }
         if (onSwap != null && route.mode != SyncMode.TWO_WAY) {
             RoundButton(Glyphs.sort, "Swap direction", onClick = onSwap)
@@ -261,7 +264,7 @@ fun RouteView(route: Route, moving: Boolean = false, onSwap: (() -> Unit)? = nul
 }
 
 @Composable
-private fun Place(route: Route, here: Boolean) {
+private fun Place(route: Route, here: Boolean, compact: Boolean) {
     val icon: ImageVector = when {
         here || route.platform == "android" -> Glyphs.phone
         route.kind == DeviceKind.DRIVE -> Glyphs.drive
@@ -269,18 +272,26 @@ private fun Place(route: Route, here: Boolean) {
     }
     val path = if (here) route.here else route.there
     val none = if (here || route.kind == DeviceKind.DRIVE) "No folder chosen yet" else "Chosen when it accepts"
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        IconTile(icon)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
+    ) {
+        IconTile(icon, if (compact) 34.dp else 46.dp)
         Column {
             Label(if (here) "This phone" else route.name, weight = FontWeight.SemiBold)
-            Note(if (path.isEmpty()) none else shownPath(path))
+            val folder = if (path.isEmpty()) none else shownPath(path)
+            if (compact) {
+                Label(folder, size = 13.sp, color = LocalPalette.current.mute, lines = 1)
+            } else {
+                Note(folder)
+            }
         }
     }
 }
 
 /** The arrow between the two ends. Dots run along it while files are copied. */
 @Composable
-private fun Wire(mode: SyncMode, moving: Boolean) {
+private fun Wire(mode: SyncMode, moving: Boolean, scale: Float) {
     val color = LocalPalette.current.accentText
     val run = if (moving) {
         rememberInfiniteTransition(label = "wire").animateFloat(
@@ -292,7 +303,7 @@ private fun Wire(mode: SyncMode, moving: Boolean) {
     } else {
         null
     }
-    Canvas(Modifier.size(46.dp)) {
+    Canvas(Modifier.requiredSize(46.dp).scale(scale)) {
         val middle = size.width / 2
         val (top, bottom) = 5.dp.toPx() to 41.dp.toPx()
         val tip = 5.dp.toPx()

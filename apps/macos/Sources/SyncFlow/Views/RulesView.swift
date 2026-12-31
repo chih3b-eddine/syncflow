@@ -108,23 +108,25 @@ func ruleStatus(_ rule: RuleSummary, _ model: AppModel,
 struct RuleAction: View {
     @EnvironmentObject private var model: AppModel
     let rule: RuleSummary
+    var compact = false
 
     private var asks: Bool { rule.needsAnswer || model.approvals[rule.id] != nil }
 
     var body: some View {
         if model.running?.ruleId == rule.id {
-            PillButton(title: "Pause", primary: false,
+            PillButton(title: "Pause", primary: false, compact: compact,
                        symbol: "arrow.triangle.2.circlepath", spinning: true) { model.pauseSync() }
         } else if rule.state == .declined {
-            PillButton(title: "Remove", primary: false) { model.removeRule(rule.id) }
+            PillButton(title: "Remove", primary: false, compact: compact) { model.removeRule(rule.id) }
         } else if asks {
-            PillButton(title: "Review") { model.act(on: rule) }
+            PillButton(title: "Review", compact: compact) { model.act(on: rule) }
                 .disabled(model.running != nil)
         } else if rule.state == .ready {
             if !model.connected.contains(rule.device) {
                 Chip(rule.kind == .drive ? "Plug in to sync" : "Not reachable")
             } else {
                 PillButton(title: model.paused.contains(rule.id) ? "Resume" : "Sync",
+                           compact: compact,
                            symbol: "arrow.triangle.2.circlepath") { model.act(on: rule) }
                     .disabled(model.running != nil || !rule.problem.isEmpty)
             }
@@ -149,34 +151,35 @@ private struct RuleCard: View {
     var body: some View {
         let status = ruleStatus(rule, model, palette)
         let running = model.running?.ruleId == rule.id ? model.running : nil
-        GlassCard(index: index) {
-            HStack(spacing: 12) {
+        GlassCard(index: index, compact: true) {
+            HStack(spacing: 8) {
                 Heading(rule.name).lineLimit(1)
                 Spacer()
                 if rule.automatic { Chip("Automatic") }
                 if rule.state == .ready || rule.state == .waiting {
-                    RoundButton(symbol: "ellipsis", label: "Edit \(rule.name)", filled: false) {
+                    RoundButton(symbol: "ellipsis", label: "Edit \(rule.name)", filled: false,
+                                size: 28) {
                         model.edit(rule)
                     }
                     .disabled(running != nil)
                 }
             }
-            .frame(minHeight: 40)
-            RouteView(route: Route(rule, platform: platform), moving: running != nil)
-            VStack(alignment: .leading, spacing: 2) {
-                Note(status.text, color: status.color)
-                Note(note)
-            }
-            if rule.state != .waiting {
-                HStack(spacing: 8) {
-                    Spacer()
+            .frame(minHeight: 28)
+            RouteView(route: Route(rule, platform: platform), compact: true, moving: running != nil)
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Note(status.text, color: status.color)
+                    Note(note)
+                }
+                Spacer(minLength: 0)
+                if rule.state != .waiting {
                     if rule.state == .ready && rule.problem.isEmpty {
-                        PillButton(title: "Browse", primary: false, symbol: "folder") {
+                        PillButton(title: "Browse", primary: false, compact: true, symbol: "folder") {
                             model.browse(rule)
                         }
                         .accessibilityLabel("Browse \(rule.name)")
                     }
-                    RuleAction(rule: rule)
+                    RuleAction(rule: rule, compact: true)
                 }
             }
             if let progress = running?.progress { Bar(fraction: progress) }
@@ -236,17 +239,20 @@ struct Route {
 struct RouteView: View {
     @Environment(\.palette) private var palette
     let route: Route
+    /// Smaller, with each folder on one line.
+    var compact = false
     var moving = false
     var swap: (() -> Void)?
 
     var body: some View {
         let fromHere = route.mode == .twoWay || route.source == .thisDevice
         HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: compact ? 2 : 4) {
                 place(here: fromHere)
-                HStack(spacing: 14) {
+                HStack(spacing: compact ? 10 : 14) {
                     Wire(mode: route.mode, moving: moving)
-                        .frame(width: 46)
+                        .scaleEffect(compact ? 0.65 : 1)
+                        .frame(width: tile, height: compact ? 30 : 46)
                     (Text(route.mode.label).foregroundColor(palette.accentText).fontWeight(.semibold)
                         + Text(" · \(route.mode.summary)").foregroundColor(palette.mute))
                         .font(.system(size: 13))
@@ -261,12 +267,19 @@ struct RouteView: View {
         }
     }
 
+    private var tile: CGFloat { compact ? 34 : 46 }
+
     private func place(here: Bool) -> some View {
-        HStack(spacing: 14) {
-            IconTile(symbol: here ? "laptopcomputer" : route.otherSymbol)
-            VStack(alignment: .leading, spacing: 2) {
+        let folder = here ? route.here : route.there
+        return HStack(spacing: compact ? 10 : 14) {
+            IconTile(symbol: here ? "laptopcomputer" : route.otherSymbol, size: tile)
+            VStack(alignment: .leading, spacing: compact ? 0 : 2) {
                 Text(here ? "This Mac" : route.otherName).fontWeight(.semibold)
-                Note(here ? route.here : route.there)
+                if compact {
+                    Note(folder).lineLimit(1).truncationMode(.middle).help(folder)
+                } else {
+                    Note(folder)
+                }
             }
         }
     }

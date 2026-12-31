@@ -257,7 +257,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val locked = withContext(Dispatchers.IO) { drives.filterNot { it.readable() } }
                 driveLocked = locked.isNotEmpty()
                 val now = Triple(isUsbConnected(), (drives - locked.toSet()).map { it.path }.toSet(), server.news)
-                if (now != before) refresh()
+                if (now != before) refresh() else checkHeard()
                 before = now
                 delay(2_000)
             }
@@ -346,26 +346,41 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         screen = next
     }
 
-    private var probing = false
+    /** Devices being asked whether they are there. */
+    private val probing = mutableSetOf<String>()
 
-    private fun checkConnections(devices: List<DeviceSummary>) {
-        val (drives, others) = devices.partition { it.kind == DeviceKind.DRIVE }
-        val driveIds = drives.map { it.id }.toSet()
-        viewModelScope.launch {
-            // At once: devices that do not answer take seconds.
-            val plugged = withContext(Dispatchers.IO) { drives.filter { driveLocation(stateDir, it.id) != null } }
-            connected = connected - driveIds + plugged.map { it.id }
-            if (probing) return@launch
-            probing = true
-            val answers = withContext(Dispatchers.IO) {
-                others.associate { it.id to contactDevice(stateDir, it.id, connectionTo("", 0, deviceName)) }
-            }.filterValues { it != null }
-            connected = connected.intersect(driveIds) + answers.keys
-            onUsb = answers.keys.filter { isDeviceOnUsb(it) }.toSet()
-            probing = false
-            // The other device had news about the rules.
-            if (answers.values.any { it == true }) refresh()
+    /** Those that got in touch while they seemed gone. */
+    private val heard = mutableSetOf<String>()
+
+    /** Asks every device at once: one that is asleep takes seconds to give up on. */
+    private fun checkConnections(devices: List<DeviceSummary>, all: Boolean = true) {
+        if (all) connected = connected.intersect(devices.map { it.id }.toSet())
+        devices.filter { probing.add(it.id) }.forEach { device ->
+            viewModelScope.launch {
+                // Whether it is there, and whether it had news about the rules.
+                val (online, changed) = withContext(Dispatchers.IO) {
+                    if (device.kind == DeviceKind.DRIVE) {
+                        (driveLocation(stateDir, device.id) != null) to false
+                    } else {
+                        val news = contactDevice(stateDir, device.id, connectionTo("", 0, deviceName))
+                        (news != null) to (news == true)
+                    }
+                }
+                probing -= device.id
+                connected = if (online) connected + device.id else connected - device.id
+                onUsb = if (online && isDeviceOnUsb(device.id)) onUsb + device.id else onUsb - device.id
+                if (changed) refresh()
+            }
         }
+    }
+
+    /** Someone opened the app on another device, for example. */
+    private fun checkHeard() {
+        heard += server.heardFrom()
+        heard -= connected
+        val back = overview?.devices.orEmpty().filter { it.id in heard && it.id !in probing }
+        heard -= back.map { it.id }.toSet()
+        if (back.isNotEmpty()) checkConnections(back, all = false)
     }
 
     // Browsing

@@ -837,6 +837,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sync_engine_checksum_method_discoveryresponderhandle_stop(
     ): Int
+    external fun uniffi_sync_engine_checksum_method_peerserverhandle_heard_from(
+    ): Int
     external fun uniffi_sync_engine_checksum_method_peerserverhandle_is_syncing(
     ): Int
     external fun uniffi_sync_engine_checksum_method_peerserverhandle_news(
@@ -899,6 +901,8 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_sync_engine_fn_free_peerserverhandle(`handle`: Long,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_sync_engine_fn_method_peerserverhandle_heard_from(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_method_peerserverhandle_is_syncing(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Byte
     external fun uniffi_sync_engine_fn_method_peerserverhandle_news(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -1249,6 +1253,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_method_discoveryresponderhandle_stop() and 0xFFFF) != 39148) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_peerserverhandle_heard_from() and 0xFFFF) != 55778) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_method_peerserverhandle_is_syncing() and 0xFFFF) != 47227) {
@@ -2350,6 +2357,11 @@ public object FfiConverterTypeFileList: FfiConverter<FileList, Long> {
 public interface PeerServerHandleInterface {
     
     /**
+     * Ids of paired devices that connected since the last call: they can be reached again.
+     */
+    fun `heardFrom`(): List<kotlin.String>
+    
+    /**
      * Whether another device is syncing with this one right now.
      */
     fun `isSyncing`(): kotlin.Boolean
@@ -2486,6 +2498,22 @@ open class PeerServerHandle: Disposable, AutoCloseable, PeerServerHandleInterfac
             }
         }
     }
+
+    
+    /**
+     * Ids of paired devices that connected since the last call: they can be reached again.
+     */override fun `heardFrom`(): List<kotlin.String> {
+            return FfiConverterSequenceString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sync_engine_fn_method_peerserverhandle_heard_from(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
 
     
     /**

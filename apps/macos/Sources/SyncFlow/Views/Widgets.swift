@@ -78,14 +78,15 @@ struct Heading: View {
 /// A card that rises into place, `index` staggering it after the ones before.
 struct GlassCard<Content: View>: View {
     var index = 0
+    var compact = false
     @ViewBuilder let content: () -> Content
     @State var arrived = false
     @State var hovering = false
     @GestureState var pressed = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12, content: content)
-            .padding(18)
+        VStack(alignment: .leading, spacing: compact ? 10 : 12, content: content)
+            .padding(compact ? 14 : 18)
             .frame(maxWidth: .infinity, alignment: .leading)
             .glass(28)
             .modifier(PressFlash(pressed: pressed, corner: 28, scale: Motion.cardScale,
@@ -108,13 +109,14 @@ struct GlassCard<Content: View>: View {
 struct IconTile: View {
     @Environment(\.palette) var palette
     let symbol: String
+    var size: CGFloat = 46
 
     var body: some View {
         Image(systemName: symbol)
-            .font(.system(size: 19))
+            .font(.system(size: size * 0.41))
             .foregroundColor(palette.text)
-            .frame(width: 46, height: 46)
-            .glass(16)
+            .frame(width: size, height: size)
+            .glass(size * 0.35)
     }
 }
 
@@ -123,14 +125,15 @@ struct RoundButton: View {
     let symbol: String
     let label: String
     var filled = true
+    var size: CGFloat = 40
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .foregroundColor(palette.text)
-                .frame(width: 40, height: 40)
-                .glass(20, fill: filled ? nil : Color.clear)
+                .frame(width: size, height: size)
+                .glass(size / 2, fill: filled ? nil : Color.clear)
         }
         .buttonStyle(Bounce())
         .help(label)
@@ -165,6 +168,7 @@ struct PillButton: View {
     @Environment(\.isEnabled) var isEnabled
     let title: String
     var primary = true
+    var compact = false
     var wide = false
     var color: Color?
     var symbol: String?
@@ -183,8 +187,8 @@ struct PillButton: View {
             }
             .font(.system(size: 14, weight: .semibold))
             .foregroundColor(color ?? (primary ? Color.white : palette.text))
-            .padding(.horizontal, 18)
-            .frame(minHeight: 40)
+            .padding(.horizontal, compact ? 13 : 18)
+            .frame(minHeight: compact ? 34 : 40)
             .frame(maxWidth: wide ? .infinity : nil)
             .background(primary ? Brand.button : Brand.none, in: Capsule())
             .glass(22, fill: primary ? Color.clear : nil)

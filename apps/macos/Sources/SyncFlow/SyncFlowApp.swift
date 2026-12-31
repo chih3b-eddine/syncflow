@@ -6,12 +6,14 @@ import SwiftUI
 
 @main
 struct SyncFlowApp: App {
+    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
     @StateObject private var model = AppModel()
     @StateObject private var updates = UpdateChecker()
 
     var body: some Scene {
-        WindowGroup("SyncFlow", id: "main") {
+        Window("SyncFlow", id: "main") {
             ShellView()
+                .background(WindowOpener(delegate: delegate))
                 .environmentObject(model)
                 .environmentObject(updates)
         }
@@ -26,6 +28,33 @@ struct SyncFlowApp: App {
                 : "arrow.triangle.2.circlepath.circle.fill")
         }
         .menuBarExtraStyle(.menu)
+    }
+}
+
+/// Brings the window back when the Dock icon is clicked. SwiftUI does not: it takes the
+/// menu-bar item for an open window.
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    var openWindow: (() -> Void)?
+
+    func applicationShouldHandleReopen(_ sender: NSApplication,
+                                       hasVisibleWindows: Bool) -> Bool {
+        openWindow?()
+        return false
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+}
+
+/// Hands the delegate SwiftUI's way to open the window, which works after it is closed too.
+private struct WindowOpener: View {
+    @Environment(\.openWindow) private var openWindow
+    let delegate: AppDelegate
+
+    var body: some View {
+        Color.clear.onAppear {
+            delegate.openWindow = { openWindow(id: "main") }
+        }
     }
 }
 

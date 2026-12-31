@@ -3,6 +3,8 @@
 mod common;
 
 use std::fs;
+use std::net::TcpListener;
+use std::time::{Duration, Instant};
 
 use common::{choices, client, files, Device, Paired, Ssd};
 use sync_engine::{
@@ -473,4 +475,33 @@ fn unpairing_ends_every_rule_with_that_device() {
     let config = PeerClientConfig::new("127.0.0.1", 0, "Phone");
     assert!(contact(&pair.phone.state, &pair.mac_id, &config).is_err());
     assert!(pair.phone.sync(&id).is_err());
+}
+
+#[test]
+fn a_device_is_heard_from_when_it_gets_in_touch() {
+    let pair = Paired::new();
+    let [phone, mac] = &pair.servers;
+    mac.heard_from();
+    pair.meet();
+    assert_eq!(mac.heard_from(), std::slice::from_ref(&pair.phone_id));
+    assert!(mac.heard_from().is_empty() && phone.heard_from().is_empty());
+    // One that is no longer paired is not.
+    unpair(&pair.mac.state, &pair.phone_id).unwrap();
+    assert!(contact(&pair.phone.state, &pair.mac_id, &client(0)).is_err());
+    assert!(mac.heard_from().is_empty());
+}
+
+#[test]
+fn a_device_that_does_not_answer_is_given_up_on_soon() {
+    let pair = Paired::new();
+    // Picks up, but says nothing: like an app that Android has frozen.
+    let silent = TcpListener::bind("127.0.0.1:0").unwrap();
+    let file = pair.phone.state.join("partners.json");
+    let port = pair.servers[1].port().to_string();
+    let moved = silent.local_addr().unwrap().port().to_string();
+    let partners = fs::read_to_string(&file).unwrap().replace(&port, &moved);
+    fs::write(&file, partners).unwrap();
+    let start = Instant::now();
+    assert!(contact(&pair.phone.state, &pair.mac_id, &client(0)).is_err());
+    assert!(start.elapsed() < Duration::from_secs(20));
 }
