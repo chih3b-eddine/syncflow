@@ -105,12 +105,36 @@ pub(super) struct ServerState {
     news: AtomicU64,
     /// Ids of paired devices that connected since the app last asked.
     heard: Mutex<BTreeSet<String>>,
+    /// What paired devices said has changed there, until the app asks.
+    told: Mutex<BTreeMap<String, Vec<Changes>>>,
+    /// Called when there is something new for the app.
+    listener: Mutex<Option<Listener>>,
+}
+
+/// Called from the server's threads.
+pub type Listener = Arc<dyn Fn() + Send + Sync>;
+
+impl ServerState {
+    /// Another device changed something here.
+    fn news(&self) {
+        self.news.fetch_add(1, Ordering::SeqCst);
+        self.tell();
+    }
+
+    fn tell(&self) {
+        let listener = lock(&self.listener).clone();
+        if let Some(listener) = listener {
+            listener();
+        }
+    }
 }
 
 /// Serves the folders of accepted rules to paired peers over TCP until stopped or dropped.
 #[derive(Debug)]
 pub struct PeerServer {
     port: u16,
+    /// Where a connection wakes the thread that waits for them.
+    wake: SocketAddr,
     name: String,
     pairing_code: Arc<Mutex<PairingOffer>>,
     stop: Arc<AtomicBool>,
@@ -123,8 +147,11 @@ impl PeerServer {
         let tls = config.tls.as_ref().map(tls::server_config).transpose()?;
         fs::create_dir_all(&config.state_dir)?;
         let listener = TcpListener::bind(format!("{}:{}", config.host, config.port))?;
-        listener.set_nonblocking(true)?;
-        let port = listener.local_addr()?.port();
+        let mut wake = listener.local_addr()?;
+        if wake.ip().is_unspecified() {
+            wake.set_ip(Ipv4Addr::LOCALHOST.into());
+        }
+        let port = wake.port();
         let pairing_code = Arc::new(Mutex::new(PairingOffer::new(config.pairing_code.clone())));
         let fingerprint = match &config.tls {
             Some(identity) => Some(identity.fingerprint()?),
@@ -139,6 +166,8 @@ impl PeerServer {
             sync_lock: Mutex::new(()),
             news: AtomicU64::new(0),
             heard: Mutex::default(),
+            told: Mutex::default(),
+            listener: Mutex::default(),
         });
         let stop = Arc::new(AtomicBool::new(false));
         let thread_stop = Arc::clone(&stop);
@@ -147,8 +176,13 @@ impl PeerServer {
         let thread = thread::Builder::new()
             .name("syncflow-peer-server".to_string())
             .spawn(move || {
-                while !thread_stop.load(Ordering::SeqCst) {
-                    match listener.accept() {
+                // Waits for a connection; stopping makes one.
+                loop {
+                    let accepted = listener.accept();
+                    if thread_stop.load(Ordering::SeqCst) {
+                        return;
+                    }
+                    match accepted {
                         Ok((stream, _addr)) => {
                             // Each connection holds a clone; the listener holds one.
                             if Arc::strong_count(&open) > MAX_CONNECTIONS {
@@ -157,8 +191,6 @@ impl PeerServer {
                             let slot = Arc::clone(&open);
                             let state = Arc::clone(&state);
                             let tls = tls.clone();
-                            // Accepted sockets inherit non-blocking mode on macOS.
-                            let _ = stream.set_nonblocking(false);
                             let _ = thread::Builder::new()
                                 .name("syncflow-peer-connection".to_string())
                                 .spawn(move || {
@@ -166,20 +198,14 @@ impl PeerServer {
                                     drop(slot);
                                 });
                         }
-                        Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
-                            thread::sleep(Duration::from_millis(25));
-                        }
-                        Err(_) => {
-                            if thread_stop.load(Ordering::SeqCst) {
-                                return;
-                            }
-                            thread::sleep(Duration::from_millis(25));
-                        }
+                        // Out of sockets, for example: not in a tight loop.
+                        Err(_) => thread::sleep(Duration::from_millis(250)),
                     }
                 }
             })?;
         Ok(PeerServer {
             port,
+            wake,
             name: config.name,
             pairing_code,
             stop,
@@ -214,6 +240,24 @@ impl PeerServer {
             .collect()
     }
 
+    /// What paired devices said has changed there since the last call. A device that said
+    /// so can be reached.
+    pub fn told_changes(&self) -> Vec<DeviceChanges> {
+        std::mem::take(&mut *lock(&self.state.told))
+            .into_iter()
+            .map(|(device, told)| DeviceChanges {
+                rules: seen_from(&self.state.state_dir, &device, told),
+                device,
+            })
+            .collect()
+    }
+
+    /// Have `listener` called whenever [`Self::news`], [`Self::heard_from`] or
+    /// [`Self::told_changes`] has something new.
+    pub fn set_listener(&self, listener: Option<Listener>) {
+        *lock(&self.state.listener) = listener;
+    }
+
     /// Allow pairing with this code, or stop allowing it. Only show the code on screen.
     pub fn set_pairing_code(&self, pairing_code: Option<String>) {
         *lock(&self.pairing_code) = PairingOffer::new(pairing_code);
@@ -225,7 +269,11 @@ impl PeerServer {
 
     pub fn stop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
-        if let Some(thread) = self.thread.take() {
+        let Some(thread) = self.thread.take() else {
+            return;
+        };
+        // The thread ends at its next connection, so make one.
+        if TcpStream::connect_timeout(&self.wake, Duration::from_secs(2)).is_ok() {
             let _ = thread.join();
         }
     }
@@ -305,25 +353,32 @@ pub(super) fn serve_connection(
             "bye" => return Ok(()),
             "rules" => match folder_net::serve_rules(&state.state_dir, io, &device.id, &message) {
                 Ok(false) => {}
-                Ok(true) => {
-                    state.news.fetch_add(1, Ordering::SeqCst);
-                }
+                Ok(true) => state.news(),
                 Err(err) => {
                     let _ = io.send_msg(&json!({"type": "error", "reason": err.to_string()}));
                     return Err(err);
                 }
             },
             "changes" => {
-                let told = folder_net::serve_changes(&state.state_dir, io, &device.id, &message);
-                if let Err(err) = told {
-                    let _ = io.send_msg(&json!({"type": "error", "reason": err.to_string()}));
-                    return Err(err);
+                match folder_net::serve_changes(&state.state_dir, io, &device.id, &message) {
+                    Ok((partner, Some(told))) => {
+                        lock(&state.told).insert(partner, told);
+                        state.tell();
+                    }
+                    Ok((_, None)) => {}
+                    Err(err) => {
+                        let _ = io.send_msg(&json!({"type": "error", "reason": err.to_string()}));
+                        return Err(err);
+                    }
                 }
             }
             "folder_open" => {
-                let _guard = wait_for_turn(state, io)?;
-                let served = folder_net::serve_folder(&state.state_dir, io, &device.id, &message);
-                state.news.fetch_add(1, Ordering::SeqCst);
+                let served = {
+                    let _turn = wait_for_turn(state, io)?;
+                    folder_net::serve_folder(&state.state_dir, io, &device.id, &message)
+                };
+                crate::home::forget_listed(&state.state_dir);
+                state.news();
                 if let Err(err) = served {
                     let _ = io.send_msg(&json!({"type": "error", "reason": err.to_string()}));
                     return Err(err);
@@ -430,7 +485,7 @@ pub(super) fn authenticate(
                 host,
                 &device.id,
             )?;
-            state.news.fetch_add(1, Ordering::SeqCst);
+            state.news();
             io.send_msg(&json!({
                 "type": "paired",
                 "platform": std::env::consts::OS,
@@ -450,7 +505,10 @@ pub(super) fn authenticate(
             if verified {
                 let device = lock(&state.registry).get(&device_id)?;
                 let partner = folder_net::note_address(&state.state_dir, &device.id, host);
-                lock(&state.heard).extend(partner);
+                if let Some(partner) = partner {
+                    lock(&state.heard).insert(partner);
+                    state.tell();
+                }
                 io.send_msg(&json!({
                     "type": "auth_ok",
                     "device_id": device_id,

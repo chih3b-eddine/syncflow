@@ -708,8 +708,30 @@ internal open class UniffiForeignFutureResultVoid(
 internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
     fun callback(`callbackData`: Long,`result`: UniffiForeignFutureResultVoid.UniffiByValue,)
 }
+internal interface UniffiCallbackInterfaceServerListenerMethod0 : com.sun.jna.Callback {
+    fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
 internal interface UniffiCallbackInterfaceSyncProgressListenerMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`progress`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+}
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "onNews")
+internal open class UniffiVTableCallbackInterfaceServerListener(
+    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+    @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+    @JvmField internal var `onNews`: UniffiCallbackInterfaceServerListenerMethod0? = null,
+) : Structure() {
+    class UniffiByValue(
+        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
+        `uniffiClone`: UniffiCallbackInterfaceClone? = null,
+        `onNews`: UniffiCallbackInterfaceServerListenerMethod0? = null,
+    ): UniffiVTableCallbackInterfaceServerListener(`uniffiFree`,`uniffiClone`,`onNews`,), Structure.ByValue
+
+   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceServerListener) {
+        `uniffiFree` = other.`uniffiFree`
+        `uniffiClone` = other.`uniffiClone`
+        `onNews` = other.`onNews`
+    }
+
 }
 @Structure.FieldOrder("uniffiFree", "uniffiClone", "onProgress")
 internal open class UniffiVTableCallbackInterfaceSyncProgressListener(
@@ -783,11 +805,11 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sync_engine_checksum_func_limit_would_free(
     ): Int
+    external fun uniffi_sync_engine_checksum_func_meet_device(
+    ): Int
     external fun uniffi_sync_engine_checksum_func_note_auto_sync(
     ): Int
     external fun uniffi_sync_engine_checksum_func_old_copies(
-    ): Int
-    external fun uniffi_sync_engine_checksum_func_other_changes(
     ): Int
     external fun uniffi_sync_engine_checksum_func_pair_device(
     ): Int
@@ -811,11 +833,15 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sync_engine_checksum_func_retired_folders(
     ): Int
+    external fun uniffi_sync_engine_checksum_func_rule_places(
+    ): Int
     external fun uniffi_sync_engine_checksum_func_rule_problem(
     ): Int
     external fun uniffi_sync_engine_checksum_func_rules_on_drive(
     ): Int
     external fun uniffi_sync_engine_checksum_func_rules_overview(
+    ): Int
+    external fun uniffi_sync_engine_checksum_func_rules_overview_after(
     ): Int
     external fun uniffi_sync_engine_checksum_func_settle_versions(
     ): Int
@@ -847,9 +873,13 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_sync_engine_checksum_method_peerserverhandle_port(
     ): Int
+    external fun uniffi_sync_engine_checksum_method_peerserverhandle_set_listener(
+    ): Int
     external fun uniffi_sync_engine_checksum_method_peerserverhandle_set_pairing_code(
     ): Int
     external fun uniffi_sync_engine_checksum_method_peerserverhandle_stop(
+    ): Int
+    external fun uniffi_sync_engine_checksum_method_peerserverhandle_told_changes(
     ): Int
     external fun uniffi_sync_engine_checksum_method_synccancelhandle_cancel(
     ): Int
@@ -860,6 +890,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_sync_engine_checksum_method_filelist_list(
     ): Int
     external fun uniffi_sync_engine_checksum_constructor_synccancelhandle_new(
+    ): Int
+    external fun uniffi_sync_engine_checksum_method_serverlistener_on_news(
     ): Int
     external fun uniffi_sync_engine_checksum_method_syncprogresslistener_on_progress(
     ): Int
@@ -880,6 +912,7 @@ internal object UniffiLib {
     init {
         Native.register(UniffiLib::class.java, findLibraryName(componentName = "syncflow"))
         uniffiEnsureInitialized()
+        uniffiCallbackInterfaceServerListener.register(this)
         uniffiCallbackInterfaceSyncProgressListener.register(this)
         
     }
@@ -911,10 +944,14 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_sync_engine_fn_method_peerserverhandle_port(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Int
+    external fun uniffi_sync_engine_fn_method_peerserverhandle_set_listener(`ptr`: Long,`listener`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_sync_engine_fn_method_peerserverhandle_set_pairing_code(`ptr`: Long,`pairingCode`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sync_engine_fn_method_peerserverhandle_stop(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_sync_engine_fn_method_peerserverhandle_told_changes(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_clone_synccancelhandle(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_sync_engine_fn_free_synccancelhandle(`handle`: Long,uniffi_out_err: Pointer, 
@@ -937,6 +974,8 @@ internal object UniffiLib {
     ): Byte
     external fun uniffi_sync_engine_fn_method_filelist_uniffi_trait_eq_ne(`ptr`: Long,`other`: Long,uniffi_out_err: Pointer, 
     ): Byte
+    external fun uniffi_sync_engine_fn_init_callback_vtable_serverlistener(`vtable`: UniffiVTableCallbackInterfaceServerListener,
+    ): Unit
     external fun uniffi_sync_engine_fn_init_callback_vtable_syncprogresslistener(`vtable`: UniffiVTableCallbackInterfaceSyncProgressListener,
     ): Unit
     external fun uniffi_sync_engine_fn_func_accept_rule(`stateDir`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`folder`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
@@ -967,11 +1006,11 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_sync_engine_fn_func_limit_would_free(`stateDir`: RustBuffer.ByValue,`limit`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
+    external fun uniffi_sync_engine_fn_func_meet_device(`stateDir`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`connection`: RustBuffer.ByValue,`ignored`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_func_note_auto_sync(`stateDir`: RustBuffer.ByValue,`ruleId`: RustBuffer.ByValue,`changeId`: RustBuffer.ByValue,`finished`: Byte,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_sync_engine_fn_func_old_copies(`stateDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_sync_engine_fn_func_other_changes(`stateDir`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`connection`: RustBuffer.ByValue,`ignored`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_func_pair_device(`connection`: RustBuffer.ByValue,`code`: RustBuffer.ByValue,`listenPort`: Short,`stateDir`: RustBuffer.ByValue,`fingerprint`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -995,11 +1034,15 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_func_retired_folders(`stateDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_func_rule_places(`stateDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_func_rule_problem(`stateDir`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,`choices`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_func_rules_on_drive(`stateDir`: RustBuffer.ByValue,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_func_rules_overview(`stateDir`: RustBuffer.ByValue,`ignored`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_sync_engine_fn_func_rules_overview_after(`stateDir`: RustBuffer.ByValue,`ignored`: RustBuffer.ByValue,`changedFolders`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_sync_engine_fn_func_settle_versions(`root`: RustBuffer.ByValue,`stateDir`: RustBuffer.ByValue,`copy`: RustBuffer.ByValue,`keep`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -1178,13 +1221,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sync_engine_checksum_func_limit_would_free() and 0xFFFF) != 43038) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sync_engine_checksum_func_meet_device() and 0xFFFF) != 39049) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sync_engine_checksum_func_note_auto_sync() and 0xFFFF) != 48969) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_func_old_copies() and 0xFFFF) != 48424) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_sync_engine_checksum_func_other_changes() and 0xFFFF) != 37320) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_func_pair_device() and 0xFFFF) != 824) {
@@ -1220,6 +1263,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sync_engine_checksum_func_retired_folders() and 0xFFFF) != 31937) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sync_engine_checksum_func_rule_places() and 0xFFFF) != 59675) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sync_engine_checksum_func_rule_problem() and 0xFFFF) != 57332) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1227,6 +1273,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_func_rules_overview() and 0xFFFF) != 22393) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_func_rules_overview_after() and 0xFFFF) != 25637) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_func_settle_versions() and 0xFFFF) != 45336) {
@@ -1274,10 +1323,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_sync_engine_checksum_method_peerserverhandle_port() and 0xFFFF) != 48888) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_sync_engine_checksum_method_peerserverhandle_set_listener() and 0xFFFF) != 3030) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_sync_engine_checksum_method_peerserverhandle_set_pairing_code() and 0xFFFF) != 52705) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_method_peerserverhandle_stop() and 0xFFFF) != 58490) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_peerserverhandle_told_changes() and 0xFFFF) != 6029) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_method_synccancelhandle_cancel() and 0xFFFF) != 8091) {
@@ -1293,6 +1348,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_constructor_synccancelhandle_new() and 0xFFFF) != 18358) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_sync_engine_checksum_method_serverlistener_on_news() and 0xFFFF) != 7303) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_sync_engine_checksum_method_syncprogresslistener_on_progress() and 0xFFFF) != 57484) {
@@ -2384,6 +2442,12 @@ public interface PeerServerHandleInterface {
     fun `port`(): kotlin.UShort
     
     /**
+     * Have `listener` told whenever `news`, `heard_from` or `told_changes` has something
+     * new, instead of asking again and again.
+     */
+    fun `setListener`(`listener`: ServerListener?)
+    
+    /**
      * Offer or withdraw pairing with a short code shown out of band.
      */
     fun `setPairingCode`(`pairingCode`: kotlin.String?)
@@ -2392,6 +2456,12 @@ public interface PeerServerHandleInterface {
      * Stop accepting connections. In-flight syncs are not interrupted.
      */
     fun `stop`()
+    
+    /**
+     * What paired devices said has changed there since the last call. A device that said
+     * so can be reached.
+     */
+    fun `toldChanges`(): List<DeviceChanges>
     
     companion object
 }
@@ -2572,6 +2642,23 @@ open class PeerServerHandle: Disposable, AutoCloseable, PeerServerHandleInterfac
 
     
     /**
+     * Have `listener` told whenever `news`, `heard_from` or `told_changes` has something
+     * new, instead of asking again and again.
+     */override fun `setListener`(`listener`: ServerListener?)
+        = 
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sync_engine_fn_method_peerserverhandle_set_listener(
+        it,
+        
+        FfiConverterOptionalTypeServerListener.lower(`listener`),_status)
+}
+    }
+    
+    
+
+    
+    /**
      * Offer or withdraw pairing with a short code shown out of band.
      */override fun `setPairingCode`(`pairingCode`: kotlin.String?)
         = 
@@ -2599,6 +2686,23 @@ open class PeerServerHandle: Disposable, AutoCloseable, PeerServerHandleInterfac
 }
     }
     
+    
+
+    
+    /**
+     * What paired devices said has changed there since the last call. A device that said
+     * so can be reached.
+     */override fun `toldChanges`(): List<DeviceChanges> {
+            return FfiConverterSequenceTypeDeviceChanges.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sync_engine_fn_method_peerserverhandle_told_changes(
+        it,
+        _status)
+}
+    }
+    )
+    }
     
 
     
@@ -3247,6 +3351,50 @@ public object FfiConverterTypeConflictCopy: FfiConverterRustBuffer<ConflictCopy>
             FfiConverterString.write(value.`path`, buf)
             FfiConverterTypeSide.write(value.`keptFrom`, buf)
             FfiConverterString.write(value.`copy`, buf)
+    }
+}
+
+
+
+/**
+ * What a paired device said has changed in its folders.
+ */
+data class DeviceChanges (
+    var `device`: kotlin.String
+    , 
+    /**
+     * One for each rule with it that is ready.
+     */
+    var `rules`: List<OtherChanges>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeDeviceChanges: FfiConverterRustBuffer<DeviceChanges> {
+    override fun read(buf: ByteBuffer): DeviceChanges {
+        return DeviceChanges(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeOtherChanges.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: DeviceChanges) = (
+            FfiConverterString.allocationSize(value.`device`) +
+            FfiConverterSequenceTypeOtherChanges.allocationSize(value.`rules`)
+    )
+
+    override fun write(value: DeviceChanges, buf: ByteBuffer) {
+            FfiConverterString.write(value.`device`, buf)
+            FfiConverterSequenceTypeOtherChanges.write(value.`rules`, buf)
     }
 }
 
@@ -3967,6 +4115,53 @@ public object FfiConverterTypeListing: FfiConverterRustBuffer<Listing> {
 
 
 /**
+ * What came of reaching a paired device.
+ */
+data class Meeting (
+    /**
+     * Whether any rule changed here.
+     */
+    var `rulesChanged`: kotlin.Boolean
+    , 
+    /**
+     * What changed there; empty if its version cannot say.
+     */
+    var `changes`: List<OtherChanges>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeMeeting: FfiConverterRustBuffer<Meeting> {
+    override fun read(buf: ByteBuffer): Meeting {
+        return Meeting(
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceTypeOtherChanges.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Meeting) = (
+            FfiConverterBoolean.allocationSize(value.`rulesChanged`) +
+            FfiConverterSequenceTypeOtherChanges.allocationSize(value.`changes`)
+    )
+
+    override fun write(value: Meeting, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`rulesChanged`, buf)
+            FfiConverterSequenceTypeOtherChanges.write(value.`changes`, buf)
+    }
+}
+
+
+
+/**
  * The space deleted and replaced files take on this device.
  */
 data class OldCopies (
@@ -4457,6 +4652,50 @@ public object FfiConverterTypeRuleChoices: FfiConverterRustBuffer<RuleChoices> {
             FfiConverterTypeSyncMode.write(value.`mode`, buf)
             FfiConverterTypeSide.write(value.`source`, buf)
             FfiConverterBoolean.write(value.`automatic`, buf)
+    }
+}
+
+
+
+/**
+ * A rule with a paired device that is ready to sync.
+ */
+data class RulePlace (
+    var `device`: kotlin.String
+    , 
+    /**
+     * The folder here.
+     */
+    var `folder`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRulePlace: FfiConverterRustBuffer<RulePlace> {
+    override fun read(buf: ByteBuffer): RulePlace {
+        return RulePlace(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: RulePlace) = (
+            FfiConverterString.allocationSize(value.`device`) +
+            FfiConverterString.allocationSize(value.`folder`)
+    )
+
+    override fun write(value: RulePlace, buf: ByteBuffer) {
+            FfiConverterString.write(value.`device`, buf)
+            FfiConverterString.write(value.`folder`, buf)
     }
 }
 
@@ -5803,6 +6042,69 @@ public object FfiConverterTypeUsbPhone: FfiConverterRustBuffer<UsbPhone> {
 
 
 /**
+ * Told when a paired device did something that the app should look at. Called on the
+ * server's threads: it must be quick and must not throw.
+ */
+public interface ServerListener {
+    
+    fun `onNews`()
+    
+    companion object
+}
+
+
+
+// Put the implementation in an object so we don't pollute the top-level namespace
+internal object uniffiCallbackInterfaceServerListener {
+    internal object `onNews`: UniffiCallbackInterfaceServerListenerMethod0 {
+        override fun callback(`uniffiHandle`: Long,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+            val uniffiObj = FfiConverterTypeServerListener.handleMap.get(uniffiHandle)
+            val makeCall = { ->
+                uniffiObj.`onNews`(
+                )
+            }
+            val writeReturn = { _: Unit -> Unit }
+            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
+        }
+    }
+
+    internal object uniffiFree: UniffiCallbackInterfaceFree {
+        override fun callback(handle: Long) {
+            FfiConverterTypeServerListener.handleMap.remove(handle)
+        }
+    }
+
+    internal object uniffiClone: UniffiCallbackInterfaceClone {
+        override fun callback(handle: Long): Long {
+            return FfiConverterTypeServerListener.handleMap.clone(handle)
+        }
+    }
+
+    internal var vtable = UniffiVTableCallbackInterfaceServerListener.UniffiByValue(
+        uniffiFree,
+        uniffiClone,
+        `onNews`,
+    )
+
+    // Registers the foreign callback with the Rust side.
+    // This method is generated for each callback interface.
+    internal fun register(lib: UniffiLib) {
+        lib.uniffi_sync_engine_fn_init_callback_vtable_serverlistener(vtable)
+    }
+}
+
+/**
+ * The ffiConverter which transforms the Callbacks in to handles to pass to Rust.
+ *
+ * @suppress
+ */
+public object FfiConverterTypeServerListener: FfiConverterCallbackInterface<ServerListener>()
+
+
+
+
+
+/**
  * Progress callback, called on the sync thread.
  * It must be quick, must not throw, and may only call `cancel()`.
  */
@@ -5996,6 +6298,38 @@ public object FfiConverterOptionalTypeSyncCancelHandle: FfiConverterRustBuffer<S
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeMeeting: FfiConverterRustBuffer<Meeting?> {
+    override fun read(buf: ByteBuffer): Meeting? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeMeeting.read(buf)
+    }
+
+    override fun allocationSize(value: Meeting?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeMeeting.allocationSize(value)
+        }
+    }
+
+    override fun write(value: Meeting?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeMeeting.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeRuleChange: FfiConverterRustBuffer<RuleChange?> {
     override fun read(buf: ByteBuffer): RuleChange? {
         if (buf.get().toInt() == 0) {
@@ -6092,6 +6426,38 @@ public object FfiConverterOptionalTypeSide: FfiConverterRustBuffer<Side?> {
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeServerListener: FfiConverterRustBuffer<ServerListener?> {
+    override fun read(buf: ByteBuffer): ServerListener? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeServerListener.read(buf)
+    }
+
+    override fun allocationSize(value: ServerListener?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeServerListener.allocationSize(value)
+        }
+    }
+
+    override fun write(value: ServerListener?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeServerListener.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeSyncProgressListener: FfiConverterRustBuffer<SyncProgressListener?> {
     override fun read(buf: ByteBuffer): SyncProgressListener? {
         if (buf.get().toInt() == 0) {
@@ -6114,6 +6480,38 @@ public object FfiConverterOptionalTypeSyncProgressListener: FfiConverterRustBuff
         } else {
             buf.put(1)
             FfiConverterTypeSyncProgressListener.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalSequenceString: FfiConverterRustBuffer<List<kotlin.String>?> {
+    override fun read(buf: ByteBuffer): List<kotlin.String>? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterSequenceString.read(buf)
+    }
+
+    override fun allocationSize(value: List<kotlin.String>?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterSequenceString.allocationSize(value)
+        }
+    }
+
+    override fun write(value: List<kotlin.String>?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterSequenceString.write(value, buf)
         }
     }
 }
@@ -6170,6 +6568,34 @@ public object FfiConverterSequenceTypeConflictCopy: FfiConverterRustBuffer<List<
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeConflictCopy.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeDeviceChanges: FfiConverterRustBuffer<List<DeviceChanges>> {
+    override fun read(buf: ByteBuffer): List<DeviceChanges> {
+        val len = buf.getInt()
+        return List<DeviceChanges>(len) {
+            FfiConverterTypeDeviceChanges.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<DeviceChanges>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeDeviceChanges.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<DeviceChanges>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeDeviceChanges.write(it, buf)
         }
     }
 }
@@ -6450,6 +6876,34 @@ public object FfiConverterSequenceTypeRetiredFolder: FfiConverterRustBuffer<List
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeRetiredFolder.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeRulePlace: FfiConverterRustBuffer<List<RulePlace>> {
+    override fun read(buf: ByteBuffer): List<RulePlace> {
+        val len = buf.getInt()
+        return List<RulePlace>(len) {
+            FfiConverterTypeRulePlace.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<RulePlace>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeRulePlace.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<RulePlace>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeRulePlace.write(it, buf)
         }
     }
 }
@@ -6839,6 +7293,24 @@ public object FfiConverterMapStringTypeDecision: FfiConverterRustBuffer<Map<kotl
     
 
         /**
+         * Reach a paired device: compare rules, tell it what changed here and learn what changed
+         * there. None if it does not answer, which takes a few seconds.
+         */ fun `meetDevice`(`stateDir`: kotlin.String, `deviceId`: kotlin.String, `connection`: PeerConnectionConfig, `ignored`: kotlin.String): Meeting? {
+            return FfiConverterOptionalTypeMeeting.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sync_engine_fn_func_meet_device(
+    
+        
+        FfiConverterString.lower(`stateDir`),
+        FfiConverterString.lower(`deviceId`),
+        FfiConverterTypePeerConnectionConfig.lower(`connection`),
+        FfiConverterString.lower(`ignored`),_status)
+}
+    )
+    }
+    
+
+        /**
          * Remember an automatic sync; see `RuleSummary.sync_due`.
          */
     @Throws(PeerSyncException::class) fun `noteAutoSync`(`stateDir`: kotlin.String, `ruleId`: kotlin.String, `changeId`: kotlin.String, `finished`: kotlin.Boolean)
@@ -6865,24 +7337,6 @@ public object FfiConverterMapStringTypeDecision: FfiConverterRustBuffer<Map<kotl
     
         
         FfiConverterString.lower(`stateDir`),_status)
-}
-    )
-    }
-    
-
-        /**
-         * Ask a paired device what changed there in the rules with it. Empty if it does not say.
-         * Takes a while if it has many new files.
-         */ fun `otherChanges`(`stateDir`: kotlin.String, `deviceId`: kotlin.String, `connection`: PeerConnectionConfig, `ignored`: kotlin.String): List<OtherChanges> {
-            return FfiConverterSequenceTypeOtherChanges.lift(
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_sync_engine_fn_func_other_changes(
-    
-        
-        FfiConverterString.lower(`stateDir`),
-        FfiConverterString.lower(`deviceId`),
-        FfiConverterTypePeerConnectionConfig.lower(`connection`),
-        FfiConverterString.lower(`ignored`),_status)
 }
     )
     }
@@ -7067,6 +7521,20 @@ public object FfiConverterMapStringTypeDecision: FfiConverterRustBuffer<Map<kotl
     
 
         /**
+         * Where the rules with paired devices sync. Quick: no folder is listed.
+         */ fun `rulePlaces`(`stateDir`: kotlin.String): List<RulePlace> {
+            return FfiConverterSequenceTypeRulePlace.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_sync_engine_fn_func_rule_places(
+    
+        
+        FfiConverterString.lower(`stateDir`),_status)
+}
+    )
+    }
+    
+
+        /**
          * Why a rule cannot be added, changed or accepted like this; empty if it can.
          */
     @Throws(PeerSyncException::class) fun `ruleProblem`(`stateDir`: kotlin.String, `id`: kotlin.String?, `choices`: RuleChoices): kotlin.String {
@@ -7111,6 +7579,25 @@ public object FfiConverterMapStringTypeDecision: FfiConverterRustBuffer<Map<kotl
         
         FfiConverterString.lower(`stateDir`),
         FfiConverterString.lower(`ignored`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * [`rules_overview`] for an app that is told whenever a folder changes: only the folders
+         * `changed_folders` since the last call are listed again, or all of them with None. What
+         * is listed is kept, also for answering other devices.
+         */
+    @Throws(PeerSyncException::class) fun `rulesOverviewAfter`(`stateDir`: kotlin.String, `ignored`: kotlin.String, `changedFolders`: List<kotlin.String>?): Overview {
+            return FfiConverterTypeOverview.lift(
+    uniffiRustCallWithError(PeerSyncException) { _status ->
+    UniffiLib.uniffi_sync_engine_fn_func_rules_overview_after(
+    
+        
+        FfiConverterString.lower(`stateDir`),
+        FfiConverterString.lower(`ignored`),
+        FfiConverterOptionalSequenceString.lower(`changedFolders`),_status)
 }
     )
     }

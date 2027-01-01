@@ -341,10 +341,18 @@ impl RemoteFolder {
         rules::merge_notes(state_dir, &self.id, notes)
     }
 
-    /// What changed on the other device, by rule. A version that cannot say refuses.
-    pub(crate) fn changes(&mut self, exclusions: &[String]) -> PeerResult<Vec<Changes>> {
+    /// Tell the other device what changed here (`mine`), and learn what changed there, by
+    /// rule. A version that cannot say refuses. Listing its folders can take it up to
+    /// `patience` between signs of life.
+    pub(crate) fn exchange_changes(
+        &mut self,
+        exclusions: &[String],
+        mine: &[Changes],
+        patience: Duration,
+    ) -> PeerResult<Vec<Changes>> {
+        self.io.set_read_timeout(patience.max(SIGN_OF_LIFE * 3));
         self.io
-            .send_msg(&json!({"type": "changes", "ignored": exclusions}))?;
+            .send_msg(&json!({"type": "changes", "ignored": exclusions, "mine": mine}))?;
         let reply = self.recv_when_done()?;
         if msg_type(&reply) != "changes" {
             return Err(PeerError::Protocol(msg_str(&reply, "reason").to_string()));
@@ -647,19 +655,25 @@ pub(crate) fn serve_rules(
     Ok(changed)
 }
 
-/// Tell the device that asks what changed here in the rules with it.
+/// Tell the device that asks what changed here in the rules with it. Returns its id, and
+/// what it said has changed there.
 pub(crate) fn serve_changes(
     state_dir: &Path,
     io: &mut FrameIo,
     local_device_id: &str,
     request: &Value,
-) -> PeerResult<()> {
+) -> PeerResult<(String, Option<Vec<Changes>>)> {
     let partner = partner_of(state_dir, local_device_id)?;
+    let told = match request.get("mine") {
+        Some(told) if !told.is_null() => Some(serde_json::from_value(told.clone())?),
+        _ => None,
+    };
     let ignored: Vec<String> = serde_json::from_value(request["ignored"].clone())?;
     let changes = with_signs_of_life(io, SIGN_OF_LIFE, || {
         changes_for(state_dir, &partner.id, &ignored)
     })?;
-    io.send_msg(&json!({"type": "changes", "rules": changes}))
+    io.send_msg(&json!({"type": "changes", "rules": changes}))?;
+    Ok((partner.id, told))
 }
 
 /// Serve the folder of one rule, from `folder_open` to `folder_close`.

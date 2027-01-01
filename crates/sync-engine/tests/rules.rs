@@ -4,14 +4,16 @@ mod common;
 
 use std::fs;
 use std::net::TcpListener;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use common::{choices, client, files, Device, Paired, Ssd};
 use sync_engine::{
-    accept_rule, add_rule, answer_change, contact, drive_rules, edit_rule, list_rules,
-    note_auto_sync, other_changes, overview, remove_drive, remove_duplicates, remove_rule,
-    rule_problem, unpair, Decision, FolderSyncOptions, PeerClientConfig, RemoteFolder, RuleChoices,
-    RuleState, Side, SyncMode,
+    accept_rule, add_rule, answer_change, contact, drive_rules, edit_rule, list_rules, meet,
+    note_auto_sync, overview, overview_after, remove_drive, remove_duplicates, remove_rule,
+    rule_places, rule_problem, unpair, Decision, FolderSyncOptions, PeerClientConfig, RemoteFolder,
+    RuleChoices, RuleState, Side, SyncMode,
 };
 
 #[test]
@@ -516,8 +518,8 @@ fn what_is_deleted_or_edited_in_a_copy_comes_back_by_itself() {
             chosen.automatic = true;
         });
         let ask = || {
-            let mut told = other_changes(&pair.phone.state, &pair.mac_id, &client(0), &[]).unwrap();
-            told.remove(0)
+            let met = meet(&pair.phone.state, &pair.mac_id, &client(0), &[]).unwrap();
+            met.changes.into_iter().next().unwrap()
         };
         for name in ["a", "b", "c"] {
             pair.phone.write(name, name);
@@ -553,8 +555,8 @@ fn changes_on_the_other_device_are_known_when_it_cannot_start_a_sync() {
     let pair = Paired::new();
     let id = pair.share(|chosen| chosen.automatic = true);
     let ask = |ignored: &[String]| {
-        let mut told = other_changes(&pair.phone.state, &pair.mac_id, &client(0), ignored).unwrap();
-        told.remove(0)
+        let met = meet(&pair.phone.state, &pair.mac_id, &client(0), ignored).unwrap();
+        met.changes.into_iter().next().unwrap()
     };
     pair.mac.write("a", "a");
     pair.mac.write("b.tmp", "b");
@@ -579,4 +581,70 @@ fn changes_on_the_other_device_are_known_when_it_cannot_start_a_sync() {
     pair.mac.write("c", "c");
     let told = ask(&[]);
     assert_eq!((told.count, told.sync_due), (2, false));
+}
+
+#[test]
+fn a_device_tells_the_other_what_changed_when_they_meet() {
+    let pair = Paired::new();
+    let id = pair.share(|chosen| chosen.automatic = true);
+    let [_, mac] = &pair.servers;
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&calls);
+    mac.set_listener(Some(Arc::new(move || {
+        counted.fetch_add(1, Ordering::SeqCst);
+    })));
+    assert!(mac.told_changes().is_empty());
+
+    pair.phone.write("a", "a");
+    pair.phone.write("b", "b");
+    pair.mac.write("c", "c");
+    let met = meet(&pair.phone.state, &pair.mac_id, &client(0), &[]).unwrap();
+    assert_eq!((met.rules_changed, met.changes[0].count), (false, 1));
+    // The Mac's app was told at once, and of all of it.
+    assert!(calls.load(Ordering::SeqCst) > 0);
+    let told = mac.told_changes();
+    assert_eq!(told.len(), 1);
+    assert_eq!(told[0].device, pair.phone_id);
+    let rule = &told[0].rules[0];
+    assert_eq!(
+        (rule.rule.as_str(), rule.count, rule.sync_due),
+        (&*id, 2, true)
+    );
+    assert!(mac.told_changes().is_empty());
+
+    // A device with nothing new still says that it is there.
+    pair.phone.sync(&id).unwrap();
+    meet(&pair.phone.state, &pair.mac_id, &client(0), &[]).unwrap();
+    let told = mac.told_changes();
+    assert_eq!((told.len(), told[0].rules[0].count), (1, 0));
+}
+
+#[test]
+fn only_the_folders_that_changed_are_listed_again() {
+    let pair = Paired::new();
+    pair.share(|_| {});
+    let folder = pair.phone.root.to_str().unwrap().to_string();
+    let files = |changed: Option<&[String]>| {
+        let seen = overview_after(&pair.phone.state, &[], changed).unwrap();
+        seen.rules[0].usage.files
+    };
+    pair.phone.write("a", "a");
+    assert_eq!(files(Some(&[])), 1);
+    pair.phone.write("b", "b");
+    assert_eq!(files(Some(&[])), 1, "not said to have changed");
+    assert_eq!(files(Some(std::slice::from_ref(&folder))), 2);
+    pair.phone.write("c", "c");
+    assert_eq!(files(Some(&[])), 2);
+    assert_eq!(files(None), 3, "all are listed again");
+    pair.phone.write("d", "d");
+    assert_eq!(files(Some(&[])), 3);
+    // A look that is not told of changes forgets what was listed, and so does a sync.
+    let plain = overview(&pair.phone.state, &[]).unwrap();
+    assert_eq!(plain.rules[0].usage.files, 4);
+    pair.phone.write("e", "e");
+    assert_eq!(files(Some(&[])), 5);
+    pair.phone.write("f", "f");
+    pair.phone.sync(&plain.rules[0].id).unwrap();
+    assert_eq!(files(Some(&[])), 6);
+    assert_eq!(rule_places(&pair.phone.state).unwrap()[0].folder, folder);
 }

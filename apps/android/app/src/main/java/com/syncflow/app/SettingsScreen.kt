@@ -70,6 +70,12 @@ private fun Settings(model: AppViewModel, withAccess: Access) {
         )
         Toggle("Wi-Fi only", "Never use mobile data", model.wifiOnly, model::updateWifiOnly)
         Toggle("Check for updates", "Once a day", model.checkUpdates, model::updateCheckUpdates)
+        Label("Look for missed changes")
+        val chosen = safetyChoices.indexOf(model.safetyMinutes).coerceAtLeast(0)
+        Segments(listOf("15 min", "1 hour", "6 hours", "Never"), chosen) {
+            model.updateSafetyMinutes(safetyChoices[it])
+        }
+        Note("Changes are sent when they happen. This is a check in case one was missed.")
         Fact("Encryption", "Set up by the pairing code", "Always on")
         Fact(
             "Deletions",
@@ -124,6 +130,9 @@ private fun Settings(model: AppViewModel, withAccess: Access) {
         }
     }
 }
+
+/** Minutes between looks for missed changes; 0 for never. */
+private val safetyChoices = listOf(15, 60, 360, 0)
 
 @Composable
 private fun Fact(name: String, help: String, value: String) {

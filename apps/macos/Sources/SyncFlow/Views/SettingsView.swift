@@ -57,6 +57,12 @@ struct SettingsView: View {
                       help: "Switches any Android phone you plug in; stops file transfer to it",
                       isOn: $model.usbPhones)
             SwitchRow(title: "Check for updates", help: "Once a day", isOn: $updates.checkEnabled)
+            Note("Look for missed changes")
+            DragSegments(titles: SafetyCheck.titles,
+                         selected: SafetyCheck.minutes.firstIndex(of: model.safetyMinutes) ?? 1) {
+                model.safetyMinutes = SafetyCheck.minutes[$0]
+            }
+            Note("Changes are sent when they happen. This is a check in case one was missed.")
             fact("Encryption", "Set up by the pairing code", "Always on")
             fact("Deletions", "You approve them at each sync",
                  model.mirrorDeletes ? "Ask, except in mirrors" : "Always ask")

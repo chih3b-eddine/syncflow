@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use super::PeerSyncError;
 use crate::network;
+use crate::sync::DeviceChanges;
 
 type PeerFfiResult<T> = Result<T, PeerSyncError>;
 
@@ -30,6 +31,13 @@ impl PeerConnectionConfig {
 #[uniffi::export]
 pub fn generate_pairing_code() -> PeerFfiResult<String> {
     Ok(network::generate_pairing_code()?)
+}
+
+/// Told when a paired device did something that the app should look at. Called on the
+/// server's threads: it must be quick and must not throw.
+#[uniffi::export(callback_interface)]
+pub trait ServerListener: Send + Sync {
+    fn on_news(&self);
 }
 
 /// Handle to a running peer server. Created by [`super::start_device_server`];
@@ -76,6 +84,33 @@ impl PeerServerHandle {
             .unwrap_or_else(|err| err.into_inner())
             .as_ref()
             .map_or_else(Vec::new, |server| server.heard_from())
+    }
+
+    /// What paired devices said has changed there since the last call. A device that said
+    /// so can be reached.
+    pub fn told_changes(&self) -> Vec<DeviceChanges> {
+        self.inner
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .as_ref()
+            .map_or_else(Vec::new, |server| server.told_changes())
+    }
+
+    /// Have `listener` told whenever `news`, `heard_from` or `told_changes` has something
+    /// new, instead of asking again and again.
+    pub fn set_listener(&self, listener: Option<Box<dyn ServerListener>>) {
+        if let Some(server) = self
+            .inner
+            .lock()
+            .unwrap_or_else(|err| err.into_inner())
+            .as_ref()
+        {
+            let listener = listener.map(|listener| -> network::Listener {
+                let listener: Arc<dyn ServerListener> = Arc::from(listener);
+                Arc::new(move || listener.on_news())
+            });
+            server.set_listener(listener);
+        }
     }
 
     /// Offer or withdraw pairing with a short code shown out of band.

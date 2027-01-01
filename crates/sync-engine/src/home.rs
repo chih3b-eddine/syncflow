@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde::{Deserialize, Serialize};
 
@@ -195,6 +195,11 @@ pub(crate) struct Changes {
     pub id: String,
 }
 
+struct Listed {
+    root: PathBuf,
+    manifest: Manifest,
+}
+
 /// What changed here in the rules with `device`.
 pub(crate) fn changes_for(
     state_dir: &Path,
@@ -208,8 +213,22 @@ pub(crate) fn changes_for(
             continue;
         }
         // A folder that is gone says so on this device.
-        let Ok(folder) = look(&rule.folder, state_dir) else {
+        let key = (state_dir.to_path_buf(), rule.folder.clone());
+        let known = listed().get(&key).cloned();
+        let manifest = match known {
+            Some(manifest) => manifest,
+            None => match look(&rule.folder, state_dir) {
+                Ok(seen) => seen.manifest,
+                Err(_) => continue,
+            },
+        };
+        // A folder that is gone says so on this device.
+        let Ok(local) = LocalFolder::device(Path::new(&rule.folder), state_dir) else {
             continue;
+        };
+        let folder = Listed {
+            root: local.root().to_path_buf(),
+            manifest,
         };
         let base = folder::load_base(state_dir, &rule.id, &folder.root)?;
         let status = changes(&folder.manifest, &base, &rule, &me, exclusions);
@@ -223,9 +242,88 @@ pub(crate) fn changes_for(
     Ok(found)
 }
 
+/// What [`overview_after`] listed, by records and folder. Only an app that is told of every
+/// change to its folders has it kept.
+static LISTED: Mutex<BTreeMap<(PathBuf, String), Manifest>> = Mutex::new(BTreeMap::new());
+
+fn listed() -> MutexGuard<'static, BTreeMap<(PathBuf, String), Manifest>> {
+    LISTED.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// A sync changed the folders of `state_dir`: they are listed again.
+pub(crate) fn forget_listed(state_dir: &Path) {
+    listed().retain(|(records, _), _| records != state_dir);
+}
+
+/// [`look`], but only the folders `changed` are listed again; all of them with `None`.
+fn look_after(folder: &str, state_dir: &Path, changed: Option<&[String]>) -> PeerResult<Seen> {
+    let key = (state_dir.to_path_buf(), folder.to_string());
+    let known = match changed {
+        Some(changed) if !changed.iter().any(|one| one == folder) => listed().get(&key).cloned(),
+        _ => None,
+    };
+    let Some(manifest) = known else {
+        listed().remove(&key);
+        let seen = look(folder, state_dir)?;
+        listed().insert(key, seen.manifest.clone());
+        return Ok(seen);
+    };
+    // Still says so if the folder is gone.
+    let local = LocalFolder::device(Path::new(folder), state_dir)?;
+    Ok(Seen {
+        root: local.root().to_path_buf(),
+        usage: usage_of(&manifest.entries),
+        conflicts: two_versions(&manifest),
+        manifest,
+        synced_to: BTreeMap::new(),
+    })
+}
+
+/// A rule with a paired device that is ready to sync.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RulePlace {
+    pub device: String,
+    /// The folder here.
+    pub folder: String,
+}
+
+/// Where the rules with paired devices sync, without listing any folder.
+pub fn rule_places(state_dir: &Path) -> PeerResult<Vec<RulePlace>> {
+    let partners = list_partners(state_dir)?;
+    Ok(list_rules(state_dir)?
+        .into_iter()
+        .filter(|rule| rule.state() == RuleState::Ready)
+        .filter(|rule| partners.iter().any(|partner| partner.id == rule.device))
+        .map(|rule| RulePlace {
+            device: rule.device,
+            folder: rule.folder,
+        })
+        .collect())
+}
+
 /// Read the folder of every rule and compare it with that rule's last sync.
 /// Works offline.
 pub fn overview(state_dir: &Path, exclusions: &[String]) -> PeerResult<Overview> {
+    forget_listed(state_dir);
+    overview_with(state_dir, exclusions, None)
+}
+
+/// [`overview`] for an app that is told whenever a folder changes: only the folders
+/// `changed` since the last call are listed again. With `None`, all are.
+pub fn overview_after(
+    state_dir: &Path,
+    exclusions: &[String],
+    changed: Option<&[String]>,
+) -> PeerResult<Overview> {
+    overview_with(state_dir, exclusions, Some(changed))
+}
+
+/// `remembered` says what to list again if listings are kept.
+fn overview_with(
+    state_dir: &Path,
+    exclusions: &[String],
+    remembered: Option<Option<&[String]>>,
+) -> PeerResult<Overview> {
     let me = folder::node_id(state_dir)?;
     let mut devices: Vec<DeviceSummary> = list_partners(state_dir)?
         .into_iter()
@@ -246,9 +344,13 @@ pub fn overview(state_dir: &Path, exclusions: &[String]) -> PeerResult<Overview>
             summaries.push(summary);
             continue;
         }
-        let folder = seen
-            .entry(rule.folder.clone())
-            .or_insert_with(|| look(&rule.folder, state_dir).map_err(|err| err.detail()));
+        let folder = seen.entry(rule.folder.clone()).or_insert_with(|| {
+            let seen = match remembered {
+                Some(changed) => look_after(&rule.folder, state_dir, changed),
+                None => look(&rule.folder, state_dir),
+            };
+            seen.map_err(|err| err.detail())
+        });
         let folder = match folder {
             Ok(folder) => folder,
             Err(problem) => {

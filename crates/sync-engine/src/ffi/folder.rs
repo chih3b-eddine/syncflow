@@ -10,12 +10,12 @@ use super::{
 use crate::drives::{self, DriveRule};
 use crate::folder::{Decision, FolderSyncOptions, FolderSyncReport};
 use crate::folder_net::{self, Identity};
-use crate::home::{self, KeepVersion, OldCopies, Overview, RetiredFolder, TrashedFile};
+use crate::home::{self, KeepVersion, OldCopies, Overview, RetiredFolder, RulePlace, TrashedFile};
 use crate::listing::ignored_patterns;
 use crate::network::{PeerError, PeerServer, PeerServerConfig};
 use crate::place::OldSetup;
 use crate::rules::{self, RuleChoices};
-use crate::sync::OtherChanges;
+use crate::sync::Meeting;
 use crate::tls::{device_identity, ServerCheck};
 use crate::usb;
 
@@ -182,22 +182,28 @@ pub fn contact_device(
     .ok()
 }
 
-/// Ask a paired device what changed there in the rules with it. Empty if it does not say.
-/// Takes a while if it has many new files.
+/// Reach a paired device: compare rules, tell it what changed here and learn what changed
+/// there. None if it does not answer, which takes a few seconds.
 #[uniffi::export]
-pub fn other_changes(
+pub fn meet_device(
     state_dir: String,
     device_id: String,
     connection: PeerConnectionConfig,
     ignored: String,
-) -> Vec<OtherChanges> {
-    crate::sync::other_changes(
+) -> Option<Meeting> {
+    crate::sync::meet(
         Path::new(&state_dir),
         &device_id,
         &connection.client_config(),
         &ignored_patterns(&ignored),
     )
-    .unwrap_or_default()
+    .ok()
+}
+
+/// Where the rules with paired devices sync. Quick: no folder is listed.
+#[uniffi::export]
+pub fn rule_places(state_dir: String) -> Vec<RulePlace> {
+    home::rule_places(Path::new(&state_dir)).unwrap_or_default()
 }
 
 /// Sync the two folders of a rule.
@@ -249,6 +255,22 @@ pub fn rules_overview(state_dir: String, ignored: String) -> FolderResult<Overvi
     Ok(home::overview(
         Path::new(&state_dir),
         &ignored_patterns(&ignored),
+    )?)
+}
+
+/// [`rules_overview`] for an app that is told whenever a folder changes: only the folders
+/// `changed_folders` since the last call are listed again, or all of them with None. What
+/// is listed is kept, also for answering other devices.
+#[uniffi::export]
+pub fn rules_overview_after(
+    state_dir: String,
+    ignored: String,
+    changed_folders: Option<Vec<String>>,
+) -> FolderResult<Overview> {
+    Ok(home::overview_after(
+        Path::new(&state_dir),
+        &ignored_patterns(&ignored),
+        changed_folders.as_deref(),
     )?)
 }
 

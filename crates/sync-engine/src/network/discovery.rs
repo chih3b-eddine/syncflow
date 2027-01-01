@@ -158,6 +158,8 @@ pub(super) fn advertise_mdns(name: &str, tcp_port: u16) -> Option<mdns_sd::Servi
 /// Dropping (or [`DiscoveryResponder::stop`]) ends the responder thread.
 pub struct DiscoveryResponder {
     port: u16,
+    /// Where a packet wakes the thread that waits for them.
+    wake: SocketAddr,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
     mdns: Option<mdns_sd::ServiceDaemon>,
@@ -174,8 +176,11 @@ impl std::fmt::Debug for DiscoveryResponder {
 impl DiscoveryResponder {
     pub fn start(name: &str, tcp_port: u16, host: &str, udp_port: u16) -> PeerResult<Self> {
         let socket = UdpSocket::bind(format!("{host}:{udp_port}"))?;
-        socket.set_read_timeout(Some(Duration::from_millis(200)))?;
-        let port = socket.local_addr()?.port();
+        let mut wake = socket.local_addr()?;
+        if wake.ip().is_unspecified() {
+            wake.set_ip(Ipv4Addr::LOCALHOST.into());
+        }
+        let port = wake.port();
         let stop = Arc::new(AtomicBool::new(false));
         let thread_stop = Arc::clone(&stop);
         // Loopback-only responders stay off the network.
@@ -195,8 +200,13 @@ impl DiscoveryResponder {
                 }))
                 .unwrap_or_default();
                 let mut buffer = [0u8; 4096];
-                while !thread_stop.load(Ordering::SeqCst) {
-                    match socket.recv_from(&mut buffer) {
+                // Waits for a packet; stopping sends one.
+                loop {
+                    let received = socket.recv_from(&mut buffer);
+                    if thread_stop.load(Ordering::SeqCst) {
+                        return;
+                    }
+                    match received {
                         Ok((length, addr)) => {
                             let is_discover = serde_json::from_slice::<Value>(&buffer[..length])
                                 .map(|message| msg_type(&message) == "discover")
@@ -217,6 +227,7 @@ impl DiscoveryResponder {
             })?;
         Ok(DiscoveryResponder {
             port,
+            wake,
             stop,
             thread: Some(thread),
             mdns,
@@ -234,7 +245,13 @@ impl DiscoveryResponder {
             let _ = daemon.shutdown();
         }
         self.stop.store(true, Ordering::SeqCst);
-        if let Some(thread) = self.thread.take() {
+        let Some(thread) = self.thread.take() else {
+            return;
+        };
+        // The thread ends at its next packet, so send one.
+        let woken =
+            UdpSocket::bind("127.0.0.1:0").and_then(|socket| socket.send_to(&[0], self.wake));
+        if woken.is_ok() {
             let _ = thread.join();
         }
     }

@@ -22,7 +22,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::fs::{self, File};
 use std::io::{Read, Write};
-use std::net::{IpAddr, TcpListener, TcpStream, ToSocketAddrs, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, ToSocketAddrs, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
@@ -34,8 +34,10 @@ use serde_json::{json, Value};
 
 use crate::error::Error as EngineError;
 use crate::hash::HASH_ALGORITHM;
+use crate::home::Changes;
 use crate::model::Manifest;
 use crate::scan::ROOT_METADATA_DIRS;
+use crate::sync::{seen_from, DeviceChanges};
 use crate::tls::{self, DeviceIdentity, ServerCheck, Stream};
 use crate::{folder, folder_net, pake, util};
 

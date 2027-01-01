@@ -48,9 +48,10 @@ pub use folder::{
 pub use folder_net::{list_partners, pair_partner, unpair, Identity, Partner, RemoteFolder};
 pub use home::{
     delete_old_copies, delete_old_copy, limit_old_copies, limit_would_free, list_replaced,
-    list_trash, old_copies, overview, remove_duplicates, resolve_two_versions, restore_replaced,
-    restore_trashed, retired_folders, DeviceKind, DeviceSummary, KeepVersion, Overview,
-    RetiredFolder, RuleSummary, TrashedFile, TwoVersions, VersionFile,
+    list_trash, old_copies, overview, overview_after, remove_duplicates, resolve_two_versions,
+    restore_replaced, restore_trashed, retired_folders, rule_places, DeviceKind, DeviceSummary,
+    KeepVersion, Overview, RetiredFolder, RulePlace, RuleSummary, TrashedFile, TwoVersions,
+    VersionFile,
 };
 pub use model::{FileEntry, Manifest};
 pub use network::{PeerClientConfig, PeerError, PeerResult, PeerServer, PeerServerConfig};
@@ -59,7 +60,7 @@ pub use rules::{
     accept_rule, add_rule, answer_change, edit_rule, list_rules, remove_rule, rule_problem, Rule,
     RuleChange, RuleChoices, RuleState, SyncMode, Way,
 };
-pub use sync::{contact, other_changes, sync_rule, OtherChanges};
+pub use sync::{contact, meet, sync_rule, DeviceChanges, Meeting, OtherChanges};
 pub use tls::{device_identity, DeviceIdentity, ServerCheck};
 
 /// SyncFlow version, from the repo's `VERSION` file (see build.rs).

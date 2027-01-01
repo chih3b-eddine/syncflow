@@ -957,6 +957,12 @@ public protocol PeerServerHandleProtocol: AnyObject, Sendable {
     func port()  -> UInt16
     
     /**
+     * Have `listener` told whenever `news`, `heard_from` or `told_changes` has something
+     * new, instead of asking again and again.
+     */
+    func setListener(listener: ServerListener?) 
+    
+    /**
      * Offer or withdraw pairing with a short code shown out of band.
      */
     func setPairingCode(pairingCode: String?) 
@@ -965,6 +971,12 @@ public protocol PeerServerHandleProtocol: AnyObject, Sendable {
      * Stop accepting connections. In-flight syncs are not interrupted.
      */
     func stop() 
+    
+    /**
+     * What paired devices said has changed there since the last call. A device that said
+     * so can be reached.
+     */
+    func toldChanges()  -> [DeviceChanges]
     
 }
 /**
@@ -1073,6 +1085,19 @@ open func port() -> UInt16  {
 }
     
     /**
+     * Have `listener` told whenever `news`, `heard_from` or `told_changes` has something
+     * new, instead of asking again and again.
+     */
+open func setListener(listener: ServerListener?)  {try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_peerserverhandle_set_listener(
+            self.uniffiCloneHandle(),
+        FfiConverterOptionCallbackInterfaceServerListener.lower(listener),uniffiCallStatus
+    )
+}
+}
+    
+    /**
      * Offer or withdraw pairing with a short code shown out of band.
      */
 open func setPairingCode(pairingCode: String?)  {try! rustCall() {
@@ -1093,6 +1118,19 @@ open func stop()  {try! rustCall() {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * What paired devices said has changed there since the last call. A device that said
+     * so can be reached.
+     */
+open func toldChanges() -> [DeviceChanges]  {
+    return try!  FfiConverterSequenceTypeDeviceChanges.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_method_peerserverhandle_told_changes(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
 }
     
 
@@ -1482,6 +1520,69 @@ public func FfiConverterTypeConflictCopy_lift(_ buf: RustBuffer) throws -> Confl
 #endif
 @Sendable public func FfiConverterTypeConflictCopy_lower(_ value: ConflictCopy) -> RustBuffer {
     return FfiConverterTypeConflictCopy.lower(value)
+}
+
+
+/**
+ * What a paired device said has changed in its folders.
+ */
+public struct DeviceChanges: Equatable, Hashable {
+    public var device: String
+    /**
+     * One for each rule with it that is ready.
+     */
+    public var rules: [OtherChanges]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(device: String, 
+        /**
+         * One for each rule with it that is ready.
+         */rules: [OtherChanges]) {
+        self.device = device
+        self.rules = rules
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension DeviceChanges: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDeviceChanges: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DeviceChanges {
+        return
+            try DeviceChanges(
+                device: FfiConverterString.read(from: &buf), 
+                rules: FfiConverterSequenceTypeOtherChanges.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DeviceChanges, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.device, into: &buf)
+        FfiConverterSequenceTypeOtherChanges.write(value.rules, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDeviceChanges_lift(_ buf: RustBuffer) throws -> DeviceChanges {
+    return try FfiConverterTypeDeviceChanges.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeDeviceChanges_lower(_ value: DeviceChanges) -> RustBuffer {
+    return FfiConverterTypeDeviceChanges.lower(value)
 }
 
 
@@ -2431,6 +2532,75 @@ public func FfiConverterTypeListing_lift(_ buf: RustBuffer) throws -> Listing {
 
 
 /**
+ * What came of reaching a paired device.
+ */
+public struct Meeting: Equatable, Hashable {
+    /**
+     * Whether any rule changed here.
+     */
+    public var rulesChanged: Bool
+    /**
+     * What changed there; empty if its version cannot say.
+     */
+    public var changes: [OtherChanges]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Whether any rule changed here.
+         */rulesChanged: Bool, 
+        /**
+         * What changed there; empty if its version cannot say.
+         */changes: [OtherChanges]) {
+        self.rulesChanged = rulesChanged
+        self.changes = changes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension Meeting: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMeeting: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Meeting {
+        return
+            try Meeting(
+                rulesChanged: FfiConverterBool.read(from: &buf), 
+                changes: FfiConverterSequenceTypeOtherChanges.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: Meeting, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.rulesChanged, into: &buf)
+        FfiConverterSequenceTypeOtherChanges.write(value.changes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMeeting_lift(_ buf: RustBuffer) throws -> Meeting {
+    return try FfiConverterTypeMeeting.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeMeeting_lower(_ value: Meeting) -> RustBuffer {
+    return FfiConverterTypeMeeting.lower(value)
+}
+
+
+/**
  * The space deleted and replaced files take on this device.
  */
 public struct OldCopies: Equatable, Hashable {
@@ -3087,6 +3257,69 @@ public func FfiConverterTypeRuleChoices_lift(_ buf: RustBuffer) throws -> RuleCh
 #endif
 @Sendable public func FfiConverterTypeRuleChoices_lower(_ value: RuleChoices) -> RustBuffer {
     return FfiConverterTypeRuleChoices.lower(value)
+}
+
+
+/**
+ * A rule with a paired device that is ready to sync.
+ */
+public struct RulePlace: Equatable, Hashable {
+    public var device: String
+    /**
+     * The folder here.
+     */
+    public var folder: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(device: String, 
+        /**
+         * The folder here.
+         */folder: String) {
+        self.device = device
+        self.folder = folder
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension RulePlace: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeRulePlace: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> RulePlace {
+        return
+            try RulePlace(
+                device: FfiConverterString.read(from: &buf), 
+                folder: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: RulePlace, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.device, into: &buf)
+        FfiConverterString.write(value.folder, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeRulePlace_lift(_ buf: RustBuffer) throws -> RulePlace {
+    return try FfiConverterTypeRulePlace.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeRulePlace_lower(_ value: RulePlace) -> RustBuffer {
+    return FfiConverterTypeRulePlace.lower(value)
 }
 
 
@@ -4706,6 +4939,144 @@ public func FfiConverterTypeUsbPhone_lift(_ buf: RustBuffer) throws -> UsbPhone 
 
 
 /**
+ * Told when a paired device did something that the app should look at. Called on the
+ * server's threads: it must be quick and must not throw.
+ */
+public protocol ServerListener: AnyObject, Sendable {
+    
+    func onNews() 
+    
+}
+
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+fileprivate struct UniffiCallbackInterfaceServerListener {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceServerListener = UniffiVTableCallbackInterfaceServerListener(
+        uniffiFree: { (uniffiHandle: UInt64) -> () in
+            do {
+                try FfiConverterCallbackInterfaceServerListener.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface ServerListener: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterCallbackInterfaceServerListener.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface ServerListener: handle missing in uniffiClone")
+            }
+        },
+        onNews: { (
+            uniffiHandle: UInt64,
+            uniffiOutReturn: UnsafeMutableRawPointer,
+            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+        ) in
+
+            let makeCall: @Sendable () throws -> () = {
+                () throws -> () in
+                guard let uniffiObj = try? FfiConverterCallbackInterfaceServerListener.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.onNews(
+                )
+            }
+
+            
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceServerListener> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceServerListener>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitServerListener() {
+    uniffi_sync_engine_fn_init_callback_vtable_serverlistener(UniffiCallbackInterfaceServerListener.vtablePtr)
+}
+
+// FfiConverter protocol for callback interfaces
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterCallbackInterfaceServerListener {
+    fileprivate static let handleMap = UniffiHandleMap<ServerListener>()
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+extension FfiConverterCallbackInterfaceServerListener : FfiConverter {
+    typealias SwiftType = ServerListener
+    typealias FfiType = UInt64
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func lift(_ handle: UInt64) throws -> SwiftType {
+        try handleMap.get(handle: handle)
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func lower(_ v: SwiftType) -> UInt64 {
+        return handleMap.insert(obj: v)
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public static func write(_ v: SwiftType, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(v))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterCallbackInterfaceServerListener_lift(_ handle: UInt64) throws -> ServerListener {
+    return try FfiConverterCallbackInterfaceServerListener.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterCallbackInterfaceServerListener_lower(_ v: ServerListener) -> UInt64 {
+    return FfiConverterCallbackInterfaceServerListener.lower(v)
+}
+
+
+
+
+/**
  * Progress callback, called on the sync thread.
  * It must be quick, must not throw, and may only call `cancel()`.
  */
@@ -4942,6 +5313,30 @@ fileprivate struct FfiConverterOptionTypeSyncCancelHandle: FfiConverterRustBuffe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeMeeting: FfiConverterRustBuffer {
+    typealias SwiftType = Meeting?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeMeeting.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeMeeting.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeRuleChange: FfiConverterRustBuffer {
     typealias SwiftType = RuleChange?
 
@@ -5014,6 +5409,30 @@ fileprivate struct FfiConverterOptionTypeSide: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionCallbackInterfaceServerListener: FfiConverterRustBuffer {
+    typealias SwiftType = ServerListener?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterCallbackInterfaceServerListener.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterCallbackInterfaceServerListener.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionCallbackInterfaceSyncProgressListener: FfiConverterRustBuffer {
     typealias SwiftType = SyncProgressListener?
 
@@ -5030,6 +5449,30 @@ fileprivate struct FfiConverterOptionCallbackInterfaceSyncProgressListener: FfiC
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterCallbackInterfaceSyncProgressListener.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionSequenceString: FfiConverterRustBuffer {
+    typealias SwiftType = [String]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceString.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceString.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -5080,6 +5523,31 @@ fileprivate struct FfiConverterSequenceTypeConflictCopy: FfiConverterRustBuffer 
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeConflictCopy.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeDeviceChanges: FfiConverterRustBuffer {
+    typealias SwiftType = [DeviceChanges]
+
+    public static func write(_ value: [DeviceChanges], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDeviceChanges.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DeviceChanges] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [DeviceChanges]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDeviceChanges.read(from: &buf))
         }
         return seq
     }
@@ -5330,6 +5798,31 @@ fileprivate struct FfiConverterSequenceTypeRetiredFolder: FfiConverterRustBuffer
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeRetiredFolder.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeRulePlace: FfiConverterRustBuffer {
+    typealias SwiftType = [RulePlace]
+
+    public static func write(_ value: [RulePlace], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeRulePlace.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [RulePlace] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [RulePlace]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeRulePlace.read(from: &buf))
         }
         return seq
     }
@@ -5633,6 +6126,21 @@ public func limitWouldFree(stateDir: String, limit: UInt64?)throws  -> UInt64  {
 })
 }
 /**
+ * Reach a paired device: compare rules, tell it what changed here and learn what changed
+ * there. None if it does not answer, which takes a few seconds.
+ */
+public func meetDevice(stateDir: String, deviceId: String, connection: PeerConnectionConfig, ignored: String) -> Meeting?  {
+    return try!  FfiConverterOptionTypeMeeting.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_meet_device(
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(deviceId),
+        FfiConverterTypePeerConnectionConfig_lower(connection),
+        FfiConverterString.lower(ignored),uniffiCallStatus
+    )
+})
+}
+/**
  * Remember an automatic sync; see `RuleSummary.sync_due`.
  */
 public func noteAutoSync(stateDir: String, ruleId: String, changeId: String, finished: Bool)throws   {try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
@@ -5653,21 +6161,6 @@ public func oldCopies(stateDir: String)throws  -> OldCopies  {
         uniffiCallStatus in
     uniffi_sync_engine_fn_func_old_copies(
         FfiConverterString.lower(stateDir),uniffiCallStatus
-    )
-})
-}
-/**
- * Ask a paired device what changed there in the rules with it. Empty if it does not say.
- * Takes a while if it has many new files.
- */
-public func otherChanges(stateDir: String, deviceId: String, connection: PeerConnectionConfig, ignored: String) -> [OtherChanges]  {
-    return try!  FfiConverterSequenceTypeOtherChanges.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_sync_engine_fn_func_other_changes(
-        FfiConverterString.lower(stateDir),
-        FfiConverterString.lower(deviceId),
-        FfiConverterTypePeerConnectionConfig_lower(connection),
-        FfiConverterString.lower(ignored),uniffiCallStatus
     )
 })
 }
@@ -5807,6 +6300,17 @@ public func retiredFolders(stateDir: String)throws  -> [RetiredFolder]  {
 })
 }
 /**
+ * Where the rules with paired devices sync. Quick: no folder is listed.
+ */
+public func rulePlaces(stateDir: String) -> [RulePlace]  {
+    return try!  FfiConverterSequenceTypeRulePlace.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_rule_places(
+        FfiConverterString.lower(stateDir),uniffiCallStatus
+    )
+})
+}
+/**
  * Why a rule cannot be added, changed or accepted like this; empty if it can.
  */
 public func ruleProblem(stateDir: String, id: String?, choices: RuleChoices)throws  -> String  {
@@ -5841,6 +6345,21 @@ public func rulesOverview(stateDir: String, ignored: String)throws  -> Overview 
     uniffi_sync_engine_fn_func_rules_overview(
         FfiConverterString.lower(stateDir),
         FfiConverterString.lower(ignored),uniffiCallStatus
+    )
+})
+}
+/**
+ * [`rules_overview`] for an app that is told whenever a folder changes: only the folders
+ * `changed_folders` since the last call are listed again, or all of them with None. What
+ * is listed is kept, also for answering other devices.
+ */
+public func rulesOverviewAfter(stateDir: String, ignored: String, changedFolders: [String]?)throws  -> Overview  {
+    return try  FfiConverterTypeOverview_lift(try rustCallWithError(FfiConverterTypePeerSyncError_lift) {
+        uniffiCallStatus in
+    uniffi_sync_engine_fn_func_rules_overview_after(
+        FfiConverterString.lower(stateDir),
+        FfiConverterString.lower(ignored),
+        FfiConverterOptionSequenceString.lower(changedFolders),uniffiCallStatus
     )
 })
 }
@@ -6005,13 +6524,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sync_engine_checksum_func_limit_would_free() != 43038) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sync_engine_checksum_func_meet_device() != 39049) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sync_engine_checksum_func_note_auto_sync() != 48969) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_old_copies() != 48424) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_sync_engine_checksum_func_other_changes() != 37320) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_pair_device() != 824) {
@@ -6047,6 +6566,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sync_engine_checksum_func_retired_folders() != 31937) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sync_engine_checksum_func_rule_places() != 59675) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sync_engine_checksum_func_rule_problem() != 57332) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -6054,6 +6576,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_rules_overview() != 22393) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_func_rules_overview_after() != 25637) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_func_settle_versions() != 45336) {
@@ -6101,10 +6626,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sync_engine_checksum_method_peerserverhandle_port() != 48888) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sync_engine_checksum_method_peerserverhandle_set_listener() != 3030) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sync_engine_checksum_method_peerserverhandle_set_pairing_code() != 52705) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_method_peerserverhandle_stop() != 58490) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_sync_engine_checksum_method_peerserverhandle_told_changes() != 6029) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_sync_engine_checksum_method_synccancelhandle_cancel() != 8091) {
@@ -6122,10 +6653,14 @@ private let initializationResult: InitializationResult = {
     if (uniffi_sync_engine_checksum_constructor_synccancelhandle_new() != 18358) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_sync_engine_checksum_method_serverlistener_on_news() != 7303) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_sync_engine_checksum_method_syncprogresslistener_on_progress() != 57484) {
         return InitializationResult.apiChecksumMismatch
     }
 
+    uniffiCallbackInitServerListener()
     uniffiCallbackInitSyncProgressListener()
     return InitializationResult.ok
 }()

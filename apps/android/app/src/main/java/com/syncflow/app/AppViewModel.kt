@@ -1,8 +1,11 @@
 package com.syncflow.app
 
 import android.app.Application
+import android.net.ConnectivityManager
+import android.net.Network
 import android.net.Uri
 import android.os.Environment
+import android.os.SystemClock
 import android.os.storage.StorageManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -192,6 +195,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var vibrate by mutableStateOf(preferences.vibrate)
         private set
+    var safetyMinutes by mutableStateOf(preferences.safetyMinutes)
+        private set
 
     val version: String =
         app.packageManager.getPackageInfo(app.packageName, 0).versionName.orEmpty()
@@ -213,12 +218,125 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 SyncRunner.outcome.compareAndSet(it, null)
             }
         }
-        // Keeps cards and tags current, including syncs started elsewhere.
-        viewModelScope.launch {
+    }
+
+    /** Whether there is anyone to work for: hidden, only while the phone stays reachable. */
+    private val awake get() = visible || ReachableService.running
+
+    private var safety: Job? = null
+
+    /** Now and then, everything is listed and every device asked, in case a change went unnoticed. */
+    private fun scheduleSafetyCheck() {
+        safety?.cancel()
+        val minutes = safetyMinutes
+        if (minutes == 0) return
+        safety = viewModelScope.launch {
             while (isActive) {
-                delay(60_000)
-                if (visible) refresh()
+                delay(minutes * 60_000L)
+                if (awake) refresh()
             }
+        }
+    }
+
+    private val started = SystemClock.elapsedRealtime()
+    private var joining: Job? = null
+
+    /** On another network, or back on one: devices may be there again, and hear what they missed. */
+    private val network = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) {
+            // The network that is there already is told too.
+            if (SystemClock.elapsedRealtime() - started < 5_000) return
+            viewModelScope.launch {
+                joining?.cancel()
+                joining = launch {
+                    // It takes a moment until the phone has its address.
+                    delay(3_000)
+                    if (awake) checkConnections(overview?.devices.orEmpty())
+                }
+            }
+        }
+    }
+
+    private var news = 0uL
+
+    /** Another device paired, changed the rules, synced, got in touch or says what changed there. */
+    private fun onServerNews() {
+        server.toldChanges().forEach { told ->
+            connected = connected + told.device
+            silent -= told.device
+            // Its answer said what changed here.
+            toldThere[told.device] = changesHere(told.device)
+            note(told.rules, told.device)
+        }
+        checkHeard()
+        val now = server.news
+        if (now != news) {
+            news = now
+            refresh(probe = false)
+        }
+    }
+
+    // Changes as they happen
+
+    private val watcher = FolderWatcher { folder, folders ->
+        viewModelScope.launch { folderChanged(folder, folders) }
+    }
+    private var watched = setOf<String>()
+
+    /** Folders with changes that have not been listed yet, and those with new folders in them. */
+    private val changedFolders = mutableSetOf<String>()
+    private val regrown = mutableSetOf<String>()
+    private var looking: Job? = null
+    private var lastLook = 0L
+    private var telling: Job? = null
+
+    /** The changes here that each device has heard of: their ids, by rule. */
+    private val toldThere = mutableMapOf<String, Map<String, String>>()
+
+    /** Devices that did not answer: how often in a row, and when changes are worth another try. */
+    private val silent = mutableMapOf<String, Pair<Int, Long>>()
+
+    /** Lists the folders that changed again, at most every ten seconds while changes keep coming. */
+    private fun folderChanged(folder: String, folders: Boolean) {
+        changedFolders += folder
+        if (folders) regrown += folder
+        if (looking?.isActive == true) return
+        looking = viewModelScope.launch {
+            delay((lastLook + 10_000 - SystemClock.elapsedRealtime()).coerceAtLeast(2_000))
+            // A sync looks when it is done.
+            if (running != null) return@launch
+            lastLook = SystemClock.elapsedRealtime()
+            val grown = regrown.toSet()
+            regrown.clear()
+            withContext(Dispatchers.IO) { grown.forEach(watcher::rewatch) }
+            refresh(full = false, probe = false)
+        }
+    }
+
+    /** The ids of the changes here that [device] should know of, by rule. */
+    private fun changesHere(device: String) = overview?.rules.orEmpty()
+        .filter { it.device == device && it.state == RuleState.READY && it.waiting > 0uL }
+        .associate { it.id to it.changeId }
+
+    /**
+     * Tells the devices that have not heard of what changed here, once nothing has changed for ten
+     * seconds. One that does not answer gets in touch when it is back.
+     */
+    private fun tellChanges() {
+        telling?.cancel()
+        val syncing = overview?.rules.orEmpty().filter { it.syncDue && it.id !in paused }.map { it.id }.toSet()
+        val due = overview?.devices.orEmpty().filter { device ->
+            // An automatic sync is about to carry some over.
+            val settled = if (visible && device.id in connected) syncing else emptySet()
+            device.kind == DeviceKind.DEVICE &&
+                changesHere(device.id) - settled != toldThere[device.id].orEmpty() - settled
+        }
+        if (due.isEmpty()) return
+        telling = viewModelScope.launch {
+            delay(10_000)
+            if (running != null) return@launch
+            val now = SystemClock.elapsedRealtime()
+            checkConnections(due.filter { (silent[it.id]?.second ?: 0) <= now }, all = false)
         }
     }
 
@@ -230,8 +348,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prepareData(getApplication())
         ReachableService.release()
         // Restarting would cut off a device that is syncing right now.
-        if (!server.running) restartServer()
-        refresh()
+        if (!server.running) restartServer() else server.show()
+        // The watcher has kept up with the folders; whether devices are there is not known.
+        refresh(full = overview == null)
         watchCable()
         val day = 24 * 60 * 60 * 1000L
         if (checkUpdates && System.currentTimeMillis() - preferences.lastUpdateCheck > day) {
@@ -244,7 +363,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         watching?.cancel()
         val stays = server.running && (stayReachable || server.syncing) &&
             ReachableService.start(getApplication())
-        if (!stays) server.stop()
+        if (stays) server.hide() else server.stop()
         // A song must not keep playing unseen.
         if (sheet is Sheet.Preview || sheet is Sheet.DeletedPreview) close()
     }
@@ -252,12 +371,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         if (!ReachableService.running) server.stop()
         cable.stop()
+        watcher.stop()
+        getApplication<Application>().getSystemService(ConnectivityManager::class.java)
+            .unregisterNetworkCallback(network)
     }
 
     private fun watchCable() {
         watching?.cancel()
         watching = viewModelScope.launch {
-            var before: Triple<Boolean, Set<String>, ULong>? = null
+            var before: Pair<Boolean, Set<String>>? = null
             while (true) {
                 val drives = withContext(Dispatchers.IO) {
                     runCatching { cable.check() }
@@ -265,8 +387,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val locked = withContext(Dispatchers.IO) { drives.filterNot { it.readable() } }
                 driveLocked = locked.isNotEmpty()
-                val now = Triple(isUsbConnected(), (drives - locked.toSet()).map { it.path }.toSet(), server.news)
-                if (now != before) refresh() else checkHeard()
+                val now = isUsbConnected() to (drives - locked.toSet()).map { it.path }.toSet()
+                if (before != null && now != before) refresh(full = false)
                 before = now
                 delay(2_000)
             }
@@ -301,22 +423,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // a slow one says later is still shown.
             val look = refresh()
             withTimeoutOrNull(10_000) {
-                do delay(600) while (look.isActive || probing.isNotEmpty() || asking.isNotEmpty())
+                do delay(600) while (look.isActive || probing.isNotEmpty())
             }
             refreshing = false
         }
     }
 
-    fun refresh() = viewModelScope.launch {
+    /** Unless [full], only the folders that changed since the last look are listed again. */
+    fun refresh(full: Boolean = true, probe: Boolean = true) = viewModelScope.launch {
+        val changed = if (full) null else changedFolders.toList()
+        changedFolders.clear()
         val seen = runCatching {
-            withContext(Dispatchers.IO) { look() }
+            withContext(Dispatchers.IO) { rulesOverviewAfter(stateDir, preferences.ignored, changed) }
         }.onFailure { tellOnce("rules", "Cannot read the sync rules on this phone", explain(it)) }
             .getOrNull() ?: return@launch
         told -= "rules"
         overview = seen
         follow(seen)
         copies = withContext(Dispatchers.IO) { runCatching { oldCopies(stateDir) }.getOrNull() }
-        checkConnections(seen.devices)
+        if (probe) checkConnections(seen.devices) else tellChanges()
         syncWhatIsDue(seen)
     }
 
@@ -337,6 +462,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (kept != paused) {
             paused = kept
             preferences.paused = kept
+        }
+        val folders = seen.rules.map { it.folder }.filter { it.isNotEmpty() }.toSet()
+        if (folders != watched) {
+            watched = folders
+            viewModelScope.launch(Dispatchers.IO) { watcher.watch(folders) }
         }
         val automatic = seen.rules.any { it.automatic }
         if (automatic != scheduled) {
@@ -372,49 +502,56 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Devices being asked whether they are there. */
     private val probing = mutableSetOf<String>()
 
-    /** Devices being asked what changed there. */
-    private val asking = mutableSetOf<String>()
-
     /** Those that got in touch while they seemed gone. */
     private val heard = mutableSetOf<String>()
 
-    /** Asks every device at once: one that is asleep takes seconds to give up on. */
+    /**
+     * Reaches every device at once: one that is asleep takes seconds to give up on. Each hears
+     * what changed here and says what changed there.
+     */
     private fun checkConnections(devices: List<DeviceSummary>, all: Boolean = true) {
         if (all) connected = connected.intersect(devices.map { it.id }.toSet())
         devices.filter { probing.add(it.id) }.forEach { device ->
             viewModelScope.launch {
-                // Whether it is there, and whether it had news about the rules.
-                val (online, changed) = withContext(Dispatchers.IO) {
+                val here = changesHere(device.id)
+                val (online, met) = withContext(Dispatchers.IO) {
                     if (device.kind == DeviceKind.DRIVE) {
-                        (driveLocation(stateDir, device.id) != null) to false
+                        (driveLocation(stateDir, device.id) != null) to null
                     } else {
-                        val news = contactDevice(stateDir, device.id, connectionTo("", 0, deviceName))
-                        (news != null) to (news == true)
+                        val met = meetDevice(stateDir, device.id, connectionTo("", 0, deviceName), preferences.ignored)
+                        (met != null) to met
                     }
                 }
                 probing -= device.id
+                if (device.kind == DeviceKind.DEVICE) noteAnswer(device.id, online, here)
                 connected = if (online) connected + device.id else connected - device.id
                 onUsb = if (online && isDeviceOnUsb(device.id)) onUsb + device.id else onUsb - device.id
-                if (changed) refresh()
-                if (online && device.kind == DeviceKind.DEVICE) askForChanges(device.id)
+                if (met?.rulesChanged == true) refresh(probe = false)
+                met?.let { note(it.changes, device.id) }
             }
         }
     }
 
-    private suspend fun askForChanges(device: String) {
+    /** Whether [device] answered; if so, it has [heard] of these changes here. */
+    private fun noteAnswer(device: String, answered: Boolean, heard: Map<String, String>) {
+        if (answered) {
+            silent -= device
+            toldThere[device] = heard
+        } else {
+            // Tried less and less often: it gets in touch when it is back.
+            val times = (silent[device]?.first ?: 0) + 1
+            val wait = (60_000L shl (times - 1).coerceAtMost(6)).coerceAtMost(3_600_000)
+            silent[device] = times to SystemClock.elapsedRealtime() + wait
+        }
+    }
+
+    /** What [device] said has changed there. */
+    private fun note(found: List<OtherChanges>, device: String) {
         val rules = overview?.rules.orEmpty().filter { it.device == device && it.state == RuleState.READY }
             .map { it.id }.toSet()
-        if (rules.isEmpty() || running != null || !asking.add(device)) return
-        try {
-            val told = withContext(Dispatchers.IO) {
-                otherChanges(stateDir, device, connectionTo("", 0, deviceName), preferences.ignored)
-            }
-            // A sync settles them, and could be running by now.
-            if (running != null) return
-            changedThere = changedThere - rules + told.filter { it.changeId.isNotEmpty() }.associateBy { it.rule }
-        } finally {
-            asking -= device
-        }
+        // A sync settles them, and could be running by now.
+        if (rules.isEmpty() || running != null) return
+        changedThere = changedThere - rules + found.filter { it.changeId.isNotEmpty() }.associateBy { it.rule }
     }
 
     /** Changes on both sides that a sync would settle. */
@@ -891,6 +1028,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         preferences.vibrate = value
     }
 
+    fun updateSafetyMinutes(minutes: Int) {
+        safetyMinutes = minutes
+        preferences.safetyMinutes = minutes
+        scheduleSafetyCheck()
+    }
+
     fun updateIgnored(text: String) {
         ignored = text
         preferences.ignored = text
@@ -907,6 +1050,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         updateMirrorDeletes(preferences.mirrorDeletes)
         updateCheckUpdates(preferences.checkUpdates)
         updateIgnored(preferences.ignored)
+        updateSafetyMinutes(preferences.safetyMinutes)
         if (!reachable) updateReachable(preferences.reachable)
         rename(preferences.deviceName)
         if (copies?.limit != null) applyLimit(null)
@@ -930,5 +1074,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (sheet == null) open(Sheet.Checked(found, failed))
             }
         }
+    }
+
+    // Last, so that everything it uses is there.
+    init {
+        // A paired device did something.
+        viewModelScope.launch { PhoneServer.events.collect { onServerNews() } }
+        scheduleSafetyCheck()
+        app.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
     }
 }

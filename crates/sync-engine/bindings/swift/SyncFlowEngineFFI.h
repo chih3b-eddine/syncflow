@@ -243,11 +243,27 @@ typedef void (*UniffiForeignFutureCompleteVoid)(uint64_t, UniffiForeignFutureRes
     );
 
 #endif
+#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_SERVER_LISTENER_METHOD0
+#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_SERVER_LISTENER_METHOD0
+typedef void (*UniffiCallbackInterfaceServerListenerMethod0)(uint64_t, void* _Nonnull, 
+        RustCallStatus *_Nonnull uniffiCallStatus
+    );
+
+#endif
 #ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_SYNC_PROGRESS_LISTENER_METHOD0
 #define UNIFFI_FFIDEF_CALLBACK_INTERFACE_SYNC_PROGRESS_LISTENER_METHOD0
 typedef void (*UniffiCallbackInterfaceSyncProgressListenerMethod0)(uint64_t, RustBuffer, void* _Nonnull, 
         RustCallStatus *_Nonnull uniffiCallStatus
     );
+
+#endif
+#ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_SERVER_LISTENER
+#define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_SERVER_LISTENER
+typedef struct UniffiVTableCallbackInterfaceServerListener {
+    UniffiCallbackInterfaceFree _Nonnull uniffiFree;
+    UniffiCallbackInterfaceClone _Nonnull uniffiClone;
+    UniffiCallbackInterfaceServerListenerMethod0 _Nonnull onNews;
+} UniffiVTableCallbackInterfaceServerListener;
 
 #endif
 #ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_SYNC_PROGRESS_LISTENER
@@ -324,6 +340,11 @@ uint64_t uniffi_sync_engine_fn_method_peerserverhandle_news(uint64_t ptr, RustCa
 uint16_t uniffi_sync_engine_fn_method_peerserverhandle_port(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_PEERSERVERHANDLE_SET_LISTENER
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_PEERSERVERHANDLE_SET_LISTENER
+void uniffi_sync_engine_fn_method_peerserverhandle_set_listener(uint64_t ptr, RustBuffer listener, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_PEERSERVERHANDLE_SET_PAIRING_CODE
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_PEERSERVERHANDLE_SET_PAIRING_CODE
 void uniffi_sync_engine_fn_method_peerserverhandle_set_pairing_code(uint64_t ptr, RustBuffer pairing_code, RustCallStatus *_Nonnull out_status
@@ -332,6 +353,11 @@ void uniffi_sync_engine_fn_method_peerserverhandle_set_pairing_code(uint64_t ptr
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_PEERSERVERHANDLE_STOP
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_PEERSERVERHANDLE_STOP
 void uniffi_sync_engine_fn_method_peerserverhandle_stop(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_PEERSERVERHANDLE_TOLD_CHANGES
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_PEERSERVERHANDLE_TOLD_CHANGES
+RustBuffer uniffi_sync_engine_fn_method_peerserverhandle_told_changes(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_CLONE_SYNCCANCELHANDLE
@@ -388,6 +414,11 @@ int8_t uniffi_sync_engine_fn_method_filelist_uniffi_trait_eq_eq(uint64_t ptr, ui
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_FILELIST_UNIFFI_TRAIT_EQ_NE
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_METHOD_FILELIST_UNIFFI_TRAIT_EQ_NE
 int8_t uniffi_sync_engine_fn_method_filelist_uniffi_trait_eq_ne(uint64_t ptr, uint64_t other, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_INIT_CALLBACK_VTABLE_SERVERLISTENER
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_INIT_CALLBACK_VTABLE_SERVERLISTENER
+void uniffi_sync_engine_fn_init_callback_vtable_serverlistener(const UniffiVTableCallbackInterfaceServerListener* _Nonnull vtable
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_INIT_CALLBACK_VTABLE_SYNCPROGRESSLISTENER
@@ -466,6 +497,11 @@ void uniffi_sync_engine_fn_func_limit_old_copies(RustBuffer state_dir, RustBuffe
 uint64_t uniffi_sync_engine_fn_func_limit_would_free(RustBuffer state_dir, RustBuffer limit, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_MEET_DEVICE
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_MEET_DEVICE
+RustBuffer uniffi_sync_engine_fn_func_meet_device(RustBuffer state_dir, RustBuffer device_id, RustBuffer connection, RustBuffer ignored, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_NOTE_AUTO_SYNC
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_NOTE_AUTO_SYNC
 void uniffi_sync_engine_fn_func_note_auto_sync(RustBuffer state_dir, RustBuffer rule_id, RustBuffer change_id, int8_t finished, RustCallStatus *_Nonnull out_status
@@ -474,11 +510,6 @@ void uniffi_sync_engine_fn_func_note_auto_sync(RustBuffer state_dir, RustBuffer 
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_OLD_COPIES
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_OLD_COPIES
 RustBuffer uniffi_sync_engine_fn_func_old_copies(RustBuffer state_dir, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_OTHER_CHANGES
-#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_OTHER_CHANGES
-RustBuffer uniffi_sync_engine_fn_func_other_changes(RustBuffer state_dir, RustBuffer device_id, RustBuffer connection, RustBuffer ignored, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_PAIR_DEVICE
@@ -536,6 +567,11 @@ RustBuffer uniffi_sync_engine_fn_func_restore_version(RustBuffer root, RustBuffe
 RustBuffer uniffi_sync_engine_fn_func_retired_folders(RustBuffer state_dir, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_RULE_PLACES
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_RULE_PLACES
+RustBuffer uniffi_sync_engine_fn_func_rule_places(RustBuffer state_dir, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_RULE_PROBLEM
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_RULE_PROBLEM
 RustBuffer uniffi_sync_engine_fn_func_rule_problem(RustBuffer state_dir, RustBuffer id, RustBuffer choices, RustCallStatus *_Nonnull out_status
@@ -549,6 +585,11 @@ RustBuffer uniffi_sync_engine_fn_func_rules_on_drive(RustBuffer state_dir, RustB
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_RULES_OVERVIEW
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_RULES_OVERVIEW
 RustBuffer uniffi_sync_engine_fn_func_rules_overview(RustBuffer state_dir, RustBuffer ignored, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_RULES_OVERVIEW_AFTER
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_RULES_OVERVIEW_AFTER
+RustBuffer uniffi_sync_engine_fn_func_rules_overview_after(RustBuffer state_dir, RustBuffer ignored, RustBuffer changed_folders, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_FN_FUNC_SETTLE_VERSIONS
@@ -936,6 +977,12 @@ uint16_t uniffi_sync_engine_checksum_func_limit_would_free(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_MEET_DEVICE
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_MEET_DEVICE
+uint16_t uniffi_sync_engine_checksum_func_meet_device(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_NOTE_AUTO_SYNC
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_NOTE_AUTO_SYNC
 uint16_t uniffi_sync_engine_checksum_func_note_auto_sync(void
@@ -945,12 +992,6 @@ uint16_t uniffi_sync_engine_checksum_func_note_auto_sync(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_OLD_COPIES
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_OLD_COPIES
 uint16_t uniffi_sync_engine_checksum_func_old_copies(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_OTHER_CHANGES
-#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_OTHER_CHANGES
-uint16_t uniffi_sync_engine_checksum_func_other_changes(void
     
 );
 #endif
@@ -1020,6 +1061,12 @@ uint16_t uniffi_sync_engine_checksum_func_retired_folders(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_RULE_PLACES
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_RULE_PLACES
+uint16_t uniffi_sync_engine_checksum_func_rule_places(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_RULE_PROBLEM
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_RULE_PROBLEM
 uint16_t uniffi_sync_engine_checksum_func_rule_problem(void
@@ -1035,6 +1082,12 @@ uint16_t uniffi_sync_engine_checksum_func_rules_on_drive(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_RULES_OVERVIEW
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_RULES_OVERVIEW
 uint16_t uniffi_sync_engine_checksum_func_rules_overview(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_RULES_OVERVIEW_AFTER
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_FUNC_RULES_OVERVIEW_AFTER
+uint16_t uniffi_sync_engine_checksum_func_rules_overview_after(void
     
 );
 #endif
@@ -1128,6 +1181,12 @@ uint16_t uniffi_sync_engine_checksum_method_peerserverhandle_port(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_PEERSERVERHANDLE_SET_LISTENER
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_PEERSERVERHANDLE_SET_LISTENER
+uint16_t uniffi_sync_engine_checksum_method_peerserverhandle_set_listener(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_PEERSERVERHANDLE_SET_PAIRING_CODE
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_PEERSERVERHANDLE_SET_PAIRING_CODE
 uint16_t uniffi_sync_engine_checksum_method_peerserverhandle_set_pairing_code(void
@@ -1137,6 +1196,12 @@ uint16_t uniffi_sync_engine_checksum_method_peerserverhandle_set_pairing_code(vo
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_PEERSERVERHANDLE_STOP
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_PEERSERVERHANDLE_STOP
 uint16_t uniffi_sync_engine_checksum_method_peerserverhandle_stop(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_PEERSERVERHANDLE_TOLD_CHANGES
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_PEERSERVERHANDLE_TOLD_CHANGES
+uint16_t uniffi_sync_engine_checksum_method_peerserverhandle_told_changes(void
     
 );
 #endif
@@ -1167,6 +1232,12 @@ uint16_t uniffi_sync_engine_checksum_method_filelist_list(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_CONSTRUCTOR_SYNCCANCELHANDLE_NEW
 #define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_CONSTRUCTOR_SYNCCANCELHANDLE_NEW
 uint16_t uniffi_sync_engine_checksum_constructor_synccancelhandle_new(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_SERVERLISTENER_ON_NEWS
+#define UNIFFI_FFIDEF_UNIFFI_SYNC_ENGINE_CHECKSUM_METHOD_SERVERLISTENER_ON_NEWS
+uint16_t uniffi_sync_engine_checksum_method_serverlistener_on_news(void
     
 );
 #endif

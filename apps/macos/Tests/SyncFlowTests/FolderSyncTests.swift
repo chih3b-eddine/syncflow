@@ -46,7 +46,9 @@ final class FolderSyncTests: XCTestCase {
         let folder = try makeTempDir()
         let seen = expectation(description: "change seen")
         seen.assertForOverFulfill = false
-        let watcher = FolderWatcher(paths: [folder.path]) { seen.fulfill() }
+        let watcher = FolderWatcher(paths: [folder.path]) { paths in
+            if paths.contains(where: { $0.hasSuffix("a.txt") }) { seen.fulfill() }
+        }
         XCTAssertNotNil(watcher)
         try "x".write(to: folder.appendingPathComponent("a.txt"), atomically: true, encoding: .utf8)
         wait(for: [seen], timeout: 15)

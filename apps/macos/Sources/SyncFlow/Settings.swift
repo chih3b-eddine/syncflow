@@ -7,7 +7,7 @@ struct Preferences {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         Self.adoptOldSettings(into: defaults)
-        defaults.register(defaults: ["reachable": true, "vibrate": true,
+        defaults.register(defaults: ["reachable": true, "vibrate": true, "safetyMinutes": 60,
                                      "theme": ThemeChoice.system.rawValue])
     }
 
@@ -58,6 +58,12 @@ struct Preferences {
         nonmutating set { defaults.set(newValue, forKey: "mirrorDeletes") }
     }
 
+    /// Minutes between looks for changes that went unnoticed; 0 for never.
+    var safetyMinutes: Int {
+        get { defaults.integer(forKey: "safetyMinutes") }
+        nonmutating set { defaults.set(newValue, forKey: "safetyMinutes") }
+    }
+
     /// Ids of rules whose sync was paused; they wait for "Resume".
     var paused: Set<String> {
         get { Set(defaults.stringArray(forKey: "paused") ?? []) }
@@ -79,7 +85,7 @@ struct Preferences {
     /// Back to the defaults; paused rules are no setting.
     func reset() {
         for key in ["theme", "deviceName", "reachable", "usbPhones",
-                    "mirrorDeletes", "vibrate", "exclusions"] {
+                    "mirrorDeletes", "vibrate", "exclusions", "safetyMinutes"] {
             defaults.removeObject(forKey: key)
         }
     }

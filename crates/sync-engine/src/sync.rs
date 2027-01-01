@@ -7,6 +7,7 @@ use crate::auto;
 use crate::drives;
 use crate::folder::{self, FolderSyncOptions, FolderSyncReport, Link, LocalFolder};
 use crate::folder_net::RemoteFolder;
+use crate::home::{changes_for, Changes};
 use crate::network::{PeerClientConfig, PeerError, PeerResult};
 use crate::rules::{self, RuleState};
 
@@ -31,17 +32,50 @@ pub struct OtherChanges {
     pub sync_due: bool,
 }
 
-/// Ask a paired device what changed there: it may be unable to start a sync itself.
-pub fn other_changes(
+/// What a paired device said has changed in its folders.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct DeviceChanges {
+    pub device: String,
+    /// One for each rule with it that is ready.
+    pub rules: Vec<OtherChanges>,
+}
+
+/// What came of reaching a paired device.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Meeting {
+    /// Whether any rule changed here.
+    pub rules_changed: bool,
+    /// What changed there; empty if its version cannot say.
+    pub changes: Vec<OtherChanges>,
+}
+
+/// Reach a paired device: compare rules with it, tell it what changed here and learn what
+/// changed there. Done when files change, and when a device is back.
+pub fn meet(
     state_dir: &Path,
     device: &str,
     template: &PeerClientConfig,
     exclusions: &[String],
-) -> PeerResult<Vec<OtherChanges>> {
-    let told = RemoteFolder::connect(state_dir, device, template)?.changes(exclusions)?;
-    let rules = rules::list_rules(state_dir)?;
-    Ok(told
-        .into_iter()
+) -> PeerResult<Meeting> {
+    // Listed before connecting: the other device does not wait long.
+    let mine = changes_for(state_dir, device, exclusions).unwrap_or_default();
+    let mut quick = template.clone();
+    quick.timeout = quick.timeout.min(ANSWER_TIMEOUT);
+    let mut remote = RemoteFolder::connect(state_dir, device, &quick)?;
+    let rules_changed = remote.compare_rules(state_dir)?;
+    let told = remote
+        .exchange_changes(exclusions, &mine, template.timeout)
+        .unwrap_or_default();
+    Ok(Meeting {
+        rules_changed,
+        changes: seen_from(state_dir, device, told),
+    })
+}
+
+/// What `device` told, with whether it is a reason to sync.
+pub(crate) fn seen_from(state_dir: &Path, device: &str, told: Vec<Changes>) -> Vec<OtherChanges> {
+    let rules = rules::list_rules(state_dir).unwrap_or_default();
+    told.into_iter()
         .filter_map(|changes| {
             let rule = rules
                 .iter()
@@ -56,11 +90,22 @@ pub fn other_changes(
                 change_id,
             })
         })
-        .collect())
+        .collect()
 }
 
 /// Sync the two folders of a rule. `template` names this device and says how to connect.
 pub fn sync_rule(
+    state_dir: &Path,
+    id: &str,
+    template: &PeerClientConfig,
+    options: &FolderSyncOptions<'_>,
+) -> PeerResult<FolderSyncReport> {
+    let report = run_rule(state_dir, id, template, options);
+    crate::home::forget_listed(state_dir);
+    report
+}
+
+fn run_rule(
     state_dir: &Path,
     id: &str,
     template: &PeerClientConfig,

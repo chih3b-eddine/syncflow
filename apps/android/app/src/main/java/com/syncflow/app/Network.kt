@@ -7,6 +7,8 @@ import android.net.wifi.WifiManager
 import com.syncflow.engine.*
 import java.net.Inet4Address
 import java.net.NetworkInterface
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 
 /** Where this phone listens for paired devices. */
 const val SERVER_PORT = 49320
@@ -37,15 +39,43 @@ class PhoneServer private constructor(context: Context) {
     private var server: PeerServerHandle? = null
     private var discovery: DiscoveryResponderHandle? = null
 
-    fun start(stateDir: String, name: String) {
+    private var name = ""
+
+    /** [visible] says whether the app is on screen, see [show]. */
+    fun start(stateDir: String, name: String, visible: Boolean = true) {
         stop()
-        server = startDeviceServer(stateDir, SERVER_PORT.toUShort(), name, null)
-        // Being found again after an address change is a convenience only.
+        this.name = name
+        server = startDeviceServer(stateDir, SERVER_PORT.toUShort(), name, null).also {
+            it.setListener(object : ServerListener {
+                override fun onNews() = events.update { count -> count + 1 }
+            })
+        }
+        if (visible) show()
+    }
+
+    /**
+     * Lets other devices search for this phone after its address changed. That keeps the Wi-Fi
+     * chip listening, so only while the app is on screen.
+     */
+    fun show() {
+        if (server == null || discovery != null) return
+        // Being found again is a convenience only.
         discovery = runCatching {
             startDiscoveryResponder(name, SERVER_PORT.toUShort(), "0.0.0.0", DISCOVERY_PORT.toUShort())
         }.getOrNull()
-        lock.acquire()
+        if (!lock.isHeld) lock.acquire()
     }
+
+    /** The app is hidden: paired devices still reach the phone at its last address. */
+    fun hide() {
+        discovery?.stop()
+        discovery?.close()
+        discovery = null
+        if (lock.isHeld) lock.release()
+    }
+
+    /** What paired devices said has changed there since the last call. */
+    fun toldChanges(): List<DeviceChanges> = server?.toldChanges().orEmpty()
 
     val running get() = server != null
 
@@ -67,14 +97,14 @@ class PhoneServer private constructor(context: Context) {
         server?.stop()
         server?.close()
         server = null
-        discovery?.stop()
-        discovery?.close()
-        discovery = null
-        if (lock.isHeld) lock.release()
+        hide()
     }
 
     companion object {
         private var shared: PhoneServer? = null
+
+        /** Changes whenever a paired device did something that [news], [heardFrom] or [toldChanges] tells. */
+        val events = MutableStateFlow(0L)
 
         @Synchronized
         fun of(context: Context): PhoneServer = shared ?: PhoneServer(context.applicationContext).also { shared = it }

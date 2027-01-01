@@ -1,5 +1,6 @@
 import AppKit
 import CoreImage.CIFilterBuiltins
+import Network
 import SwiftUI
 import SyncFlowEngine
 import UserNotifications
@@ -83,6 +84,21 @@ enum Sheet: Equatable {
 struct Duplicate: Equatable {
     let removing: Bool
     let mayChange: Bool
+}
+
+/// How often to look for changes that went unnoticed.
+enum SafetyCheck {
+    static let minutes = [15, 60, 360, 0]
+    static let titles = ["15 min", "1 hour", "6 hours", "Never"]
+}
+
+/// Has the app told when a paired device did something.
+private final class NewsRelay: ServerListener, @unchecked Sendable {
+    private let tell: @Sendable () -> Void
+
+    init(_ tell: @escaping @Sendable () -> Void) { self.tell = tell }
+
+    func onNews() { tell() }
 }
 
 /// The sync running right now. `progress` is nil while folders are compared.
@@ -180,7 +196,10 @@ final class AppModel: ObservableObject {
         }
     }
     @Published var usbPhones: Bool {
-        didSet { preferences.usbPhones = usbPhones }
+        didSet {
+            preferences.usbPhones = usbPhones
+            if started { checkCable() }
+        }
     }
     /// What is at the other end of the USB cables.
     @Published private(set) var usbPhone = UsbPhone.none
@@ -190,6 +209,24 @@ final class AppModel: ObservableObject {
     @Published private(set) var changedThere: [String: OtherChanges] = [:]
     private var cableTimer: Timer?
     private var checkingCable = false
+    private var usbWatcher: UsbWatcher?
+    private var network: NWPathMonitor?
+    private var networkTask: Task<Void, Never>?
+    @Published var safetyMinutes: Int {
+        didSet {
+            preferences.safetyMinutes = safetyMinutes
+            scheduleSafetyCheck()
+        }
+    }
+    /// Folders with changes that have not been listed yet.
+    private var changedFolders: Set<String> = []
+    private var lookTask: Task<Void, Never>?
+    private var lastLook = Date.distantPast
+    private var tellTask: Task<Void, Never>?
+    /// The changes here that each device has heard of: their ids, by rule.
+    private var toldThere: [String: [String: String]] = [:]
+    /// Devices that did not answer: how often in a row, and when changes are worth another try.
+    private var silent: [String: (times: Int, until: Date)] = [:]
     @Published var mirrorDeletes: Bool {
         didSet { preferences.mirrorDeletes = mirrorDeletes }
     }
@@ -217,8 +254,6 @@ final class AppModel: ObservableObject {
     private var news: UInt64 = 0
     /// The user asked for a fresh look, and some device has not answered yet.
     @Published private(set) var refreshing = false
-    /// Devices being asked what changed there.
-    private var asking: Set<String> = []
     /// Devices being asked whether they are there.
     private var checking: Set<String> = []
     /// Those that got in touch while they seemed gone.
@@ -235,6 +270,7 @@ final class AppModel: ObservableObject {
         usbPhones = preferences.usbPhones
         ignored = preferences.ignored
         vibrate = preferences.vibrate
+        safetyMinutes = preferences.safetyMinutes
     }
 
     /// Keeps SyncFlow's own files in `~/.syncflow`, and returns where its records are. The one
@@ -260,24 +296,77 @@ final class AppModel: ObservableObject {
 
     /// Called once the window appears.
     func start() {
-        guard timer == nil else { return }
+        guard !started else { return }
         restartServer()
         refresh()
-        timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.tick() }
-        }
-        // Catch up at once when the window comes back to the front.
+        started = true
+        scheduleSafetyCheck()
+        // Whether devices are there matters when the window comes back to the front; the
+        // watcher has kept up with the folders.
         NotificationCenter.default.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in
+            Task { @MainActor in self?.refresh(full: false) }
+        }
+        // Back from sleep: say so to the other devices, and catch up.
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }
-        cableTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+        watchNetwork()
+        usbWatcher = UsbWatcher { [weak self] in
             Task { @MainActor in
                 self?.checkCable()
-                self?.checkNews()
+                // A phone needs a moment before it can be asked.
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                self?.checkCable()
             }
         }
+        checkCable()
+    }
+
+    private var started = false
+
+    /// Now and then, everything is listed and every device asked, in case a change went
+    /// unnoticed.
+    private func scheduleSafetyCheck() {
+        timer?.invalidate()
+        timer = nil
+        guard started, safetyMinutes > 0 else { return }
+        let interval = TimeInterval(safetyMinutes * 60)
+        let next = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.refresh() }
+        }
+        // The system may do it together with other work.
+        next.tolerance = interval / 10
+        timer = next
+    }
+
+    /// On another network, or back on one: devices may be there again, and hear what they
+    /// missed.
+    private func watchNetwork() {
+        let monitor = NWPathMonitor()
+        var first = true
+        monitor.pathUpdateHandler = { [weak self] path in
+            Task { @MainActor in
+                guard let self else { return }
+                if first {
+                    first = false
+                    return
+                }
+                guard path.status == .satisfied else { return }
+                self.networkTask?.cancel()
+                self.networkTask = Task {
+                    // Several updates come while a network is joined.
+                    try? await Task.sleep(nanoseconds: 3_000_000_000)
+                    guard !Task.isCancelled else { return }
+                    self.checkConnections(self.overview?.devices ?? [])
+                }
+            }
+        }
+        monitor.start(queue: .main)
+        network = monitor
     }
 
     private var hasAutomaticRules: Bool { overview?.rules.contains(where: \.automatic) ?? false }
@@ -287,18 +376,78 @@ final class AppModel: ObservableObject {
         let folders = Set(rules.map(\.folder).filter { !$0.isEmpty })
         guard folders != watched else { return }
         watched = folders
-        watcher = FolderWatcher(paths: folders.sorted()) { [weak self] in
-            Task { @MainActor in
-                guard let self, NSApp.isActive || self.hasAutomaticRules,
-                      self.running == nil else { return }
-                self.refresh(probe: false)
-            }
+        watcher = FolderWatcher(paths: folders.sorted()) { [weak self] paths in
+            Task { @MainActor in self?.foldersChanged(paths) }
         }
     }
 
-    /// Another device paired, changed the rules or synced.
+    /// Lists the folders that changed again, at most every ten seconds while changes keep
+    /// coming.
+    private func foldersChanged(_ paths: [String]) {
+        let hit = watched.filter { folder in
+            paths.contains { $0 == folder || $0.hasPrefix(folder + "/") }
+        }
+        // A folder can be known to the system by another path.
+        changedFolders.formUnion(hit.isEmpty ? watched : hit)
+        guard lookTask == nil else { return }
+        let wait = max(0, 10 - Date().timeIntervalSince(lastLook))
+        lookTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            guard let self else { return }
+            self.lookTask = nil
+            // A sync looks when it is done.
+            guard self.running == nil else { return }
+            self.lastLook = Date()
+            self.refresh(probe: false, full: false)
+        }
+    }
+
+    /// The ids of the changes here that `device` should know of, by rule.
+    private func changesHere(for device: String) -> [String: String] {
+        let rules = (overview?.rules ?? []).filter {
+            $0.device == device && $0.state == .ready && $0.waiting > 0
+        }
+        return Dictionary(rules.map { ($0.id, $0.changeId) }) { first, _ in first }
+    }
+
+    /// Tells the devices that have not heard of what changed here, once nothing has changed
+    /// for ten seconds. One that does not answer gets in touch when it is back.
+    private func tellChanges() {
+        tellTask?.cancel()
+        let due = (overview?.devices ?? []).filter { device in
+            guard device.kind == .device else { return false }
+            var here = changesHere(for: device.id)
+            var told = toldThere[device.id] ?? [:]
+            // An automatic sync is about to carry these over.
+            if connected.contains(device.id) {
+                for rule in overview?.rules ?? [] where rule.syncDue && !paused.contains(rule.id) {
+                    here[rule.id] = nil
+                    told[rule.id] = nil
+                }
+            }
+            return here != told
+        }
+        guard !due.isEmpty else { return }
+        tellTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 10_000_000_000)
+            guard !Task.isCancelled, let self, self.running == nil else { return }
+            let now = Date()
+            self.checkConnections(due.filter { (self.silent[$0.id]?.until ?? now) <= now },
+                                  all: false)
+        }
+    }
+
+    /// Another device got in touch: it paired, changed the rules, synced, or says what
+    /// changed there.
     private func checkNews() {
         guard let server else { return }
+        for told in server.toldChanges() {
+            connected.insert(told.device)
+            silent[told.device] = nil
+            // Its answer said what changed here.
+            toldThere[told.device] = changesHere(for: told.device)
+            note(told.rules, from: told.device)
+        }
         // Someone opened the app there, for example.
         heard.formUnion(server.heardFrom())
         heard.subtract(connected)
@@ -321,14 +470,20 @@ final class AppModel: ObservableObject {
             checkingCable = false
             if found != usbPhone {
                 usbPhone = found
-                refresh()
+                refresh(full: false)
             }
+            // Whether the app on the phone has answered is not told: ask again while one is
+            // there. Plugging one in is told.
+            cableTimer?.invalidate()
+            cableTimer = nil
+            guard found != .none, usbPhones else { return }
+            let wait: TimeInterval = found == .waiting ? 3 : 30
+            let next = Timer.scheduledTimer(withTimeInterval: wait, repeats: false) { _ in
+                Task { @MainActor in self.checkCable() }
+            }
+            next.tolerance = wait / 5
+            cableTimer = next
         }
-    }
-
-    private func tick() {
-        // Nothing is shown while another app is in front.
-        if NSApp.isActive || hasAutomaticRules { refresh() }
     }
 
     private func restartServer() {
@@ -343,6 +498,9 @@ final class AppModel: ObservableObject {
                                                     withIntermediateDirectories: true)
             server = try startDeviceServer(stateDir: stateDirectory, port: serverPort,
                                            name: deviceName, pairingCode: nil)
+            server?.setListener(listener: NewsRelay { [weak self] in
+                Task { @MainActor in self?.checkNews() }
+            })
             // Being found again after an address change is a convenience only.
             discovery = try? startDiscoveryResponder(name: deviceName, tcpPort: serverPort,
                                                      host: "0.0.0.0", udpPort: discoveryPort)
@@ -379,18 +537,22 @@ final class AppModel: ObservableObject {
             }
             repeat {
                 try? await Task.sleep(nanoseconds: 600_000_000)
-            } while (!looked || !checking.isEmpty || !asking.isEmpty) && Date() < end
+            } while (!looked || !checking.isEmpty) && Date() < end
             refreshing = false
         }
     }
 
+    /// Unless `full`, only the folders that changed since the last look are listed again.
     @discardableResult
-    func refresh(probe: Bool = true) -> Task<Void, Never> {
+    func refresh(probe: Bool = true, full: Bool = true) -> Task<Void, Never> {
         let (state, ignoring) = (stateDirectory, preferences.ignored)
+        let changed = full ? nil : Array(changedFolders)
+        changedFolders = []
         return Task {
             do {
                 let seen = try await background {
-                    try rulesOverview(stateDir: state, ignored: ignoring)
+                    try rulesOverviewAfter(stateDir: state, ignored: ignoring,
+                                           changedFolders: changed)
                 }
                 told["rules"] = nil
                 if seen != overview { overview = seen }
@@ -398,7 +560,7 @@ final class AppModel: ObservableObject {
                 let kept = try? await background { try oldCopies(stateDir: state) }
                 if kept != copies { copies = kept }
                 syncWhenQuiet()
-                if probe { checkConnections(seen.devices) }
+                if probe { checkConnections(seen.devices) } else { tellChanges() }
             } catch {
                 overview = nil
                 tellOnce("rules", "Cannot read the sync rules on this Mac", describe(error))
@@ -449,6 +611,7 @@ final class AppModel: ObservableObject {
                 let before = self.changedThere[due.id]
                 let now = await self.changes(on: due.device).first { $0.rule == due.id }
                 guard !Task.isCancelled, self.running == nil else { return }
+                guard self.connected.contains(due.device) else { return }
                 self.changedThere[due.id] = now.flatMap { $0.changeId.isEmpty ? nil : $0 }
                 if let now, now.syncDue, now == before {
                     self.sync(due, auto: now.changeId)
@@ -459,44 +622,64 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Asks every device at once: one that is asleep takes seconds to give up on.
+    /// Reaches every device at once: one that is asleep takes seconds to give up on. Each
+    /// hears what changed here and says what changed there.
     /// `all` unless these are only some of them.
     private func checkConnections(_ devices: [DeviceSummary], all: Bool = true) {
         let ids = Set(devices.map(\.id))
         if all, !connected.isSubset(of: ids) { connected.formIntersection(ids) }
         let (state, config) = (stateDirectory, connection)
+        let ignoring = preferences.ignored
         for device in devices where checking.insert(device.id).inserted {
+            let here = changesHere(for: device.id)
             Task {
-                let (online, changed) = await Task.detached { () -> (Bool, Bool) in
+                let (online, met) = await Task.detached { () -> (Bool, Meeting?) in
                     if device.kind == .drive {
-                        return (driveLocation(stateDir: state, id: device.id) != nil, false)
+                        return (driveLocation(stateDir: state, id: device.id) != nil, nil)
                     }
-                    let news = contactDevice(stateDir: state, deviceId: device.id,
-                                             connection: config)
-                    return (news != nil, news ?? false)
+                    let met = meetDevice(stateDir: state, deviceId: device.id,
+                                         connection: config, ignored: ignoring)
+                    return (met != nil, met)
                 }.value
                 checking.remove(device.id)
-                if online != connected.contains(device.id) {
-                    if online { connected.insert(device.id) } else { connected.remove(device.id) }
-                }
-                let cable = online && isDeviceOnUsb(deviceId: device.id)
-                if cable != onUsb.contains(device.id) {
-                    if cable { onUsb.insert(device.id) } else { onUsb.remove(device.id) }
-                }
+                let changed = met?.rulesChanged ?? false
+                if device.kind == .device { noteAnswer(of: device.id, online, heard: here) }
+                show(device.id, online: online)
                 if changed { refresh(probe: false) } else if online { syncWhenQuiet() }
-                if online && device.kind == .device { await askForChanges(on: device.id) }
+                if let met { note(met.changes, from: device.id) }
             }
         }
     }
 
-    private func askForChanges(on device: String) async {
+    private func show(_ device: String, online: Bool) {
+        if online != connected.contains(device) {
+            if online { connected.insert(device) } else { connected.remove(device) }
+        }
+        let cable = online && isDeviceOnUsb(deviceId: device)
+        if cable != onUsb.contains(device) {
+            if cable { onUsb.insert(device) } else { onUsb.remove(device) }
+        }
+    }
+
+    /// Whether `device` answered; if so, it has `heard` of these changes here.
+    private func noteAnswer(of device: String, _ answered: Bool, heard: [String: String]) {
+        if answered {
+            silent[device] = nil
+            toldThere[device] = heard
+        } else {
+            // Tried less and less often: it gets in touch when it is back.
+            let times = (silent[device]?.times ?? 0) + 1
+            let wait = min(60 * pow(2, Double(times - 1)), 3600)
+            silent[device] = (times, Date().addingTimeInterval(wait))
+        }
+    }
+
+    /// What `device` said has changed there.
+    private func note(_ found: [OtherChanges], from device: String) {
         let rules = Set((overview?.rules ?? []).filter { $0.device == device && $0.state == .ready }
             .map(\.id))
-        guard !rules.isEmpty, running == nil, asking.insert(device).inserted else { return }
-        defer { asking.remove(device) }
-        let found = await changes(on: device)
         // A sync settles them, and could be running by now.
-        guard running == nil else { return }
+        guard !rules.isEmpty, running == nil else { return }
         var next = changedThere.filter { !rules.contains($0.key) }
         for told in found where !told.changeId.isEmpty { next[told.rule] = told }
         guard next != changedThere else { return }
@@ -506,9 +689,11 @@ final class AppModel: ObservableObject {
 
     private func changes(on device: String) async -> [OtherChanges] {
         let (state, config, ignoring) = (stateDirectory, connection, preferences.ignored)
-        return await Task.detached {
-            otherChanges(stateDir: state, deviceId: device, connection: config, ignored: ignoring)
+        let met = await Task.detached {
+            meetDevice(stateDir: state, deviceId: device, connection: config, ignored: ignoring)
         }.value
+        if met == nil { connected.remove(device) }
+        return met?.changes ?? []
     }
 
     /// Changes on both sides that a sync would settle.
@@ -623,10 +808,14 @@ final class AppModel: ObservableObject {
                                  options: options, listener: relay, cancel: handle)
                 }
                 note(finished: !report.cancelled)
-                if !report.cancelled { changedThere[rule.id] = nil }
+                if !report.cancelled {
+                    changedThere[rule.id] = nil
+                    toldThere[rule.device]?[rule.id] = nil
+                }
                 finished(report, of: rule, auto: auto != nil, asked: asked)
             } catch {
                 note(finished: false)
+                if case PeerSyncError.Unreachable = error { connected.remove(rule.device) }
                 // An automatic sync tries again by itself.
                 if auto == nil { showLater(.notice(title: "Could not sync “\(rule.name)”",
                                              text: describe(error, name: rule.deviceName))) }
@@ -1062,6 +1251,7 @@ final class AppModel: ObservableObject {
         vibrate = preferences.vibrate
         usbPhones = preferences.usbPhones
         mirrorDeletes = preferences.mirrorDeletes
+        safetyMinutes = preferences.safetyMinutes
         ignored = preferences.ignored
         deviceName = preferences.deviceName
         // Turning it on restarts the server, which would cut off a device that is syncing.

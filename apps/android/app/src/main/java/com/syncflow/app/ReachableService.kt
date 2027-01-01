@@ -15,10 +15,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Keeps [PhoneServer] answering while the app is hidden: for as long as the
@@ -57,15 +59,21 @@ class ReachableService : Service() {
         // Android may have ended the whole app and only brought this back.
         if (!server.running) {
             prepareData(this)
-            runCatching { server.start(filesDir.path, preferences.deviceName) }
+            runCatching { server.start(filesDir.path, preferences.deviceName, visible = false) }
         }
         // Without an intent, Android restarted it.
         if (intent == null) wanted = true
         watching?.cancel()
         watching = scope.launch {
             var news = server.news
+            var event = PhoneServer.events.value
             while (isActive && wanted && (preferences.stayReachable || server.syncing)) {
-                delay(1_000)
+                // Sleeps until a device does something or the app is back. Only the end of a sync
+                // is not told.
+                withTimeoutOrNull(if (server.syncing) 5_000 else Long.MAX_VALUE) {
+                    PhoneServer.events.first { it != event }
+                }
+                event = PhoneServer.events.value
                 if (server.news != news) {
                     news = server.news
                     tellQuestions()
@@ -156,6 +164,7 @@ class ReachableService : Service() {
          */
         fun release() {
             wanted = false
+            PhoneServer.events.update { it + 1 }
         }
     }
 }

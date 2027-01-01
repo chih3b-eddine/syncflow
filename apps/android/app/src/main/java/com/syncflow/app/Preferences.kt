@@ -58,6 +58,11 @@ class Preferences(context: Context) {
         get() = prefs.getBoolean("mirrorDeletes", false)
         set(value) = prefs.edit().putBoolean("mirrorDeletes", value).apply()
 
+    /** Minutes between looks for changes that went unnoticed; 0 for never. */
+    var safetyMinutes: Int
+        get() = prefs.getInt("safetyMinutes", 60)
+        set(value) = prefs.edit().putInt("safetyMinutes", value).apply()
+
     /** Ids of rules whose sync was paused; they wait for "Resume". */
     var paused: Set<String>
         get() = prefs.getStringSet("paused", emptySet()).orEmpty().toSet()
