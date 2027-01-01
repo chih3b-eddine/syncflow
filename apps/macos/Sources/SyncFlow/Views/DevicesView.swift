@@ -7,10 +7,10 @@ struct ScreenScroll<Content: View>: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 16, content: content)
-                .padding(.horizontal, 24)
-                .padding(.top, 8)
-                .padding(.bottom, 130)
+            VStack(spacing: 10, content: content)
+                .padding(.horizontal, 16)
+                .padding(.top, 2)
+                .padding(.bottom, 84)
         }
     }
 }
@@ -26,53 +26,58 @@ struct DevicesView: View {
 
     var body: some View {
         ScreenScroll {
-            CompactGrid {
+            FlatList {
+                FlatRow(height: 26) {
+                    Color.clear.frame(width: 18, height: 1)
+                    ColumnTitle("Device").frame(maxWidth: .infinity, alignment: .leading)
+                    ColumnTitle("Status").frame(maxWidth: .infinity, alignment: .leading)
+                    ColumnTitle("Rules").frame(maxWidth: .infinity, alignment: .leading)
+                    Color.clear.frame(width: 30, height: 1)
+                }
                 thisDevice
-                ForEach(Array((model.overview?.devices ?? []).enumerated()), id: \.element.id) {
-                    DeviceCard(device: $0.element, index: $0.offset + 1)
+                ForEach(model.overview?.devices ?? []) { DeviceRow(device: $0) }
+            }
+            if model.usbPhone == .waiting {
+                GlassCard {
+                    Heading("Phone on the cable")
+                    Note("Unlock it and open SyncFlow. If Android asks whether to open "
+                        + "SyncFlow for this USB accessory, choose OK.")
                 }
-                if model.usbPhone == .waiting {
-                    GlassCard {
-                        Heading("Phone on the cable")
-                        Note("Unlock it and open SyncFlow. If Android asks whether to open "
-                            + "SyncFlow for this USB accessory, choose OK.")
-                    }
-                }
-                if model.overview?.devices.isEmpty == true {
-                    GlassCard(index: 1) {
-                        Heading("Add your first device")
-                        Note("Press + at the top to pair your phone, or to add an SSD. Then add a "
-                            + "rule to choose which folders are kept in sync.")
-                    }
+            }
+            if model.overview?.devices.isEmpty == true {
+                GlassCard(index: 1) {
+                    Heading("Add your first device")
+                    Note("Press “Add a device” at the top to pair your phone, or to add an SSD. "
+                        + "Then add a rule to choose which folders are kept in sync.")
                 }
             }
         }
     }
 
     private var thisDevice: some View {
-        GlassCard {
-            HStack(spacing: 12) {
-                IconTile(symbol: "laptopcomputer")
-                VStack(alignment: .leading, spacing: 2) {
-                    Heading(model.deviceName)
-                    Note("This Mac")
+        FlatRow(height: 44) {
+            Image(systemName: "laptopcomputer").frame(width: 18)
+            Text(model.deviceName).fontWeight(.semibold).lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Chip("This Mac", color: palette.accentText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Group {
+                if let overview = model.overview {
+                    Note("\(count(Int(overview.usage.files), "file")) · "
+                        + "\(count(Int(overview.usage.folders), "folder")) · "
+                        + formatBytes(overview.usage.bytes))
                 }
-                Spacer()
-                Chip("This Mac", color: palette.accentText)
             }
-            if let overview = model.overview {
-                Note("\(count(Int(overview.usage.files), "file")) · "
-                    + "\(count(Int(overview.usage.folders), "folder")) · \(formatBytes(overview.usage.bytes))")
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Color.clear.frame(width: 30, height: 1)
         }
     }
 }
 
-private struct DeviceCard: View {
+private struct DeviceRow: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.palette) private var palette
     let device: DeviceSummary
-    let index: Int
 
     private var online: Bool { model.connected.contains(device.id) }
     private var isDrive: Bool { device.kind == .drive }
@@ -81,19 +86,16 @@ private struct DeviceCard: View {
     }
 
     var body: some View {
-        GlassCard(index: index) {
-            HStack(spacing: 12) {
-                IconTile(symbol: deviceSymbol(device))
-                VStack(alignment: .leading, spacing: 2) {
-                    Heading(device.name)
-                    Note(connection, color: online ? palette.ok : palette.mute)
-                }
-                Spacer()
-                RoundButton(symbol: "ellipsis", label: "Remove \(device.name)", filled: false) {
-                    model.sheet = .remove(device)
-                }
-            }
-            ItemRow(action: {
+        FlatRow(height: 44) {
+            Image(systemName: deviceSymbol(device)).frame(width: 18)
+            Text(device.name).fontWeight(.semibold).lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(connection)
+                .font(.system(size: 13))
+                .foregroundColor(online ? palette.ok : palette.mute)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            RowOpener(action: {
                 if rules.isEmpty {
                     model.newRule(with: device.id)
                 } else {
@@ -101,12 +103,14 @@ private struct DeviceCard: View {
                     model.show(.rules)
                 }
             }) {
-                Text(rules.isEmpty ? "No rules yet" : rules.map(\.name).joined(separator: ", "))
-                    .font(.system(size: 14))
-                    .lineLimit(2)
-                Spacer()
-                Note(rules.isEmpty ? "Add a rule" : count(rules.count, "rule"),
-                     color: palette.accentText)
+                (Text(rules.isEmpty ? "No rules yet" : rules.map(\.name).joined(separator: ", "))
+                    + Text(rules.isEmpty ? " · Add a rule" : " · \(count(rules.count, "rule"))")
+                        .foregroundColor(palette.accentText))
+                    .font(.system(size: 13))
+                    .lineLimit(1)
+            }
+            RoundButton(symbol: "ellipsis", label: "Remove \(device.name)", filled: false) {
+                model.sheet = .remove(device)
             }
         }
     }

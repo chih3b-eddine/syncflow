@@ -1,9 +1,11 @@
 package com.syncflow.app
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 
 enum class ThemeChoice { LIGHT, DARK, SYSTEM }
 
@@ -57,6 +59,12 @@ val LightPalette = Palette(
 )
 
 val LocalPalette = staticCompositionLocalOf { DarkPalette }
+
+/** How round things are: nearly square. Cards, buttons, fields and sheets. */
+val CardShape = RoundedCornerShape(8.dp)
+
+/** Chips, badges and other small things. */
+val SmallShape = RoundedCornerShape(4.dp)
 
 /** The icon's blue, purple and pink, deep enough for white text on top. */
 val ButtonBrush = Brush.linearGradient(listOf(Color(0xFF1F6FA8), Color(0xFF8A3FA6), Color(0xFFC41D5F)))

@@ -57,12 +57,15 @@ struct SettingsView: View {
                       help: "Switches any Android phone you plug in; stops file transfer to it",
                       isOn: $model.usbPhones)
             SwitchRow(title: "Check for updates", help: "Once a day", isOn: $updates.checkEnabled)
-            Note("Look for missed changes")
+            RowLine()
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Look for missed changes")
+                Note("Changes are sent when they happen. This is a check in case one was missed.")
+            }
             DragSegments(titles: SafetyCheck.titles,
                          selected: SafetyCheck.minutes.firstIndex(of: model.safetyMinutes) ?? 1) {
                 model.safetyMinutes = SafetyCheck.minutes[$0]
             }
-            Note("Changes are sent when they happen. This is a check in case one was missed.")
             fact("Encryption", "Set up by the pairing code", "Always on")
             fact("Deletions", "You approve them at each sync",
                  model.mirrorDeletes ? "Ask, except in mirrors" : "Always ask")
@@ -89,7 +92,7 @@ struct SettingsView: View {
                 Text("Check for updates now")
                 Spacer()
                 if model.checkingUpdate {
-                    InfinitySpinner(width: 36)
+                    InfinitySpinner(width: 26)
                 } else {
                     Note("v\(SyncFlowVersion.current)")
                 }
@@ -107,6 +110,7 @@ struct SettingsView: View {
 
     @ViewBuilder
     private var oldCopies: some View {
+        RowLine()
         Text("Space for old copies")
         Note("Deleted and replaced files of each sync folder, on this Mac and on drives it "
             + "syncs. The oldest go first.")
@@ -134,12 +138,14 @@ struct SettingsView: View {
 
     private func fact(_ title: String, _ help: String, _ value: String) -> some View {
         HStack {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 1) {
                 Text(title)
                 Note(help)
             }
             Spacer()
             Chip(value)
         }
+        .padding(.top, 6)
+        .overlay(alignment: .top) { RowLine() }
     }
 }

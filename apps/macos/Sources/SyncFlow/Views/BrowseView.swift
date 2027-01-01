@@ -17,7 +17,7 @@ private struct Growing: Shape {
         let area = CGRect(x: between(card.minX, rect.minX), y: between(card.minY, rect.minY),
                           width: max(between(card.width, rect.width), 0),
                           height: max(between(card.height, rect.height), 0))
-        return Path(roundedRect: area, cornerRadius: max(28 * (1 - open), 0), style: .continuous)
+        return Path(roundedRect: area, cornerRadius: max(Corner.card * (1 - open), 0), style: .continuous)
     }
 }
 
@@ -72,42 +72,42 @@ struct BrowseView: View {
     }
 
     private var content: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
             header
             if let running = model.running, running.ruleId == rule.id {
-                Bar(fraction: running.progress ?? 0).padding(.horizontal, 24)
+                Bar(fraction: running.progress ?? 0).padding(.horizontal, 16)
             }
-            tabs.padding(.horizontal, 24)
+            tabs.padding(.horizontal, 16)
             switch model.browseTab {
             case .files: FilesList(rule: rule)
             case .duplicates: DuplicatesList(rule: rule)
-            case .deleted: DeletedList(folder: rule.folder).padding(.horizontal, 24)
+            case .deleted: DeletedList(folder: rule.folder).padding(.horizontal, 16)
             }
         }
-        .padding(.top, 18)
+        .padding(.top, 30)
     }
 
     private var header: some View {
         let status = ruleStatus(rule, model, palette)
         let way = rule.mode == .twoWay ? "Both ways with"
             : "\(rule.mode.label) \(rule.source == .thisDevice ? "to" : "of")"
-        return HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(rule.name).font(.system(size: 24, weight: .bold)).lineLimit(1)
+        return HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(rule.name).font(.system(size: 20, weight: .bold)).lineLimit(1)
                 (Text("\(way) \(rule.deviceName) · ").foregroundColor(palette.mute)
                     + Text(status.text).foregroundColor(status.color))
-                    .font(.system(size: 13))
+                    .font(.system(size: 12))
             }
             Spacer()
             RuleAction(rule: rule)
-            RoundButton(symbol: "ellipsis", label: "Edit \(rule.name)", filled: false) {
+            RoundButton(symbol: "ellipsis", label: "Edit \(rule.name)") {
                 model.edit(rule)
             }
             .disabled(model.running?.ruleId == rule.id)
-            RoundButton(symbol: "arrow.down.right.and.arrow.up.left", label: "Close") { shrink() }
+            RoundButton(symbol: "xmark", label: "Close") { shrink() }
                 .keyboardShortcut(model.sheet == nil ? .cancelAction : nil)
         }
-        .padding(.horizontal, 24)
+        .padding(.horizontal, 16)
     }
 
     private var tabs: some View {
@@ -118,7 +118,7 @@ struct BrowseView: View {
                             selected: BrowseTab.allCases.firstIndex(of: model.browseTab) ?? 0) {
             model.browseTab = BrowseTab.allCases[$0]
         }
-        .frame(maxWidth: 420)
+        .frame(maxWidth: 360)
     }
 }
 
@@ -147,22 +147,35 @@ private struct FilesList: View {
                 ToolChip(title: filters == 0 ? "Filter" : "Filtered (\(filters))",
                          selected: filters > 0,
                          symbol: "line.3.horizontal.decrease") { model.sheet = .filter }
-                ToolChip(title: "Sort: \(view.sort.label)",
+                ToolChip(title: view.sort.label,
                          symbol: "arrow.up.arrow.down") { model.sheet = .sort }
             }
             PathBar(root: shownPath(rule.folder), directory: view.directory, open: open)
         }
-        .padding(.horizontal, 24)
+        .padding(.horizontal, 16)
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 10) {
-                if listing.entries.isEmpty {
-                    Note(listing.filtered ? "Nothing matches." : "This folder is empty.")
+            Group {
+            if listing.entries.isEmpty {
+                Note(listing.filtered ? "Nothing matches." : "This folder is empty.")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                FlatList {
+                    FlatRow(height: 26) {
+                        Color.clear.frame(width: 18, height: 1)
+                        ColumnTitle("Name").frame(maxWidth: .infinity, alignment: .leading)
+                        ColumnTitle("Size").frame(width: 84, alignment: .trailing)
+                        ColumnTitle("Changed").frame(width: 100, alignment: .leading)
+                        ColumnTitle("Also on").frame(minWidth: 90, alignment: .trailing)
+                    }
+                    LazyVStack(spacing: 0) {
+                        ForEach(listing.entries) { row($0) }
+                    }
                 }
-                ForEach(listing.entries) { row($0) }
             }
-            .padding(.horizontal, 24)
+            }
+            .padding(.horizontal, 16)
             .padding(.top, 2)
-            .padding(.bottom, 28)
+            .padding(.bottom, 20)
         }
     }
 
@@ -171,31 +184,29 @@ private struct FilesList: View {
     }
 
     private func row(_ entry: Entry) -> some View {
-        ItemRow(action: {
+        FlatRow(action: {
             if entry.isFolder {
                 open(entry.path)
             } else {
                 model.sheet = .preview(path: entry.path, folder: rule.folder, duplicate: nil)
             }
         }, folder: entry.isFolder) {
-            if entry.isFolder {
-                Image(systemName: "folder.fill")
-                    .font(.system(size: 19))
-                    .foregroundColor(.white)
-                    .frame(width: 46, height: 46)
-                    .background(Brand.button, in: RoundedRectangle(cornerRadius: 16,
-                                                                   style: .continuous))
-            } else {
-                IconTile(symbol: symbol(entry.kind))
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(entry.name).lineLimit(1)
-                Note(detail(entry))
-            }
-            Spacer()
+            Image(systemName: entry.isFolder ? "folder" : symbol(entry.kind))
+                .font(.system(size: 13))
+                .foregroundColor(entry.isFolder ? palette.accentText : palette.mute)
+                .frame(width: 18)
+            (Text(entry.name).fontWeight(entry.isFolder ? .semibold : .regular)
+                + Text(entry.isFolder ? " · \(count(Int(entry.files), "file"))" : "")
+                    .foregroundColor(palette.mute))
+                .font(.system(size: 13))
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Note(formatBytes(entry.size)).frame(width: 84, alignment: .trailing)
+            Note(day(entry.mtime)).lineLimit(1).frame(width: 100, alignment: .leading)
             HStack(spacing: 6) {
                 ForEach(sharing, id: \.device) { chip($0, entry) }
             }
+            .frame(minWidth: 90, alignment: .trailing)
         }
     }
 
@@ -212,11 +223,6 @@ private struct FilesList: View {
         case .videos: return "film"
         default: return "doc"
         }
-    }
-
-    private func detail(_ entry: Entry) -> String {
-        let rest = "\(formatBytes(entry.size)) · \(day(entry.mtime))"
-        return entry.isFolder ? "\(count(Int(entry.files), "file")) · \(rest)" : rest
     }
 
     private func chip(_ rule: RuleSummary, _ entry: Entry) -> Chip {
@@ -247,14 +253,14 @@ private struct PathBar: View {
                         open(parts.prefix(index).joined(separator: "/"))
                     } label: {
                         Text(name)
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
                             .foregroundColor(index == parts.count
                                 ? palette.text : palette.accentText)
                             .lineLimit(1)
-                            .padding(.horizontal, 6)
-                            .frame(minHeight: 28)
+                            .padding(.horizontal, 4)
+                            .frame(minHeight: 22)
                     }
-                    .buttonStyle(Bounce(corner: 10))
+                    .buttonStyle(Bounce(corner: 4))
                 }
             }
         }
@@ -295,12 +301,12 @@ private struct DuplicatesList: View {
             Nothing(title: "Clean duplicates on \(source.deviceName)",
                     text: "This folder is a \(source.mode.label.lowercased()) of \(source.deviceName). "
                         + "Copies removed only here would come back at the next sync.")
-                .padding(.horizontal, 24)
+                .padding(.horizontal, 16)
         } else {
             let groups = rule.files.duplicates(rule: keep).groups
             if groups.isEmpty {
                 Nothing(title: "No duplicates", text: "No two files in this folder are identical.")
-                    .padding(.horizontal, 24)
+                    .padding(.horizontal, 16)
             } else {
                 list(groups)
             }
@@ -322,7 +328,7 @@ private struct DuplicatesList: View {
                     card($0.element, index: $0.offset)
                 }
             }
-            .padding(.horizontal, 24)
+            .padding(.horizontal, 16)
             .padding(.top, 2)
             .padding(.bottom, 20)
         }
@@ -342,7 +348,7 @@ private struct DuplicatesList: View {
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 0) {
                     Note("You can free up")
-                    Text(formatBytes(freed)).font(.system(size: 28, weight: .bold))
+                    Text(formatBytes(freed)).font(.system(size: 20, weight: .bold))
                 }
                 Spacer()
                 HStack(spacing: 8) {
@@ -360,7 +366,7 @@ private struct DuplicatesList: View {
                     + "your choice applies to all of them.")
             }
         }
-        .padding(.horizontal, 24)
+        .padding(.horizontal, 16)
     }
 
     private func bottom(_ paths: [String]) -> some View {
@@ -368,7 +374,7 @@ private struct DuplicatesList: View {
         let others = model.rules(at: rule.folder).filter { $0.mode != .backup }
         let shared = model.rules(at: rule.folder).filter { $0.id != rule.id }.map(\.name)
         let noun = paths.count == 1 ? "copy" : "copies"
-        return HStack(spacing: 28) {
+        return HStack(spacing: 16) {
             if !others.isEmpty {
                 SwitchRow(title: "Also remove on \(names(Array(Set(others.map(\.deviceName))).sorted()))",
                           help: "At the next sync, without asking again"
@@ -382,9 +388,9 @@ private struct DuplicatesList: View {
             }
             .disabled(paths.isEmpty || model.running != nil)
         }
-        .padding(.horizontal, 24)
-        .padding(.top, 14)
-        .padding(.bottom, 18)
+        .padding(.horizontal, 16)
+        .padding(.top, 10)
+        .padding(.bottom, 12)
         .overlay(alignment: .top) { palette.line.frame(height: 1) }
     }
 
@@ -404,7 +410,7 @@ private struct DuplicatesList: View {
                         model.sheet = .preview(path: copy.path, folder: rule.folder,
                                                duplicate: duplicate)
                     }) {
-                        Text(copy.path).font(.system(size: 14))
+                        Text(copy.path).font(.system(size: 12, design: .monospaced)).lineLimit(2)
                         Note("Modified \(day(copy.mtime))")
                     }
                     ToolChip(title: remove ? "Remove" : "Keep",
@@ -432,8 +438,8 @@ struct DeletedList: View {
 
     var body: some View {
         let files = showsReplaced ? replaced : deleted
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
                 ToolChip(title: "Deleted (\(deleted.count))", selected: !showsReplaced) {
                     showsReplaced = false
                 }
@@ -449,7 +455,7 @@ struct DeletedList: View {
                             + "restored from this page.")
             } else {
                 ScrollView {
-                    LazyVStack(spacing: 10) {
+                    LazyVStack(spacing: 6) {
                         ForEach(files) { row($0) }
                     }
                     .padding(.top, 2)

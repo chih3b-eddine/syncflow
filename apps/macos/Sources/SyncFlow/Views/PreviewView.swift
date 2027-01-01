@@ -30,7 +30,7 @@ struct FilePreview: View {
         if url.pathExtension.lowercased() == "pdf" {
             PDFPages(url: url)
                 .frame(height: 360)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .clipShape(Corner.shape)
         } else {
             switch kindOf(path: url.path) {
             case .music: MediaPreview(url: url, video: false)
@@ -56,7 +56,7 @@ private struct NoPreview: View {
             }
             .foregroundColor(.white)
             .frame(width: 150, height: 180)
-            .background(Brand.button, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .background(Brand.button, in: Corner.shape)
             Note("No preview for this file.")
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
         }
@@ -101,7 +101,7 @@ private struct ImagePreview: View {
                 if let picture {
                     Image(decorative: picture, scale: 1)
                         .resizable()
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .clipShape(Corner.shape)
                         .accessibilityLabel(url.lastPathComponent)
                 } else {
                     InfinitySpinner(width: 56)
@@ -170,7 +170,7 @@ private struct MediaPreview: View {
                 .foregroundColor(.white)
                 .frame(width: 140, height: 140)
                 .background(Brand.button,
-                            in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+                            in: Corner.shape)
         }
     }
 

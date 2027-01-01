@@ -74,28 +74,28 @@ private fun DeviceStats(name: String, whenSeen: String, usage: Usage, index: Int
             Heading(name, Modifier.weight(1f))
             Note(whenSeen)
         }
-        Row(Modifier.fillMaxWidth()) {
-            Figure("%,d".format(usage.files.toLong()), "files", Modifier.weight(1f))
-            Figure("%,d".format(usage.folders.toLong()), "folders", Modifier.weight(1f))
-            Figure(formatBytes(total), "total", Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            Figure("%,d".format(usage.files.toLong()), "files")
+            Figure("%,d".format(usage.folders.toLong()), "folders")
+            Figure(formatBytes(total), "total")
         }
         if (usage.kinds.isEmpty()) return@GlassCard
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             usage.kinds.forEach { slice ->
                 val kind = slice.kind
                 val share = if (total == 0L) 0f else slice.bytes.toFloat() / total
                 val picked = chosen == kind
-                val height by animateDpAsState(if (picked) 30.dp else 16.dp, label = "segment")
+                val height by animateDpAsState(if (picked) 18.dp else 8.dp, label = "segment")
                 Box(
                     Modifier
                         // Small groups keep enough width to be tapped.
                         .weight(maxOf(share, 0.05f))
-                        .height(44.dp)
+                        .height(32.dp)
                         .semantics { contentDescription = "${kind.label} on $name" }
                         .bounce(corner = 8.dp) { chosen = if (picked) null else kind },
                     Alignment.Center,
                 ) {
-                    val shape = RoundedCornerShape(6.dp)
+                    val shape = RoundedCornerShape(2.dp)
                     val outline = if (picked) Modifier.border(2.dp, LocalPalette.current.text, shape) else Modifier
                     Box(
                         Modifier.fillMaxWidth().height(height).clip(shape)
@@ -130,13 +130,13 @@ private fun DeviceStats(name: String, whenSeen: String, usage: Usage, index: Int
 
 @Composable
 private fun Dot(kind: FileKind) {
-    Box(Modifier.size(9.dp).clip(RoundedCornerShape(3.dp)).background(Color(kind.color)))
+    Box(Modifier.size(8.dp).clip(RoundedCornerShape(2.dp)).background(Color(kind.color)))
 }
 
 @Composable
-private fun Figure(value: String, name: String, modifier: Modifier) {
-    Column(modifier) {
-        Label(value, size = 20.sp, weight = FontWeight.Bold)
-        Note(name)
+private fun Figure(value: String, name: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
+        Label(value, size = 17.sp, weight = FontWeight.Bold)
+        Note(name, Modifier.padding(bottom = 2.dp))
     }
 }

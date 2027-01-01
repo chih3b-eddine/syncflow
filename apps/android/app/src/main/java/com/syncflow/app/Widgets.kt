@@ -64,7 +64,7 @@ private fun Modifier.glow(amount: () -> Float, corner: Dp) = drawWithContent {
     drawContent()
     val strength = amount()
     if (strength > 0f) {
-        val radius = CornerRadius(minOf(corner.toPx(), size.minDimension / 2))
+        val radius = CornerRadius(minOf(corner.toPx(), 8.dp.toPx(), size.minDimension / 2))
         drawRoundRect(BrightBrush, cornerRadius = radius, alpha = 0.22f * strength)
         drawRoundRect(BrightBrush, cornerRadius = radius, alpha = 0.9f * strength, style = Stroke(2.dp.toPx()))
     }
@@ -170,20 +170,15 @@ fun Label(
 
 @Composable
 fun Note(text: String, modifier: Modifier = Modifier, color: Color = LocalPalette.current.mute) =
-    Label(text, modifier, size = 13.sp, color = color)
+    Label(text, modifier, size = 12.sp, color = color)
 
 @Composable
 fun Heading(text: String, modifier: Modifier = Modifier) =
-    Label(text, modifier, size = 17.sp, weight = FontWeight.SemiBold)
+    Label(text, modifier, size = 15.sp, weight = FontWeight.SemiBold)
 
 /** A card that rises into place, [index] staggering it after the ones above. */
 @Composable
-fun GlassCard(
-    modifier: Modifier = Modifier,
-    index: Int = 0,
-    compact: Boolean = false,
-    content: @Composable ColumnScope.() -> Unit,
-) {
+fun GlassCard(modifier: Modifier = Modifier, index: Int = 0, content: @Composable ColumnScope.() -> Unit) {
     val arrival = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         delay(70L * index.coerceAtMost(6))
@@ -200,9 +195,9 @@ fun GlassCard(
                 scaleY = scale
             }
             .pressable()
-            .glass(RoundedCornerShape(28.dp))
-            .padding(if (compact) 14.dp else 18.dp),
-        verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
+            .glass(CardShape)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         content = content,
     )
 }
@@ -214,7 +209,7 @@ fun GlassCard(
 @Composable
 fun CompactGrid(modifier: Modifier = Modifier, content: @Composable () -> Unit) =
     Layout(content, modifier) { cards, room ->
-        val gap = 14.dp.roundToPx()
+        val gap = 8.dp.roundToPx()
         val columns = ((room.maxWidth + gap) / (340.dp.roundToPx() + gap)).coerceAtLeast(1)
         val width = (room.maxWidth - gap * (columns - 1)) / columns
         val ends = IntArray(columns)
@@ -238,20 +233,21 @@ fun Symbol(
 ) = Icon(icon, contentDescription = null, modifier = modifier.size(size), tint = color)
 
 @Composable
-fun IconTile(icon: ImageVector, size: Dp = 46.dp) {
-    Box(Modifier.size(size).glass(RoundedCornerShape(size * 0.35f)), Alignment.Center) {
+fun IconTile(icon: ImageVector, size: Dp = 34.dp) {
+    Box(Modifier.size(size).glass(CardShape), Alignment.Center) {
         Symbol(icon, size = size * 0.43f)
     }
 }
 
 @Composable
 fun RoundButton(icon: ImageVector, description: String, filled: Boolean = true, onClick: () -> Unit) {
-    val surface = if (filled) Modifier.glass(CircleShape) else Modifier
+    val surface = if (filled) Modifier.glass(CardShape) else Modifier
     Box(
-        Modifier.size(44.dp).bounce(onClick = onClick).then(surface),
+        Modifier.size(36.dp).bounce(onClick = onClick).then(surface),
         Alignment.Center,
     ) {
-        Icon(icon, description, Modifier.size(20.dp), tint = LocalPalette.current.text)
+        val ink = if (filled) LocalPalette.current.text else LocalPalette.current.mute
+        Icon(icon, description, Modifier.size(17.dp), tint = ink)
     }
 }
 
@@ -259,9 +255,9 @@ fun RoundButton(icon: ImageVector, description: String, filled: Boolean = true, 
 fun Chip(text: String, color: Color = LocalPalette.current.mute) {
     Box(
         Modifier
-            .border(1.dp, LocalPalette.current.line, RoundedCornerShape(20.dp))
-            .padding(horizontal = 9.dp, vertical = 3.dp),
-    ) { Label(text, size = 12.sp, weight = FontWeight.SemiBold, color = color, lines = 1) }
+            .border(1.dp, LocalPalette.current.line, SmallShape)
+            .padding(horizontal = 6.dp, vertical = 1.dp),
+    ) { Label(text, size = 11.sp, weight = FontWeight.SemiBold, color = color, lines = 1) }
 }
 
 /** The main action, filled with the accent colour, or a quieter glass one. */
@@ -277,16 +273,16 @@ fun PillButton(
     onClick: () -> Unit,
 ) {
     val palette = LocalPalette.current
-    val shape = RoundedCornerShape(24.dp)
+    val shape = CardShape
     val surface = if (primary) Modifier.clip(shape).background(ButtonBrush) else Modifier.glass(shape)
     val ink = color ?: if (primary) Color.White else palette.text
     Row(
         modifier
-            .heightIn(min = 44.dp)
+            .heightIn(min = 36.dp)
             .graphicsLayer { alpha = if (enabled) 1f else 0.5f }
-            .bounce(enabled, 24.dp, onClick = onClick)
+            .bounce(enabled, 8.dp, onClick = onClick)
             .then(surface)
-            .padding(horizontal = 18.dp),
+            .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -294,10 +290,10 @@ fun PillButton(
             InfinitySpinner()
             Spacer(Modifier.width(8.dp))
         } else if (icon != null) {
-            Symbol(icon, size = 16.dp, color = ink)
-            Spacer(Modifier.width(8.dp))
+            Symbol(icon, size = 15.dp, color = ink)
+            Spacer(Modifier.width(6.dp))
         }
-        Label(text, weight = FontWeight.SemiBold, color = ink, lines = 1)
+        Label(text, size = 13.sp, weight = FontWeight.SemiBold, color = ink, lines = 1)
     }
 }
 
@@ -314,23 +310,23 @@ fun ItemRow(
     } else {
         Modifier.pressable(20.dp)
     }
-    val shape = RoundedCornerShape(20.dp)
+    val shape = CardShape
     val surface = if (folder) {
         Modifier
             .clip(shape)
-            .background(BrightBrush, alpha = 0.2f)
-            .border(1.dp, LocalPalette.current.accent.copy(alpha = 0.6f), shape)
+            .background(LocalPalette.current.accent.copy(alpha = 0.16f))
+            .border(1.dp, LocalPalette.current.line, shape)
     } else {
         Modifier.glass(shape)
     }
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
+            .heightIn(min = 44.dp)
             .then(touch)
             .then(surface)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = 12.dp, vertical = 5.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
     )
@@ -348,28 +344,28 @@ fun ToolChip(
     onClick: () -> Unit,
 ) {
     val palette = LocalPalette.current
-    val shape = RoundedCornerShape(20.dp)
+    val shape = CardShape
     val surface = if (selected) Modifier.clip(shape).background(ButtonBrush) else Modifier.glass(shape)
     val ink = color ?: if (selected) Color.White else palette.text
     Row(
-        modifier.heightIn(min = 40.dp).bounce(corner = 20.dp, onClick = onClick).then(surface)
-            .padding(horizontal = 14.dp),
+        modifier.heightIn(min = 34.dp).bounce(corner = 8.dp, onClick = onClick).then(surface)
+            .padding(horizontal = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
     ) {
         if (spinning) {
             InfinitySpinner()
         } else if (icon != null) {
             Symbol(icon, size = 16.dp, color = ink)
         }
-        Label(text, size = 13.sp, weight = FontWeight.SemiBold, color = ink, lines = 1)
+        Label(text, size = 12.sp, weight = FontWeight.SemiBold, color = ink, lines = 1)
     }
 }
 
 @Composable
 fun Bar(fraction: Float) {
     val palette = LocalPalette.current
-    val shape = RoundedCornerShape(6.dp)
+    val shape = RoundedCornerShape(2.dp)
     Box(Modifier.fillMaxWidth().height(6.dp).clip(shape).background(palette.line)) {
         Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).fillMaxHeight().background(BrightBrush, shape))
     }
@@ -379,31 +375,32 @@ fun Bar(fraction: Float) {
 fun Toggle(name: String, help: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     val palette = LocalPalette.current
     val knob by animateDpAsState(
-        if (checked) 23.dp else 3.dp,
+        if (checked) 21.dp else 3.dp,
         Motion.spring(),
         label = "knob",
     )
+    RowLine()
     Row(
         Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Label(name)
-            Note(help)
+            if (help.isNotEmpty()) Note(help)
         }
         Box(
             Modifier
-                .size(52.dp, 32.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .size(42.dp, 24.dp)
+                .clip(RoundedCornerShape(6.dp))
                 .background(if (checked) ButtonBrush else SolidColor(palette.line))
-                .bounce(corner = 16.dp) { onChange(!checked) },
+                .bounce(corner = 6.dp) { onChange(!checked) },
         ) {
             Box(
                 Modifier
                     .offset { IntOffset(knob.roundToPx(), 3.dp.roundToPx()) }
-                    .size(26.dp)
-                    .background(Color.White, CircleShape),
+                    .size(18.dp)
+                    .background(if (checked) Color.White else palette.mute, SmallShape),
             )
         }
     }
@@ -416,30 +413,29 @@ fun Segments(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     var dragged by remember { mutableStateOf<Float?>(null) }
     val pill = liquidPill(dragged ?: selected.toFloat(), dragged != null)
     BoxWithConstraints(
-        Modifier.fillMaxWidth().glass(RoundedCornerShape(26.dp)).padding(4.dp)
+        Modifier.fillMaxWidth().glass(CardShape).padding(2.dp)
             .dragToChoose(options.size, { dragged = it }, onSelect),
     ) {
         val slot = maxWidth / options.size
         Box(
             Modifier
                 .offset(x = slot * pill.left)
-                .size(slot * pill.width, 40.dp)
+                .size(slot * pill.width, 32.dp)
                 .graphicsLayer {
                     scaleX = pill.lift
                     scaleY = pill.lift * pill.squash
                 }
-                .clip(RoundedCornerShape(22.dp))
-                .background(BrightBrush, alpha = if (dragged != null) 0.5f else 0.34f)
-                .border(1.dp, palette.line, RoundedCornerShape(22.dp)),
+                .clip(RoundedCornerShape(6.dp))
+                .background(BrightBrush, alpha = if (dragged != null) 0.5f else 0.34f),
         )
         Row(Modifier.fillMaxWidth()) {
             options.forEachIndexed { index, option ->
                 Box(
-                    Modifier.weight(1f).height(40.dp).bounce { onSelect(index) },
+                    Modifier.weight(1f).height(32.dp).bounce { onSelect(index) },
                     Alignment.Center,
                 ) {
                     val ink = if (index == selected) palette.text else palette.mute
-                    Label(option, size = 13.sp, weight = FontWeight.SemiBold, color = ink)
+                    Label(option, size = 12.sp, weight = FontWeight.SemiBold, color = ink, lines = 1)
                 }
             }
         }
@@ -457,7 +453,7 @@ fun Field(value: String, placeholder: String, onChange: (String) -> Unit) {
         cursorBrush = SolidColor(palette.accentText),
         decorationBox = { inner ->
             Box(
-                Modifier.fillMaxWidth().height(46.dp).glass(RoundedCornerShape(23.dp)).padding(horizontal = 18.dp),
+                Modifier.fillMaxWidth().height(38.dp).glass(CardShape).padding(horizontal = 10.dp),
                 Alignment.CenterStart,
             ) {
                 if (value.isEmpty()) Note(placeholder)
@@ -499,9 +495,9 @@ fun BottomSheet(title: String?, onClose: () -> Unit, content: @Composable Column
                     .heightIn(max = 640.dp)
                     // Taps on the sheet must not reach the dimmed screen.
                     .clickable(remember { MutableInteractionSource() }, indication = null) {}
-                    .glass(RoundedCornerShape(34.dp), palette.sheet)
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .glass(CardShape, palette.sheet)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Heading(shownTitle, Modifier.weight(1f))
@@ -511,10 +507,40 @@ fun BottomSheet(title: String?, onClose: () -> Unit, content: @Composable Column
                 val scroll = key(shownTitle) { rememberScrollState() }
                 Column(
                     Modifier.weight(1f, fill = false).verticalScroll(scroll),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                     content = content,
                 )
             }
         }
+    }
+}
+
+/** A line between the rows of a card. */
+@Composable
+fun RowLine() = Box(Modifier.fillMaxWidth().height(1.dp).background(LocalPalette.current.line))
+
+/** Rows that run from edge to edge on one surface, with a line under each. */
+@Composable
+fun FlatList(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
+    Column(modifier.fillMaxWidth().glass(CardShape), content = content)
+
+/** A row of a [FlatList]; tappable with [onClick]. Folders are tinted. */
+@Composable
+fun FlatRow(
+    onClick: (() -> Unit)? = null,
+    folder: Boolean = false,
+    linger: Boolean = false,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val palette = LocalPalette.current
+    val touch = if (onClick != null) Modifier.bounce(corner = 0.dp, linger = linger, onClick = onClick) else Modifier
+    Column(touch.background(if (folder) palette.accent.copy(alpha = 0.16f) else Color.Transparent)) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 46.dp).padding(horizontal = 12.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content,
+        )
+        RowLine()
     }
 }

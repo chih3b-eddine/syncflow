@@ -430,7 +430,7 @@ private fun CheckedSheet(model: AppViewModel, sheet: Sheet.Checked) {
         Image(
             painterResource(R.drawable.logo),
             contentDescription = null,
-            modifier = Modifier.size(84.dp).clip(RoundedCornerShape(22.dp)),
+            modifier = Modifier.size(84.dp).clip(CardShape),
         )
         when {
             sheet.failed -> {
@@ -478,7 +478,7 @@ private fun CodeSheet(sheet: Sheet.ShowCode) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         // Cameras need dark on white, whatever the theme.
-        Box(Modifier.clip(RoundedCornerShape(20.dp)).background(Color.White).padding(8.dp)) {
+        Box(Modifier.clip(CardShape).background(Color.White).padding(8.dp)) {
             Image(image, "Pairing QR code", Modifier.size(220.dp))
         }
         Note("Or type address ${sheet.address} and code ${sheet.code}")

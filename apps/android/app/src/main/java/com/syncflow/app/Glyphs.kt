@@ -11,7 +11,6 @@ import androidx.compose.ui.unit.dp
 /** The line icons of the design, drawn on a 24 x 24 grid. */
 object Glyphs {
     val rules = line("M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4", 2f)
-    val shrink = line("M20 4l-6 6M14 5v5h5M4 20l6-6M5 14h5v5", 2f)
     val devices =
         line(
             "M5 5h9a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M2 19h12 M18 9h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z",

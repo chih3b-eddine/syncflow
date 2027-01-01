@@ -34,14 +34,14 @@ private fun FolderRow(path: String, place: String, onPick: (() -> Unit)?) = Item
 private fun Problem(text: String) {
     if (text.isEmpty()) return
     val color = LocalPalette.current.bad
-    Box(Modifier.fillMaxWidth().border(1.dp, color, RoundedCornerShape(18.dp)).padding(12.dp)) {
+    Box(Modifier.fillMaxWidth().border(1.dp, color, CardShape).padding(12.dp)) {
         Note(text.replaceFirstChar { it.uppercase() }, color = color)
     }
 }
 
 @Composable
 private fun RouteCard(route: Route, onSwap: (() -> Unit)? = null) {
-    Box(Modifier.fillMaxWidth().glass(RoundedCornerShape(22.dp)).padding(14.dp)) {
+    Box(Modifier.fillMaxWidth().glass(CardShape).padding(14.dp)) {
         RouteView(route, onSwap = onSwap)
     }
 }

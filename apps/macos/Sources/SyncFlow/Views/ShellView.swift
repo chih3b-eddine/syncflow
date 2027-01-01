@@ -83,14 +83,20 @@ private struct ShellContent: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
             .animation(Motion.spring(0.25), value: model.screen)
-            VStack(spacing: 4) {
+            VStack(spacing: 0) {
                 Spacer()
-                Dock()
-                Text("SyncFlow · v\(SyncFlowVersion.current)")
-                    .font(.system(size: 11))
-                    .foregroundColor(palette.mute)
+                // A bar from one edge of the window to the other, over the lists.
+                VStack(spacing: 2) {
+                    palette.line.frame(height: 1)
+                    Dock().padding(.top, 6)
+                    Text("SyncFlow · v\(SyncFlowVersion.current)")
+                        .font(.system(size: 10))
+                        .foregroundColor(palette.mute)
+                        .padding(.bottom, 4)
+                }
+                .frame(maxWidth: .infinity)
+                .background(palette.background)
             }
-            .padding(.bottom, 6)
             if let rule = model.browsed {
                 BrowseView(rule: rule, card: cards[rule.id])
                     .id(rule.id)
@@ -102,10 +108,10 @@ private struct ShellContent: View {
     }
 
     private var header: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 1) {
                 Text(model.screen.rawValue)
-                    .font(.system(size: 30, weight: .bold))
+                    .font(.system(size: 20, weight: .bold))
                 Note(subtitle)
             }
             Spacer()
@@ -115,19 +121,22 @@ private struct ShellContent: View {
                 Button {
                     if model.screen == .rules { model.newRule() } else { model.sheet = .add }
                 } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundColor(.white)
-                        .frame(width: 46, height: 46)
-                        .background(Brand.button, in: Circle())
+                    HStack(spacing: 6) {
+                        Image(systemName: "plus")
+                        Text(adds)
+                    }
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 12)
+                    .frame(height: 30)
+                    .background(Brand.button, in: Corner.shape)
                 }
-                .buttonStyle(Bounce(corner: 23))
+                .buttonStyle(Bounce())
                 .help(adds)
-                .accessibilityLabel(adds)
             }
         }
-        .padding(.horizontal, 24)
-        .padding(.top, 18)
+        .padding(.horizontal, 16)
+        .padding(.top, 6)
         .padding(.bottom, 10)
     }
 
@@ -135,17 +144,17 @@ private struct ShellContent: View {
         Button { model.refreshNow() } label: {
             ZStack {
                 if model.refreshing {
-                    InfinitySpinner(width: 26)
+                    InfinitySpinner(width: 20)
                 } else {
                     Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(palette.text)
                 }
             }
-            .frame(width: 46, height: 46)
-            .glass(23)
+            .frame(width: 30, height: 30)
+            .glass()
         }
-        .buttonStyle(Bounce(corner: 23))
+        .buttonStyle(Bounce())
         .keyboardShortcut("r")
         .disabled(model.refreshing)
         .help("Look for changes on all devices now (⌘R)")
@@ -193,9 +202,9 @@ private struct Dock: View {
         Tab(screen: .stats, name: "Stats", symbol: "chart.bar"),
         Tab(screen: .settings, name: "Settings", symbol: "gearshape")
     ]
-    private let tabWidth: CGFloat = 70
-    private let gap: CGFloat = 12
-    private let edge: CGFloat = 16
+    private let tabWidth: CGFloat = 74
+    private let gap: CGFloat = 4
+    private let edge: CGFloat = 4
 
     var body: some View {
         let selected = Dock.tabs.firstIndex { $0.screen == model.screen } ?? 0
@@ -204,20 +213,20 @@ private struct Dock: View {
         ZStack(alignment: .leading) {
             LiquidPill(position: dragged ?? CGFloat(selected), count: count,
                        slot: tabWidth + gap, inset: edge, lifted: dragged != nil) {
-                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .fill(Brand.bright)
                     .opacity(dragged == nil ? 0.34 : 0.55)
             }
-            .frame(width: width, height: 54)
+            .frame(width: width, height: 40)
             HStack(spacing: gap) {
                 ForEach(Dock.tabs, id: \.screen) { tab($0.screen, $0.name, $0.symbol) }
             }
             .padding(.horizontal, edge)
         }
-        .frame(height: 72)
+        .frame(height: 48)
         // The bounce must not leave the dock.
-        .clipShape(RoundedRectangle(cornerRadius: 36, style: .continuous))
-        .glass(36, fill: palette.sheet)
+        .clipShape(Corner.shape)
+        .glass(fill: palette.sheet)
         .highPriorityGesture(DragGesture(minimumDistance: 6)
             .onChanged { value in
                 let slot = (value.location.x - edge - tabWidth / 2) / (tabWidth + gap)
@@ -242,20 +251,20 @@ private struct Dock: View {
         return Button {
             model.show(screen)
         } label: {
-            VStack(spacing: 3) {
-                Image(systemName: symbol).font(.system(size: 18))
-                Text(name).font(.system(size: 11, weight: .semibold))
+            VStack(spacing: 1) {
+                Image(systemName: symbol).font(.system(size: 14))
+                Text(name).font(.system(size: 10, weight: .semibold))
             }
             .foregroundColor(selected ? palette.text : palette.mute)
-            .frame(width: tabWidth, height: 54)
+            .frame(width: tabWidth, height: 40)
             .overlay(alignment: .top) {
                 if screen == .rules && asking > 0 {
                     Text("\(asking)")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.system(size: 9, weight: .bold))
                         .foregroundColor(.white)
-                        .frame(minWidth: 16, minHeight: 16)
-                        .background(Color(hex: 0xC41D5F), in: Capsule())
-                        .offset(x: 14, y: 4)
+                        .frame(minWidth: 13, minHeight: 13)
+                        .background(Color(hex: 0xC41D5F), in: RoundedRectangle(cornerRadius: 3))
+                        .offset(x: 14, y: 2)
                         .accessibilityLabel("\(asking) waiting for your answer")
                 }
             }

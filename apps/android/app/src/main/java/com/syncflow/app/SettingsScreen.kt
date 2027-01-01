@@ -70,12 +70,15 @@ private fun Settings(model: AppViewModel, withAccess: Access) {
         )
         Toggle("Wi-Fi only", "Never use mobile data", model.wifiOnly, model::updateWifiOnly)
         Toggle("Check for updates", "Once a day", model.checkUpdates, model::updateCheckUpdates)
-        Label("Look for missed changes")
+        RowLine()
+        Column {
+            Label("Look for missed changes")
+            Note("Changes are sent when they happen. This is a check in case one was missed.")
+        }
         val chosen = safetyChoices.indexOf(model.safetyMinutes).coerceAtLeast(0)
         Segments(listOf("15 min", "1 hour", "6 hours", "Never"), chosen) {
             model.updateSafetyMinutes(safetyChoices[it])
         }
-        Note("Changes are sent when they happen. This is a check in case one was missed.")
         Fact("Encryption", "Set up by the pairing code", "Always on")
         Fact(
             "Deletions",
@@ -88,11 +91,12 @@ private fun Settings(model: AppViewModel, withAccess: Access) {
         Heading("Storage and app")
         Note("Ignored files in all rules, for example *.tmp, *.part")
         Field(model.ignored, "Nothing is ignored", model::updateIgnored)
+        RowLine()
         Label("Space for old copies")
         Note(
             "Deleted and replaced files of each sync folder, on this phone and on drives it syncs. The oldest go first.",
         )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             copyLimits.forEach { limit ->
                 ToolChip(limitName(limit), selected = model.copies?.let { it.limit == limit } ?: false) {
                     withAccess { model.chooseLimit(limit) }
@@ -119,7 +123,7 @@ private fun Settings(model: AppViewModel, withAccess: Access) {
         }
         ItemRow(onClick = { model.lookForUpdate() }) {
             Label("Check for updates now", Modifier.weight(1f))
-            if (model.checking) InfinitySpinner(36.dp)
+            if (model.checking) InfinitySpinner(26.dp)
             Note("v${model.version}")
         }
         ItemRow(onClick = { model.open(Sheet.Reset) }) { Label("Reset settings to default") }
@@ -136,6 +140,7 @@ private val safetyChoices = listOf(15, 60, 360, 0)
 
 @Composable
 private fun Fact(name: String, help: String, value: String) {
+    RowLine()
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Label(name)

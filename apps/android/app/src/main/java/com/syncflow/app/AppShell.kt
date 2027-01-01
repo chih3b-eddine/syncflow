@@ -58,13 +58,20 @@ fun AppShell(model: AppViewModel, withAccess: Access) {
                     }
                 }
             }
+            // A bar from one edge of the screen to the other, over the lists.
             Column(
-                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 4.dp),
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(palette.background)
+                    .navigationBarsPadding(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
+                RowLine()
                 Dock(model)
-                Label("SyncFlow · v${model.version}", size = 11.sp, color = palette.mute)
+                Label(
+                    "SyncFlow · v${model.version}",
+                    Modifier.padding(bottom = 3.dp),
+                    size = 10.sp,
+                    color = palette.mute,
+                )
             }
             model.browsed?.let { rule ->
                 key(rule.id) { BrowseScreen(model, rule, cards[rule.id], withAccess) }
@@ -84,26 +91,26 @@ private fun Header(model: AppViewModel, withAccess: Access) {
         Screen.SETTINGS -> "This phone"
     }
     Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 10.dp),
+        Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Column(Modifier.weight(1f)) {
-            Label(model.screen.title, size = 28.sp, weight = FontWeight.Bold)
+            Label(model.screen.title, size = 22.sp, weight = FontWeight.Bold)
             Note(subtitle)
         }
         if (model.screen != Screen.SETTINGS) {
             Box(
                 Modifier
-                    .size(46.dp)
-                    .bounce(!model.refreshing) { withAccess { model.refreshNow() } }
-                    .glass(CircleShape),
+                    .size(36.dp)
+                    .bounce(!model.refreshing, 8.dp) { withAccess { model.refreshNow() } }
+                    .glass(CardShape),
                 Alignment.Center,
             ) {
                 if (model.refreshing) {
-                    InfinitySpinner(26.dp)
+                    InfinitySpinner(22.dp)
                 } else {
-                    Icon(Glyphs.refresh, "Refresh", Modifier.size(22.dp), tint = LocalPalette.current.text)
+                    Icon(Glyphs.refresh, "Refresh", Modifier.size(18.dp), tint = LocalPalette.current.text)
                 }
             }
         }
@@ -111,13 +118,13 @@ private fun Header(model: AppViewModel, withAccess: Access) {
             val rules = model.screen == Screen.RULES
             Box(
                 Modifier
-                    .size(46.dp)
-                    .bounce { withAccess { if (rules) model.newRule() else model.open(Sheet.Add) } }
-                    .clip(CircleShape)
+                    .size(36.dp)
+                    .bounce(corner = 8.dp) { withAccess { if (rules) model.newRule() else model.open(Sheet.Add) } }
+                    .clip(CardShape)
                     .background(ButtonBrush),
                 Alignment.Center,
             ) {
-                Icon(Glyphs.plus, if (rules) "New rule" else "Add a device", Modifier.size(24.dp), tint = Color.White)
+                Icon(Glyphs.plus, if (rules) "New rule" else "Add a device", Modifier.size(20.dp), tint = Color.White)
             }
         }
     }
@@ -129,11 +136,10 @@ private fun Dock(model: AppViewModel) {
     val palette = LocalPalette.current
     BoxWithConstraints(
         Modifier
-            .padding(horizontal = 14.dp)
+            .padding(horizontal = 8.dp)
             .widthIn(max = 500.dp)
             .fillMaxWidth()
-            .height(72.dp)
-            .glass(RoundedCornerShape(36.dp), palette.sheet),
+            .height(52.dp),
     ) {
         val slot = maxWidth / TABS.size
         // Rules that wait for an answer.
@@ -143,13 +149,13 @@ private fun Dock(model: AppViewModel) {
         val pill = liquidPill(dragged ?: selected.toFloat(), dragged != null)
         Box(
             Modifier
-                .offset(x = slot * pill.left + (slot - 62.dp) / 2, y = 9.dp)
-                .size(62.dp + slot * (pill.width - 1f), 54.dp)
+                .offset(x = slot * pill.left + 2.dp, y = 5.dp)
+                .size(slot * pill.width - 4.dp, 42.dp)
                 .graphicsLayer {
                     scaleX = pill.lift
                     scaleY = pill.lift * pill.squash
                 }
-                .clip(RoundedCornerShape(26.dp))
+                .clip(RoundedCornerShape(6.dp))
                 .background(BrightBrush, alpha = if (dragged != null) 0.55f else 0.34f),
         )
         Row(
@@ -159,24 +165,24 @@ private fun Dock(model: AppViewModel) {
             TABS.forEach { (screen, name, icon) ->
                 val ink = if (model.screen == screen) palette.text else palette.mute
                 Column(
-                    Modifier.weight(1f).height(54.dp).bounce(corner = 26.dp) { model.show(screen) },
+                    Modifier.weight(1f).height(42.dp).bounce(corner = 6.dp) { model.show(screen) },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Box {
-                        Symbol(icon, color = ink)
+                        Symbol(icon, size = 18.dp, color = ink)
                         if (screen == Screen.RULES && asking > 0) {
                             Box(
                                 Modifier
                                     .align(Alignment.TopEnd)
-                                    .offset(x = 9.dp, y = (-5).dp)
-                                    .size(16.dp)
-                                    .background(Color(0xFFC41D5F), CircleShape),
+                                    .offset(x = 9.dp, y = (-4).dp)
+                                    .size(14.dp)
+                                    .background(Color(0xFFC41D5F), RoundedCornerShape(3.dp)),
                                 Alignment.Center,
-                            ) { Label("$asking", size = 10.sp, weight = FontWeight.Bold, color = Color.White) }
+                            ) { Label("$asking", size = 9.sp, weight = FontWeight.Bold, color = Color.White) }
                         }
                     }
-                    Label(name, size = 11.sp, weight = FontWeight.SemiBold, color = ink, lines = 1)
+                    Label(name, size = 10.sp, weight = FontWeight.SemiBold, color = ink, lines = 1)
                 }
             }
         }

@@ -29,7 +29,7 @@ struct SheetHost: View {
                     .ignoresSafeArea()
                     .onTapGesture { model.close() }
                     .transition(.opacity)
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         Heading(title(sheet))
                         Spacer()
@@ -38,10 +38,10 @@ struct SheetHost: View {
                     }
                     SheetContent(sheet: sheet)
                 }
-                .padding(20)
-                .frame(maxWidth: isPreview(sheet) ? 640 : 480)
-                .glass(34, fill: palette.sheet)
-                .padding(16)
+                .padding(14)
+                .frame(maxWidth: isPreview(sheet) ? 640 : 460)
+                .glass(fill: palette.sheet)
+                .padding(12)
                 .transition(.modifier(active: SlideDown(by: 1), identity: SlideDown(by: 0)))
             }
         }
@@ -306,7 +306,7 @@ private struct SheetContent: View {
             Image(nsImage: Logo.image)
                 .resizable()
                 .frame(width: 84, height: 84)
-                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .clipShape(Corner.shape)
                 .accessibilityHidden(true)
             if failed {
                 Heading("Could not check for updates")
@@ -344,7 +344,7 @@ private struct SheetContent: View {
                     .resizable()
                     .frame(width: 220, height: 220)
                     .padding(8)
-                    .background(Color.white, in: RoundedRectangle(cornerRadius: 20))
+                    .background(Color.white, in: Corner.shape)
                     .accessibilityLabel("Pairing QR code")
             }
             Note("Or type address \(address) and code \(code)")

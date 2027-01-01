@@ -111,9 +111,24 @@ private struct Glass<S: InsettableShape>: ViewModifier {
     }
 }
 
+/// How round things are: nearly square.
+enum Corner {
+    /// Cards, buttons, fields and sheets.
+    static let card: CGFloat = 8
+    /// Chips, badges and other small things.
+    static let small: CGFloat = 4
+
+    static var shape: RoundedRectangle { RoundedRectangle(cornerRadius: card, style: .continuous) }
+    static var smallShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: small, style: .continuous)
+    }
+}
+
 extension View {
-    func glass(_ radius: CGFloat, fill: Color? = nil) -> some View {
-        modifier(Glass(shape: RoundedRectangle(cornerRadius: radius, style: .continuous),
+    /// `radius` is the most: nothing is rounder than `Corner.card`.
+    func glass(_ radius: CGFloat = Corner.card, fill: Color? = nil) -> some View {
+        modifier(Glass(shape: RoundedRectangle(cornerRadius: min(radius, Corner.card),
+                                               style: .continuous),
                        fill: fill))
     }
 }

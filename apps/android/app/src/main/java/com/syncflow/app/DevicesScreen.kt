@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.syncflow.engine.DeviceKind
 import com.syncflow.engine.DeviceSummary
@@ -21,9 +22,9 @@ fun ScreenColumn(content: @Composable ColumnScope.() -> Unit) {
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 130.dp)
+            .padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 84.dp)
             .navigationBarsPadding(),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         content = content,
     )
 }
@@ -45,23 +46,6 @@ private fun Devices(model: AppViewModel, withAccess: Access) {
     NeedsAccess(withAccess, model)
     val overview = model.overview
 
-    GlassCard {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            IconTile(Glyphs.phone)
-            Column(Modifier.weight(1f)) {
-                Heading(model.deviceName)
-                Note("This phone")
-            }
-            Chip("This phone", palette.accentText)
-        }
-        overview?.usage?.let { usage ->
-            Note(
-                "${count(usage.files.toInt(), "file")} · ${count(usage.folders.toInt(), "folder")} · " +
-                    formatBytes(usage.bytes.toLong()),
-            )
-        }
-    }
-
     if (model.driveLocked) {
         GlassCard(index = 1) {
             Heading("Restart to use your drive")
@@ -69,8 +53,21 @@ private fun Devices(model: AppViewModel, withAccess: Access) {
         }
     }
 
-    overview?.devices?.forEachIndexed { index, device ->
-        DeviceCard(model, device, index + 1, withAccess)
+    FlatList {
+        FlatRow {
+            Symbol(Glyphs.phone, size = 18.dp, color = palette.mute)
+            Column(Modifier.weight(1f)) {
+                Label(model.deviceName, weight = FontWeight.SemiBold, lines = 1)
+                overview?.usage?.let { usage ->
+                    Note(
+                        "${count(usage.files.toInt(), "file")} · ${count(usage.folders.toInt(), "folder")} · " +
+                            formatBytes(usage.bytes.toLong()),
+                    )
+                }
+            }
+            Chip("This phone", palette.accentText)
+        }
+        overview?.devices?.forEach { device -> DeviceRow(model, device, withAccess) }
     }
 
     if (overview != null && overview.devices.isEmpty()) {
@@ -95,49 +92,36 @@ fun RestartForDrive() {
 }
 
 @Composable
-private fun DeviceCard(model: AppViewModel, device: DeviceSummary, index: Int, withAccess: Access) {
+private fun DeviceRow(model: AppViewModel, device: DeviceSummary, withAccess: Access) {
     val palette = LocalPalette.current
     val online = device.id in model.connected
     val isDrive = device.kind == DeviceKind.DRIVE
     val rules = model.overview?.rules.orEmpty().filter { it.device == device.id }
-
-    GlassCard(Modifier.animateContentSize(), index) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            IconTile(platformIcon(device))
-            Column(Modifier.weight(1f)) {
-                Heading(device.name)
-                val status = when {
-                    online && isDrive -> "● Plugged in"
-                    online && device.id in model.onUsb -> "● Connected over USB"
-                    online -> "● Connected over Wi-Fi"
-                    isDrive -> "○ Paired · not plugged in"
-                    else -> "○ Paired · not reachable"
-                }
-                Note(status, color = if (online) palette.ok else palette.mute)
+    val status = when {
+        online && isDrive -> "● Plugged in"
+        online && device.id in model.onUsb -> "● Connected over USB"
+        online -> "● Connected over Wi-Fi"
+        isDrive -> "○ Not plugged in"
+        else -> "○ Not reachable"
+    }
+    FlatRow(
+        onClick = {
+            if (rules.isEmpty()) {
+                withAccess { model.newRule(device.id) }
+            } else {
+                model.deviceFilter = device.id
+                model.show(Screen.RULES)
             }
-            RoundButton(Glyphs.more, "Remove ${device.name}", filled = false) {
-                model.open(Sheet.Remove(device))
-            }
+        },
+    ) {
+        Symbol(platformIcon(device), size = 18.dp, color = palette.mute)
+        Column(Modifier.weight(1f)) {
+            Label(device.name, weight = FontWeight.SemiBold, lines = 1)
+            Note(status, color = if (online) palette.ok else palette.mute)
         }
-        ItemRow(
-            onClick = {
-                if (rules.isEmpty()) {
-                    withAccess { model.newRule(device.id) }
-                } else {
-                    model.deviceFilter = device.id
-                    model.show(Screen.RULES)
-                }
-            },
-        ) {
-            Label(
-                if (rules.isEmpty()) "No rules yet" else rules.joinToString { it.name },
-                Modifier.weight(1f),
-                lines = 2,
-            )
-            Note(
-                if (rules.isEmpty()) "Add a rule" else count(rules.size, "rule"),
-                color = palette.accentText,
-            )
+        Note(if (rules.isEmpty()) "Add a rule" else count(rules.size, "rule"), color = palette.accentText)
+        Box(Modifier.size(28.dp).wrapContentSize(unbounded = true)) {
+            RoundButton(Glyphs.more, "Remove ${device.name}", filled = false) { model.open(Sheet.Remove(device)) }
         }
     }
 }

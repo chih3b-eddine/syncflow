@@ -58,17 +58,18 @@ private struct DeviceStats: View {
                 Spacer()
                 Note(seen)
             }
-            HStack {
+            HStack(spacing: 18) {
                 figure(usage.files.formatted(), "files")
                 figure(usage.folders.formatted(), "folders")
                 figure(formatBytes(usage.bytes), "total")
+                Spacer(minLength: 0)
             }
             if !usage.kinds.isEmpty {
                 bar
                 if let slice = usage.kinds.first(where: { $0.kind == chosen }) {
                     ItemRow {
                         dot(slice.kind)
-                        Text(slice.kind.label).font(.system(size: 14, weight: .semibold))
+                        Text(slice.kind.label).font(.system(size: 13, weight: .semibold))
                         Spacer()
                         Note("\(count(Int(slice.files), "file")) · \(formatBytes(slice.bytes)) · "
                             + "\(usage.bytes == 0 ? 0 : slice.bytes * 100 / usage.bytes)%")
@@ -104,7 +105,7 @@ private struct DeviceStats: View {
             max(usage.bytes == 0 ? 0 : Double(slice.bytes) / Double(usage.bytes), 0.05)
         }
         let sum = weights.reduce(0, +)
-        let gap: CGFloat = 3
+        let gap: CGFloat = 2
 
         return GeometryReader { area in
             let usable = max(area.size.width - gap * CGFloat(slices.count - 1), 0)
@@ -114,34 +115,33 @@ private struct DeviceStats: View {
                     Button {
                         chosen = picked ? nil : slice.kind
                     } label: {
-                        RoundedRectangle(cornerRadius: 6)
+                        RoundedRectangle(cornerRadius: 2)
                             .fill(Color(hex: slice.kind.hex))
-                            .overlay(RoundedRectangle(cornerRadius: 6)
+                            .overlay(RoundedRectangle(cornerRadius: 2)
                                 .strokeBorder(palette.text, lineWidth: picked ? 2 : 0))
-                            .frame(height: picked ? 30 : 16)
-                            .frame(width: usable * CGFloat(weight / sum), height: 44)
+                            .frame(height: picked ? 16 : 8)
+                            .frame(width: usable * CGFloat(weight / sum), height: 22)
                     }
-                    .buttonStyle(Bounce(corner: 8))
+                    .buttonStyle(Bounce(corner: 4))
                     .help(slice.kind.label)
                     .accessibilityLabel("\(slice.kind.label) on \(name)")
                 }
             }
             .animation(.spring(response: 0.3, dampingFraction: 0.6), value: chosen)
         }
-        .frame(height: 44)
+        .frame(height: 22)
     }
 
     private func dot(_ kind: FileKind) -> some View {
-        RoundedRectangle(cornerRadius: 3)
+        RoundedRectangle(cornerRadius: 2)
             .fill(Color(hex: kind.hex))
-            .frame(width: 9, height: 9)
+            .frame(width: 8, height: 8)
     }
 
     private func figure(_ value: String, _ name: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(.system(size: 20, weight: .bold))
+        VStack(alignment: .leading, spacing: 0) {
+            Text(value).font(.system(size: 17, weight: .bold))
             Note(name)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

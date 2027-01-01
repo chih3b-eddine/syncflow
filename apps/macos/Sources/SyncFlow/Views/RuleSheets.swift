@@ -33,7 +33,7 @@ private struct Problem: View {
             Note(text.prefix(1).uppercased() + text.dropFirst(), color: palette.bad)
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .overlay(Corner.shape
                     .strokeBorder(palette.bad))
         }
     }

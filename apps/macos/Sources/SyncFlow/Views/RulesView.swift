@@ -56,7 +56,7 @@ struct RulesView: View {
             rules.contains { $0.device == device.id }
         }
         return HStack(alignment: .top) {
-            FlowLayout {
+            FlowLayout(spacing: 6) {
                 ToolChip(title: "All", selected: model.deviceFilter == nil) {
                     model.deviceFilter = nil
                 }
@@ -109,25 +109,23 @@ func ruleStatus(_ rule: RuleSummary, _ model: AppModel,
 struct RuleAction: View {
     @EnvironmentObject private var model: AppModel
     let rule: RuleSummary
-    var compact = false
 
     private var asks: Bool { rule.needsAnswer || model.approvals[rule.id] != nil }
 
     var body: some View {
         if model.running?.ruleId == rule.id {
-            PillButton(title: "Pause", primary: false, compact: compact,
+            PillButton(title: "Pause", primary: false,
                        symbol: "arrow.triangle.2.circlepath", spinning: true) { model.pauseSync() }
         } else if rule.state == .declined {
-            PillButton(title: "Remove", primary: false, compact: compact) { model.removeRule(rule.id) }
+            PillButton(title: "Remove", primary: false) { model.removeRule(rule.id) }
         } else if asks {
-            PillButton(title: "Review", compact: compact) { model.act(on: rule) }
+            PillButton(title: "Review") { model.act(on: rule) }
                 .disabled(model.running != nil)
         } else if rule.state == .ready {
             if !model.connected.contains(rule.device) {
                 Chip(rule.kind == .drive ? "Plug in to sync" : "Not reachable")
             } else {
                 PillButton(title: model.paused.contains(rule.id) ? "Resume" : "Sync",
-                           compact: compact,
                            symbol: "arrow.triangle.2.circlepath") { model.act(on: rule) }
                     .disabled(model.running != nil || !rule.problem.isEmpty)
             }
@@ -152,38 +150,43 @@ private struct RuleCard: View {
     var body: some View {
         let status = ruleStatus(rule, model, palette)
         let running = model.running?.ruleId == rule.id ? model.running : nil
-        GlassCard(index: index, compact: true) {
+        // A short status sits in the title row; a long one gets the line below.
+        let short = status.text.count <= 24
+        GlassCard(index: index) {
             HStack(spacing: 8) {
                 Heading(rule.name).lineLimit(1)
-                Spacer()
                 if rule.automatic { Chip("Automatic") }
+                Spacer(minLength: 0)
+                if short { Chip(status.text, color: status.color) }
                 if rule.state == .ready || rule.state == .waiting {
                     RoundButton(symbol: "ellipsis", label: "Edit \(rule.name)", filled: false,
-                                size: 28) {
+                                size: 26) {
                         model.edit(rule)
                     }
                     .disabled(running != nil)
                 }
             }
-            .frame(minHeight: 28)
+            .frame(minHeight: 26)
             RouteView(route: Route(rule, platform: platform), compact: true, moving: running != nil)
+            if let progress = running?.progress { Bar(fraction: progress) }
+            RowLine()
             HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Note(status.text, color: status.color)
-                    Note(note)
+                VStack(alignment: .leading, spacing: 1) {
+                    if !short { Note(status.text, color: status.color) }
+                    Note(note).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 if rule.state != .waiting {
                     if rule.state == .ready && rule.problem.isEmpty {
-                        PillButton(title: "Browse", primary: false, compact: true, symbol: "folder") {
+                        PillButton(title: "Browse", primary: false, symbol: "folder") {
                             model.browse(rule)
                         }
                         .accessibilityLabel("Browse \(rule.name)")
                     }
-                    RuleAction(rule: rule, compact: true)
+                    RuleAction(rule: rule)
                 }
             }
-            if let progress = running?.progress { Bar(fraction: progress) }
+            .frame(minHeight: 30)
             if !rule.conflicts.isEmpty {
                 ItemRow(action: { model.sheet = .conflicts(rule: rule.id) }) {
                     Text(rule.conflicts.count == 1 ? "1 file has two versions"
@@ -195,8 +198,8 @@ private struct RuleCard: View {
         }
         .overlay {
             if rule.needsAnswer {
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .strokeBorder(palette.warn, lineWidth: 1.5)
+                Corner.shape
+                    .strokeBorder(palette.warn, lineWidth: 1)
                     .allowsHitTesting(false)
             }
         }
@@ -247,16 +250,17 @@ struct RouteView: View {
 
     var body: some View {
         let fromHere = route.mode == .twoWay || route.source == .thisDevice
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: compact ? 2 : 4) {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
                 place(here: fromHere)
-                HStack(spacing: compact ? 10 : 14) {
+                HStack(spacing: 8) {
                     Wire(mode: route.mode, moving: moving)
-                        .scaleEffect(compact ? 0.65 : 1)
-                        .frame(width: tile, height: compact ? 30 : 46)
+                        .scaleEffect(0.42)
+                        .frame(width: 22, height: 18)
                     (Text(route.mode.label).foregroundColor(palette.accentText).fontWeight(.semibold)
                         + Text(" · \(route.mode.summary)").foregroundColor(palette.mute))
-                        .font(.system(size: 13))
+                        .font(.system(size: 12))
+                        .lineLimit(compact ? 1 : nil)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 place(here: !fromHere)
@@ -268,20 +272,24 @@ struct RouteView: View {
         }
     }
 
-    private var tile: CGFloat { compact ? 34 : 46 }
-
     private func place(here: Bool) -> some View {
         let folder = here ? route.here : route.there
-        return HStack(spacing: compact ? 10 : 14) {
-            IconTile(symbol: here ? "laptopcomputer" : route.otherSymbol, size: tile)
-            VStack(alignment: .leading, spacing: compact ? 0 : 2) {
-                Text(here ? "This Mac" : route.otherName).fontWeight(.semibold)
-                if compact {
-                    Note(folder).lineLimit(1).truncationMode(.middle).help(folder)
-                } else {
-                    Note(folder)
-                }
-            }
+        return HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: here ? "laptopcomputer" : route.otherSymbol)
+                .font(.system(size: 12))
+                .foregroundColor(palette.mute)
+                .frame(width: 22)
+            Text(here ? "This Mac" : route.otherName)
+                .font(.system(size: 13, weight: .semibold))
+                .lineLimit(1)
+                .frame(width: 88, alignment: .leading)
+            // Paths line up in a fixed-width font.
+            Text(folder)
+                .font(.system(size: 12, design: .monospaced))
+                .foregroundColor(palette.mute)
+                .lineLimit(compact ? 1 : 3)
+                .truncationMode(.middle)
+                .help(folder)
         }
     }
 }
@@ -325,7 +333,7 @@ private struct Wire: View {
             ForEach(0..<2, id: \.self) { dot in
                 let at = (time + Double(dot) / 2).truncatingRemainder(dividingBy: 1)
                 let along = mode == .twoWay && dot == 1 ? 1 - at : at
-                Circle()
+                RoundedRectangle(cornerRadius: 2)
                     .frame(width: 7, height: 7)
                     .position(x: 9, y: 6 + 34 * along)
                     .opacity(min(at, 1 - at) * 6)

@@ -56,7 +56,7 @@ struct Note: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 13))
+            .font(.system(size: 12))
             .foregroundColor(color ?? palette.mute)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -70,7 +70,7 @@ struct Heading: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 17, weight: .semibold))
+            .font(.system(size: 14, weight: .semibold))
             .foregroundColor(palette.text)
     }
 }
@@ -78,15 +78,15 @@ struct Heading: View {
 /// A card that rises into place, `index` staggering it after the ones before.
 struct GlassCard<Content: View>: View {
     var index = 0
-    var compact = false
     @ViewBuilder let content: () -> Content
     @State var arrived = false
     @State var hovering = false
     @GestureState var pressed = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: compact ? 10 : 12, content: content)
-            .padding(compact ? 14 : 18)
+        VStack(alignment: .leading, spacing: 8, content: content)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .glass(28)
             .modifier(PressFlash(pressed: pressed, corner: 28, scale: Motion.cardScale,
@@ -109,11 +109,11 @@ struct GlassCard<Content: View>: View {
 struct IconTile: View {
     @Environment(\.palette) var palette
     let symbol: String
-    var size: CGFloat = 46
+    var size: CGFloat = 30
 
     var body: some View {
         Image(systemName: symbol)
-            .font(.system(size: size * 0.41))
+            .font(.system(size: size * 0.45))
             .foregroundColor(palette.text)
             .frame(width: size, height: size)
             .glass(size * 0.35)
@@ -125,19 +125,29 @@ struct RoundButton: View {
     let symbol: String
     let label: String
     var filled = true
-    var size: CGFloat = 40
+    var size: CGFloat = 30
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .foregroundColor(palette.text)
+                .font(.system(size: 13))
+                .foregroundColor(filled ? palette.text : palette.mute)
                 .frame(width: size, height: size)
-                .glass(size / 2, fill: filled ? nil : Color.clear)
+                .modifier(Ground(plain: !filled))
         }
         .buttonStyle(Bounce())
         .help(label)
         .accessibilityLabel(label)
+    }
+}
+
+/// A button's ground, or none for a sign that stands alone.
+private struct Ground: ViewModifier {
+    let plain: Bool
+
+    func body(content: Content) -> some View {
+        if plain { content } else { content.glass() }
     }
 }
 
@@ -153,12 +163,12 @@ struct Chip: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 12, weight: .semibold))
+            .font(.system(size: 11, weight: .semibold))
             .foregroundColor(color ?? palette.mute)
             .lineLimit(1)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 3)
-            .overlay(Capsule().strokeBorder(palette.line))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .overlay(Corner.smallShape.strokeBorder(palette.line))
     }
 }
 
@@ -168,7 +178,6 @@ struct PillButton: View {
     @Environment(\.isEnabled) var isEnabled
     let title: String
     var primary = true
-    var compact = false
     var wide = false
     var color: Color?
     var symbol: String?
@@ -177,7 +186,7 @@ struct PillButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 if spinning {
                     InfinitySpinner()
                 } else if let symbol {
@@ -185,13 +194,13 @@ struct PillButton: View {
                 }
                 Text(title).lineLimit(1)
             }
-            .font(.system(size: 14, weight: .semibold))
+            .font(.system(size: 12.5, weight: .semibold))
             .foregroundColor(color ?? (primary ? Color.white : palette.text))
-            .padding(.horizontal, compact ? 13 : 18)
-            .frame(minHeight: compact ? 34 : 40)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 30)
             .frame(maxWidth: wide ? .infinity : nil)
-            .background(primary ? Brand.button : Brand.none, in: Capsule())
-            .glass(22, fill: primary ? Color.clear : nil)
+            .background(primary ? Brand.button : Brand.none, in: Corner.shape)
+            .glass(fill: primary ? Color.clear : nil)
             .opacity(isEnabled ? 1 : 0.5)
         }
         .buttonStyle(Bounce())
@@ -215,11 +224,11 @@ struct ItemRow<Content: View>: View {
     }
 
     private var row: some View {
-        HStack(spacing: 12, content: content)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-            .glass(20, fill: folder ? palette.accent.opacity(0.22) : nil)
+        HStack(spacing: 10, content: content)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 4)
+            .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
+            .glass(fill: folder ? palette.accent.opacity(0.22) : nil)
     }
 }
 
@@ -231,7 +240,7 @@ struct RowOpener<Content: View>: View {
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 2, content: content)
-                .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -259,13 +268,13 @@ struct ToolChip: View {
                 }
                 Text(title).lineLimit(1)
             }
-            .font(.system(size: 13, weight: .semibold))
+            .font(.system(size: 12, weight: .semibold))
             .foregroundColor(color ?? (selected ? Color.white : palette.text))
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 11)
             .frame(minWidth: width)
-            .frame(height: 32)
-            .background(selected ? Brand.button : Brand.none, in: Capsule())
-            .glass(16, fill: selected ? Color.clear : nil)
+            .frame(height: 28)
+            .background(selected ? Brand.button : Brand.none, in: Corner.shape)
+            .glass(fill: selected ? Color.clear : nil)
         }
         .buttonStyle(Bounce(corner: 16))
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -316,8 +325,8 @@ struct FlowLayout: Layout {
 /// Cards of one width, each in the highest place where it fits, so a tall one leaves no hole
 /// beside it.
 struct CompactGrid: Layout {
-    var minimum: CGFloat = 380
-    var spacing: CGFloat = 16
+    var minimum: CGFloat = 340
+    var spacing: CGFloat = 10
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews,
                       cache: inout ()) -> CGSize {
@@ -365,8 +374,8 @@ struct Bar: View {
     var body: some View {
         GeometryReader { area in
             ZStack(alignment: .leading) {
-                Capsule().fill(palette.line)
-                Capsule().fill(Brand.bright)
+                RoundedRectangle(cornerRadius: 2).fill(palette.line)
+                RoundedRectangle(cornerRadius: 2).fill(Brand.bright)
                     .frame(width: area.size.width * min(max(fraction, 0), 1))
             }
         }
@@ -381,17 +390,18 @@ struct SwitchRow: View {
     @Binding var isOn: Bool
 
     var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 1) {
                 Text(title).foregroundColor(palette.text)
                 Note(help)
             }
             Spacer()
             Toggle(title, isOn: $isOn)
                 .labelsHidden()
-                .toggleStyle(.switch)
-                .tint(palette.accent)
+                .toggleStyle(SquareSwitch())
         }
+        .padding(.top, 6)
+        .overlay(alignment: .top) { palette.line.frame(height: 1) }
     }
 }
 
@@ -404,8 +414,91 @@ struct Field: View {
         TextField(placeholder, text: $text)
             .textFieldStyle(.plain)
             .foregroundColor(palette.text)
-            .padding(.horizontal, 18)
-            .frame(height: 42)
-            .glass(21)
+            .font(.system(size: 13))
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            .glass()
+    }
+}
+
+/// A switch with corners like everything else.
+struct SquareSwitch: ToggleStyle {
+    @Environment(\.palette) private var palette
+
+    func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: {
+            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                .fill(configuration.isOn ? Color.white : palette.mute)
+                .frame(width: 14, height: 14)
+                .padding(3)
+                .frame(width: 38, alignment: configuration.isOn ? .trailing : .leading)
+                .background(configuration.isOn ? Brand.button : Brand.none,
+                            in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                .glass(5, fill: configuration.isOn ? Color.clear : nil)
+                .animation(Motion.spring(0.3), value: configuration.isOn)
+        }
+        .buttonStyle(Bounce(corner: 5))
+        .accessibilityAddTraits(configuration.isOn ? .isSelected : [])
+    }
+}
+
+/// A line between the rows of a card.
+struct RowLine: View {
+    @Environment(\.palette) private var palette
+
+    var body: some View { palette.line.frame(height: 1) }
+}
+
+/// Rows that run from edge to edge on one surface, with a line under each.
+struct FlatList<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        VStack(spacing: 0, content: content)
+            .clipShape(Corner.shape)
+            .glass()
+    }
+}
+
+/// A row of a `FlatList`; a button when it has an action.
+struct FlatRow<Content: View>: View {
+    @Environment(\.palette) var palette
+    var action: (() -> Void)?
+    /// Folders are tinted to stand apart from files.
+    var folder = false
+    var height: CGFloat = 36
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        if let action {
+            Button(action: action) { row }.buttonStyle(Bounce(corner: 0))
+        } else {
+            row
+        }
+    }
+
+    private var row: some View {
+        HStack(spacing: 10, content: content)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
+            .background(folder ? palette.accent.opacity(0.16) : Color.clear)
+            .overlay(alignment: .bottom) { palette.line.frame(height: 1) }
+            .contentShape(Rectangle())
+    }
+}
+
+/// The names of a table's columns.
+struct ColumnTitle: View {
+    @Environment(\.palette) var palette
+    let text: String
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text.uppercased())
+            .font(.system(size: 10.5, weight: .semibold))
+            .kerning(0.4)
+            .foregroundColor(palette.mute)
+            .lineLimit(1)
     }
 }

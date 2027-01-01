@@ -20,7 +20,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -78,8 +80,8 @@ private fun Tools(model: AppViewModel, withAccess: Access) {
     val devices = overview.devices.filter { device -> overview.rules.any { it.device == device.id } }
     FlowRow(
         Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         ToolChip("All", selected = model.deviceFilter == null) { model.deviceFilter = null }
         devices.forEach { device ->
@@ -160,17 +162,23 @@ private fun RuleCard(model: AppViewModel, rule: RuleSummary, index: Int, withAcc
     val palette = LocalPalette.current
     val running = model.running?.takeIf { it.ruleId == rule.id }
     val outline = if (rule.needsAnswer) {
-        Modifier.border(1.5.dp, palette.warn, RoundedCornerShape(28.dp))
+        Modifier.border(1.dp, palette.warn, CardShape)
     } else {
         Modifier
     }
-    GlassCard(outline.animateContentSize(), index, compact = true) {
+    val (status, statusColor) = ruleStatus(rule, model, palette)
+    // A short status sits in the title row; a long one gets the line below.
+    val short = status.length <= 20
+    GlassCard(outline.animateContentSize(), index) {
         Row(
+            Modifier.heightIn(min = 28.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Heading(rule.name, Modifier.weight(1f))
+            Heading(rule.name, Modifier.weight(1f, fill = false))
             if (rule.automatic) Chip("Automatic")
+            Spacer(Modifier.weight(1f))
+            if (short) Chip(status, statusColor)
             if (running == null && (rule.state == RuleState.READY || rule.state == RuleState.WAITING)) {
                 // Easy to hit, without making the card taller.
                 Box(Modifier.size(28.dp).wrapContentSize(unbounded = true)) {
@@ -179,16 +187,24 @@ private fun RuleCard(model: AppViewModel, rule: RuleSummary, index: Int, withAcc
             }
         }
         RouteView(route(rule, model), compact = true, moving = running != null)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        running?.progress?.let { Bar(it) }
+        RowLine()
+        Row(
+            Modifier.heightIn(min = 36.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             Column(Modifier.weight(1f)) {
-                val (text, color) = ruleStatus(rule, model, palette)
-                Note(text, color = color)
-                Note(
+                if (!short) Note(status, color = statusColor)
+                Label(
                     when (rule.state) {
-                        RuleState.ASKED -> "Added on ${rule.deviceName}. Nothing is copied yet."
+                        RuleState.ASKED -> "Added on ${rule.deviceName}"
                         RuleState.READY -> "Last sync: ${ago(rule.syncedAt)}"
                         else -> "Nothing is copied yet."
                     },
+                    size = 12.sp,
+                    color = palette.mute,
+                    lines = 1,
                 )
             }
             if (rule.state == RuleState.READY && rule.problem.isEmpty()) {
@@ -196,7 +212,6 @@ private fun RuleCard(model: AppViewModel, rule: RuleSummary, index: Int, withAcc
             }
             RuleAction(model, rule, withAccess)
         }
-        running?.progress?.let { Bar(it) }
         if (rule.conflicts.isNotEmpty()) {
             ItemRow(onClick = { withAccess { model.open(Sheet.Conflicts(rule.id)) } }) {
                 val number = rule.conflicts.size
@@ -239,21 +254,25 @@ fun route(rule: RuleSummary, model: AppViewModel, folder: String = rule.folder) 
 fun RouteView(route: Route, moving: Boolean = false, compact: Boolean = false, onSwap: (() -> Unit)? = null) {
     val palette = LocalPalette.current
     val fromHere = route.mode == SyncMode.TWO_WAY || route.source == Side.THIS_DEVICE
-    val (tile, gap) = if (compact) 34.dp to 10.dp else 46.dp to 14.dp
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Place(route, here = fromHere, compact)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(gap)) {
-                Box(Modifier.size(tile, if (compact) 30.dp else 46.dp), Alignment.Center) {
-                    Wire(route.mode, moving, if (compact) 0.65f else 1f)
-                }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.size(20.dp, 18.dp), Alignment.Center) { Wire(route.mode, moving, 0.42f) }
                 val text = buildAnnotatedString {
                     withStyle(SpanStyle(palette.accentText, fontWeight = FontWeight.SemiBold)) {
                         append(route.mode.label)
                     }
                     append(" · ${route.mode.summary}")
                 }
-                Text(text, color = palette.mute, fontSize = 13.sp, lineHeight = 17.sp)
+                Text(
+                    text,
+                    color = palette.mute,
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    maxLines = if (compact) 1 else Int.MAX_VALUE,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
             Place(route, here = !fromHere, compact)
         }
@@ -272,22 +291,33 @@ private fun Place(route: Route, here: Boolean, compact: Boolean) {
     }
     val path = if (here) route.here else route.there
     val none = if (here || route.kind == DeviceKind.DRIVE) "No folder chosen yet" else "Chosen when it accepts"
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
-    ) {
-        IconTile(icon, if (compact) 34.dp else 46.dp)
-        Column {
-            Label(if (here) "This phone" else route.name, weight = FontWeight.SemiBold)
-            val folder = if (path.isEmpty()) none else shownPath(path)
-            if (compact) {
-                Label(folder, size = 13.sp, color = LocalPalette.current.mute, lines = 1)
-            } else {
-                Note(folder)
-            }
-        }
+    val palette = LocalPalette.current
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.size(20.dp, 18.dp), Alignment.Center) { Symbol(icon, size = 15.dp, color = palette.mute) }
+        Label(
+            if (here) "This phone" else route.name,
+            Modifier.width(78.dp),
+            size = 13.sp,
+            weight = FontWeight.SemiBold,
+            lines = 1,
+        )
+        // Paths line up in a fixed-width font.
+        Text(
+            if (path.isEmpty()) none else shownPath(path).let { if (compact) middle(it) else it },
+            Modifier.weight(1f),
+            color = palette.mute,
+            fontSize = 12.sp,
+            lineHeight = 17.sp,
+            fontFamily = FontFamily.Monospace,
+            maxLines = if (compact) 1 else 3,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
+
+/** A long path with its middle left out, so that the folder's own name stays in view. */
+private fun middle(path: String, room: Int = 30) =
+    if (path.length <= room) path else path.take(8) + "…" + path.takeLast(room - 9)
 
 /** The arrow between the two ends. Dots run along it while files are copied. */
 @Composable

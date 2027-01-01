@@ -67,7 +67,7 @@ private fun NoPreview(file: File) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(
-            Modifier.size(150.dp, 180.dp).clip(RoundedCornerShape(26.dp)).background(ButtonBrush),
+            Modifier.size(150.dp, 180.dp).clip(CardShape).background(ButtonBrush),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -98,7 +98,7 @@ private fun ImagePreview(file: File) {
     Image(
         bitmap.asImageBitmap(),
         contentDescription = file.name,
-        modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp).clip(RoundedCornerShape(22.dp)),
+        modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp).clip(CardShape),
         contentScale = ContentScale.Fit,
     )
 }
@@ -144,7 +144,7 @@ private fun MediaPreview(file: File, video: Boolean) {
         Picture(player)
     } else {
         Box(
-            Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(26.dp)).background(ButtonBrush),
+            Modifier.fillMaxWidth().height(200.dp).clip(CardShape).background(ButtonBrush),
             Alignment.Center,
         ) { Symbol(Glyphs.music, size = 76.dp, color = Color.White) }
     }
@@ -215,7 +215,7 @@ private fun Picture(player: MediaPlayer) {
                     }
                 }
             },
-            modifier = Modifier.aspectRatio(ratio).clip(RoundedCornerShape(22.dp)),
+            modifier = Modifier.aspectRatio(ratio).clip(CardShape),
         )
     }
 }

@@ -51,7 +51,7 @@ private class Growing(val card: Rect?, val open: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val screen = Rect(0f, 0f, size.width, size.height)
         val start = card ?: screen.deflate(size.width / 4)
-        val corner = with(density) { 28.dp.toPx() } * (1f - open)
+        val corner = with(density) { 8.dp.toPx() } * (1f - open)
         return Outline.Rounded(RoundRect(lerp(start, screen, open), CornerRadius(corner)))
     }
 }
@@ -86,7 +86,7 @@ fun BrowseScreen(model: AppViewModel, rule: RuleSummary, card: Rect?, withAccess
             .clickable(remember { MutableInteractionSource() }, indication = null) {}
             .graphicsLayer { alpha = open.value }
             .statusBarsPadding(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         BrowseHeader(model, rule, withAccess, ::close)
         when (model.browseTab) {
@@ -94,7 +94,7 @@ fun BrowseScreen(model: AppViewModel, rule: RuleSummary, card: Rect?, withAccess
 
             BrowseTab.DUPLICATES -> DuplicatesTab(model, rule, withAccess)
 
-            BrowseTab.DELETED -> Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+            BrowseTab.DELETED -> Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 DeletedList(model, rule.folder)
             }
         }
@@ -106,12 +106,12 @@ private fun BrowseHeader(model: AppViewModel, rule: RuleSummary, withAccess: Acc
     val palette = LocalPalette.current
     val running = model.running?.takeIf { it.ruleId == rule.id }
     Column(
-        Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f)) {
-                Label(rule.name, size = 24.sp, weight = FontWeight.Bold, lines = 1)
+                Label(rule.name, size = 20.sp, weight = FontWeight.Bold, lines = 1)
                 val (status, color) = ruleStatus(rule, model, palette)
                 val way = when {
                     rule.mode == SyncMode.TWO_WAY -> "Both ways with"
@@ -122,12 +122,12 @@ private fun BrowseHeader(model: AppViewModel, rule: RuleSummary, withAccess: Acc
                     append("$way ${rule.deviceName} · ")
                     withStyle(SpanStyle(color)) { append(status) }
                 }
-                Text(text, color = palette.mute, fontSize = 13.sp, lineHeight = 17.sp)
+                Text(text, color = palette.mute, fontSize = 12.sp, lineHeight = 16.sp)
             }
             if (running == null) {
                 RoundButton(Glyphs.more, "Edit ${rule.name}", filled = false) { withAccess { model.edit(rule) } }
             }
-            RoundButton(Glyphs.shrink, "Close", onClick = onClose)
+            RoundButton(Glyphs.close, "Close", onClick = onClose)
         }
         RuleAction(model, rule, withAccess, Modifier.fillMaxWidth())
         running?.progress?.let { Bar(it) }
@@ -156,7 +156,7 @@ private fun ColumnScope.FilesTab(model: AppViewModel, rule: RuleSummary, withAcc
     val filters = listOf(view.extension.isNotEmpty(), view.device != null).count { it }
     // One rule for each device that has this folder too.
     val sharing = model.rulesAt(rule.folder).distinctBy { it.device }
-    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Field(view.query, "Search by name") { model.fileView = view.copy(query = it) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ToolChip(
@@ -164,17 +164,24 @@ private fun ColumnScope.FilesTab(model: AppViewModel, rule: RuleSummary, withAcc
                 selected = filters > 0,
                 icon = Glyphs.filter,
             ) { model.open(Sheet.Filter) }
-            ToolChip("Sort: ${view.sort.label}", icon = Glyphs.sort) { model.open(Sheet.Sort) }
+            ToolChip(view.sort.label, icon = Glyphs.sort) { model.open(Sheet.Sort) }
         }
         PathBar(shownPath(rule.folder), view.directory, ::goTo)
     }
+    // One list from edge to edge, a line under each row.
     LazyColumn(
         Modifier.weight(1f).fillMaxWidth(),
-        contentPadding = WindowInsets.navigationBars.add(WindowInsets(16.dp, 0.dp, 16.dp, 20.dp)).asPaddingValues(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = WindowInsets.navigationBars.add(WindowInsets(0.dp, 0.dp, 0.dp, 20.dp)).asPaddingValues(),
     ) {
         if (listing.entries.isEmpty()) {
-            item { Note(if (listing.filtered) "Nothing matches." else "This folder is empty.") }
+            item {
+                Note(
+                    if (listing.filtered) "Nothing matches." else "This folder is empty.",
+                    Modifier.padding(horizontal = 12.dp),
+                )
+            }
+        } else {
+            item { RowLine() }
         }
         items(listing.entries, key = { it.path }) { entry ->
             EntryRow(entry, sharing) {
@@ -200,14 +207,14 @@ private fun PathBar(root: String, directory: String, goTo: (String) -> Unit) {
             if (index > 0) Note("›", Modifier.align(Alignment.CenterVertically))
             Box(
                 Modifier
-                    .heightIn(min = 36.dp)
-                    .bounce(corner = 10.dp, linger = true) { goTo(parts.take(index).joinToString("/")) }
-                    .padding(horizontal = 6.dp),
+                    .heightIn(min = 28.dp)
+                    .bounce(corner = 4.dp, linger = true) { goTo(parts.take(index).joinToString("/")) }
+                    .padding(horizontal = 4.dp),
                 Alignment.Center,
             ) {
                 Label(
                     name,
-                    size = 13.sp,
+                    size = 12.sp,
                     weight = FontWeight.SemiBold,
                     color = if (current) palette.text else palette.accentText,
                     lines = 1,
@@ -227,31 +234,28 @@ private fun icon(entry: Entry) = when (entry.kind) {
 @Composable
 private fun EntryRow(entry: Entry, sharing: List<RuleSummary>, onOpen: () -> Unit) {
     val palette = LocalPalette.current
-    ItemRow(onOpen, folder = entry.isFolder, linger = entry.isFolder) {
-        if (entry.isFolder) {
-            Box(Modifier.size(46.dp).clip(RoundedCornerShape(16.dp)).background(ButtonBrush), Alignment.Center) {
-                Symbol(Glyphs.folder, color = Color.White)
-            }
-        } else {
-            IconTile(icon(entry))
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Label(entry.name)
+    FlatRow(onOpen, folder = entry.isFolder, linger = entry.isFolder) {
+        Symbol(
+            if (entry.isFolder) Glyphs.folder else icon(entry),
+            size = 18.dp,
+            color = if (entry.isFolder) palette.accentText else palette.mute,
+        )
+        Column(Modifier.weight(1f)) {
+            Label(entry.name, weight = if (entry.isFolder) FontWeight.SemiBold else FontWeight.Normal, lines = 1)
             val size = formatBytes(entry.size.toLong())
             val date = day(entry.mtime)
             Note(if (entry.isFolder) "${count(entry.files.toInt(), "file")} · $size · $date" else "$size · $date")
-            FlowRow(
-                Modifier.padding(top = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                sharing.forEach { rule ->
-                    val have = entry.synced[rule.device] ?: 0uL
-                    when {
-                        have == entry.files -> Chip("✓ ${rule.deviceName}", palette.ok)
-                        have > 0uL -> Chip("$have of ${entry.files} on ${rule.deviceName}", palette.warn)
-                        else -> Chip("Not on ${rule.deviceName}", palette.warn)
-                    }
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            sharing.forEach { rule ->
+                val have = entry.synced[rule.device] ?: 0uL
+                when {
+                    have == entry.files -> Chip("✓ ${rule.deviceName}", palette.ok)
+                    have > 0uL -> Chip("$have of ${entry.files}", palette.warn)
+                    else -> Chip("Not on ${rule.deviceName}", palette.warn)
                 }
             }
         }
@@ -286,12 +290,12 @@ private fun ColumnScope.DuplicatesTab(model: AppViewModel, rule: RuleSummary, wi
             "Clean duplicates on ${source.deviceName}",
             "This folder is a ${source.mode.label.lowercase()} of ${source.deviceName}. " +
                 "Copies removed only here would come back at the next sync.",
-            Modifier.padding(horizontal = 16.dp),
+            Modifier.padding(horizontal = 12.dp),
         )
         return
     }
     if (groups.isEmpty()) {
-        Nothing("No duplicates", "No two files in this folder are identical.", Modifier.padding(horizontal = 16.dp))
+        Nothing("No duplicates", "No two files in this folder are identical.", Modifier.padding(horizontal = 12.dp))
         return
     }
 
@@ -302,7 +306,7 @@ private fun ColumnScope.DuplicatesTab(model: AppViewModel, rule: RuleSummary, wi
         choices = emptyMap()
     }
     Column(
-        Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 14.dp),
+        Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 14.dp),
     ) {
         CompactGrid {
             groups.take(SHOWN_GROUPS).forEachIndexed { index, group ->
@@ -319,10 +323,10 @@ private fun ColumnScope.DuplicatesTab(model: AppViewModel, rule: RuleSummary, wi
 
 @Composable
 private fun DuplicatesTop(groups: List<DuplicateGroup>, freed: Long, keep: KeepRule, onKeep: (KeepRule) -> Unit) {
-    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Column {
             Note("You can free up")
-            Label(formatBytes(freed), size = 28.sp, weight = FontWeight.Bold)
+            Label(formatBytes(freed), size = 20.sp, weight = FontWeight.Bold)
         }
         Note("In all groups, keep")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -352,7 +356,7 @@ private fun DuplicatesBottom(
     val alsoUsed = sharing.filter { it.id != rule.id }.map { it.name }
     Box(Modifier.fillMaxWidth().height(1.dp).background(LocalPalette.current.line))
     Column(
-        Modifier.padding(horizontal = 16.dp).padding(bottom = 14.dp).navigationBarsPadding(),
+        Modifier.padding(horizontal = 12.dp).padding(bottom = 14.dp).navigationBarsPadding(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (others.isNotEmpty()) {

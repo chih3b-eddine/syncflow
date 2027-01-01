@@ -20,7 +20,7 @@ struct Glow: View {
     let hovering: Bool
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: min(corner, Corner.card), style: .continuous)
         ZStack {
             shape.fill(Brand.bright).opacity(0.22 * strength)
             shape.strokeBorder(Brand.bright, lineWidth: 2)
@@ -197,18 +197,19 @@ struct DragSegments: View {
             ZStack(alignment: .leading) {
                 LiquidPill(position: dragged ?? CGFloat(selected), count: titles.count,
                            slot: slot, inset: 0, lifted: dragged != nil) {
-                    Capsule()
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
                         .fill(Brand.bright)
                         .opacity(dragged == nil ? 0.34 : 0.5)
                 }
-                .frame(width: area.size.width, height: 34)
+                .frame(width: area.size.width, height: 26)
                 HStack(spacing: 0) {
                     ForEach(titles.indices, id: \.self) { index in
                         Button { select(index) } label: {
                             Text(titles[index])
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(.system(size: 12, weight: .semibold))
                                 .foregroundColor(index == selected ? palette.text : palette.mute)
-                                .frame(width: slot, height: 34)
+                                .lineLimit(1)
+                                .frame(width: slot, height: 26)
                         }
                         .buttonStyle(Bounce(corner: 17))
                         .accessibilityAddTraits(index == selected ? .isSelected : [])
@@ -227,10 +228,10 @@ struct DragSegments: View {
                     }
                 })
         }
-        .frame(height: 34)
-        .padding(4)
+        .frame(height: 26)
+        .padding(2)
         // The bounce must not leave the control.
-        .clipShape(Capsule())
-        .glass(21)
+        .clipShape(Corner.shape)
+        .glass()
     }
 }
