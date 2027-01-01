@@ -26,8 +26,8 @@ required-features = ["bindgen"]
 [dependencies]
 blake3 = "1"
 libc = "0.2"
-mdns-sd = "0.13"
-rcgen = "0.13"
+mdns-sd = "0.23"
+rcgen = "0.14"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 spake2 = "0.4"
 serde = { version = "1", features = ["derive"] }
